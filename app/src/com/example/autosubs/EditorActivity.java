@@ -1,0 +1,3900 @@
+package com.example.autosubs;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.app.Dialog;
+import android.content.ClipData;
+import android.content.Context;
+import android.content.Intent;
+import android.database.Cursor;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.graphics.Shader;
+import android.graphics.SurfaceTexture;
+import android.graphics.Typeface;
+import android.media.MediaMetadataRetriever;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.PowerManager;
+import android.provider.OpenableColumns;
+import android.text.Editable;
+import android.text.InputType;
+import android.text.TextWatcher;
+import android.view.Gravity;
+import android.view.TextureView;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowManager;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import org.vosk.Model;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+public class EditorActivity extends Activity {
+    private static final int REQ_VIDEO = 1, REQ_MUSIC = 2, REQ_SAVE_VIDEO = 3, REQ_SAVE_SRT = 4, REQ_FONT = 5, REQ_MODEL = 6, REQ_STICKER = 7, REQ_PERM = 8, REQ_IMPORT_SRT = 10, REQ_OVERLAY = 13;
+    private static final String[][] FONTS = {
+            {"Montserrat", "asset:fonts/Montserrat-ExtraBold.ttf"}, {"Inter", "asset:fonts/Inter-ExtraBold.ttf"},
+            {"Manrope", "asset:fonts/Manrope-ExtraBold.ttf"}, {"Golos", "asset:fonts/GolosText-ExtraBold.ttf"},
+            {"Nunito", "asset:fonts/Nunito-Black.ttf"}, {"Roboto Cond.", "asset:fonts/RobotoCondensed-ExtraBold.ttf"},
+            {"Exo 2", "asset:fonts/Exo2-ExtraBold.ttf"}, {"Playfair", "asset:fonts/PlayfairDisplay-ExtraBold.ttf"},
+            {"Lobster", "asset:fonts/Lobster-Regular.ttf"}, {"Marck Script", "asset:fonts/MarckScript-Regular.ttf"},
+            {"Rubik Mono", "asset:fonts/RubikMonoOne-Regular.ttf"}, {"Пиксели", "asset:fonts/PressStart2P-Regular.ttf"},
+            {"Unbounded", "asset:fonts/Unbounded-Bold.ttf"},
+            {"Rubik", "asset:fonts/Rubik-ExtraBold.ttf"}, {"Oswald", "asset:fonts/Oswald-Bold.ttf"},
+            {"Russo One", "asset:fonts/RussoOne-Regular.ttf"}, {"Caveat", "asset:fonts/Caveat-Bold.ttf"},
+            {"Pacifico", "asset:fonts/Pacifico-Regular.ttf"}, {"Onest", "asset:fonts/Onest-ExtraBold.ttf"},
+            {"Обычный", "sans-serif"}, {"Тонкий", "sans-serif-light"}, {"Средний", "sans-serif-medium"},
+            {"Узкий", "sans-serif-condensed"}, {"С засечками", "serif"}, {"Моно", "monospace"},
+            {"Рукописный", "casual"}, {"Курсив", "cursive"}};
+    private static final String[] HL_NAMES = {"Нет", "Цвет", "Плашка", "Поп", "Накопление", "Фокус", "Линия", "По слову"};
+    private static final String[] ASPECT_DESC = {"Авто (как первое видео)", "9:16 (Reels, TikTok, Shorts)",
+            "16:9 (YouTube, горизонтальное)", "1:1 (квадрат)", "4:5 (Instagram-пост)"};
+
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private final ExecutorService pool = Executors.newSingleThreadExecutor();
+
+    private StageView stage;
+    private TimelineView timeline;
+    private FrameLayout bottomHost;
+    private View emptyState;
+    private ImageView playBtn;
+    private TextView timeLabel, aspectChip;
+    private PlayerController player;
+    private StyleSettings style;
+    private AppPrefs app;
+    private ImageView undoBtn;
+    private android.view.Surface surface;
+    private SurfaceTexture stageST;
+    private int stageW = 1, stageH = 1;
+    private GlPreview glPrev;
+    private boolean glFailed;
+    private int lastFilterKey = -1;
+    private AudioItem selAudio;
+    private Sticker selSticker;
+    private int stickerPack = 0;
+    private int stickerTab = 0;
+    /** Открытый подраздел вкладки «Поверх»: null, "filter" или "motion". */
+    private String ovSection = null;
+    private boolean forceTop;
+    private int filterTab = 0;
+    private boolean filterAll = false;
+    // запись голоса
+    private android.media.MediaRecorder recorder;
+    private File recFile;
+    private boolean recPaused;
+    private long recStartPos, recAccumMs, recSegStart;
+    private int recCounter = 0;
+    private TextView recTimeView;
+
+    private long posUs;
+    private Cue activeCue;
+    private String panel;          // null — главная панель инструментов
+    private int styleTab = 0;
+    private Project.Ctx activeCtx;
+    private final int[] noop = new int[0];
+
+    // панель субтитров
+    private EditText cueEdit;
+    private TextView tvStart, tvEnd;
+    private boolean suppressWatch;
+    private LinearLayout styleContent;
+
+    // прогресс
+    private WorkDialog workDlg;
+    private String workTitle = "";
+    private Cancel cancel;
+    private PowerManager.WakeLock wake;
+
+    private final Runnable tick = new Runnable() {
+        @Override public void run() {
+            if (player.isPlaying()) setPos(player.positionUs(), true);
+            ui.postDelayed(this, 33);
+        }
+    };
+
+    // ====================================================================================
+    // Создание экрана
+    // ====================================================================================
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        Ui.initFonts(this);
+        themeAtCreate = Ui.themeIdx;
+        OverlayFrames.init(this);
+        OverlayFrames.onFrame = () -> runOnUiThread(() -> { if (stage != null) stage.ov.invalidate(); });
+        getWindow().setStatusBarColor(Ui.BG);
+        getWindow().setNavigationBarColor(Ui.BG);
+        style = StyleSettings.load(this);
+        app = AppPrefs.load(this);
+        if (!Project.prefsApplied) {
+            Project.prefsApplied = true;
+            Project.quality = app.quality;
+            Project.fps = app.fps;
+            Project.aspectIdx = app.aspectIdx;
+        }
+        player = new PlayerController(this);
+        player.setListener(new PlayerController.Listener() {
+            @Override public void onEnded() {
+                ui.post(() -> {
+                    if (recorder != null) { stopRecording(); showPanel("sound"); }
+                    updatePlayUi();
+                });
+            }
+            @Override public void onError(String m) { ui.post(() -> Toast.makeText(EditorActivity.this, m, Toast.LENGTH_LONG).show()); }
+        });
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(Ui.BG);
+        setContentView(root);
+
+        // --- верхняя панель
+        LinearLayout top = new LinearLayout(this);
+        topBar = top;
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.setPadding(Ui.dp(this, 14), Ui.dp(this, 4), Ui.dp(this, 8), Ui.dp(this, 4));
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.drawable.ic_launcher);
+        top.addView(logo, Ui.lp(this, Ui.dp(this, 34), Ui.dp(this, 34), 0, 0, 8, 0));
+        brand = Ui.text(this, Drafts.title(this) + " ▾", 17, Ui.TEXT, true);
+        brand.setTypeface(Ui.brandFont());
+        brand.setSingleLine();
+        brand.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        brand.setPadding(0, Ui.dp(this, 10), Ui.dp(this, 8), Ui.dp(this, 10));
+        brand.setOnClickListener(v -> showProjects());
+        top.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
+        undoBtn = Ui.iconButton(this, R.drawable.ic_undo, Ui.TEXT, v -> undo());
+        top.addView(undoBtn);
+        top.addView(Ui.iconButton(this, R.drawable.ic_video, Ui.ACCENT, v -> checkResult()));
+        top.addView(Ui.iconButton(this, R.drawable.ic_settings, Ui.TEXT, v -> startActivity(new Intent(this, SettingsActivity.class))));
+        top.addView(Ui.primaryButton(this, "Экспорт", v -> startExport()), Ui.lp(this, -2, -2, 4, 0, 0, 0));
+        root.addView(top, new LinearLayout.LayoutParams(-1, Ui.dp(this, 56)));
+
+        // --- предпросмотр
+        FrameLayout stageFrame = new FrameLayout(this);
+        stageFrameV = stageFrame;
+        stageFrame.setBackground(Ui.round(this, 0xFF000000, 26));
+        stageFrame.setClipToOutline(true);
+        stage = new StageView(this);
+        stage.ov.style = style;
+        stage.setCallback(new StageView.Callback() {
+            @Override public void onTap() { togglePlay(); }
+            @Override public void onSubtitleTap() {
+                player.pause();
+                updatePlayUi();
+                if (!"captions".equals(panel)) showPanel("captions");
+            }
+            @Override public void onStickerStart(Sticker st) {
+                Project.push();
+                updateUndoUi();
+            }
+            @Override public void onStickerTap(Sticker st) {
+                player.pause();
+                updatePlayUi();
+                selectSticker(st);
+            }
+            @Override public void onStickerChanged(Sticker st) {
+                if (!st.keys.isEmpty()) st.setKey(posUs - st.startUs);
+                timeline.invalidate();
+            }
+            @Override public void onStickerDragEnd(Sticker st) { timeline.invalidate(); }
+            @Override public void onTransforming() { }
+            @Override public void onDragEnd() {
+                style.save(EditorActivity.this);
+                if ("style".equals(panel)) renderStyleTab();
+            }
+        });
+        stage.tv.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
+            @Override public void onSurfaceTextureAvailable(SurfaceTexture st, int w, int h) {
+                stageST = st;
+                stageW = w;
+                stageH = h;
+                surface = new android.view.Surface(st);
+                player.setSurface(surface);
+                lastFilterKey = -1;
+                applyFilterPreview();
+            }
+            @Override public void onSurfaceTextureSizeChanged(SurfaceTexture st, int w, int h) {
+                stageW = w;
+                stageH = h;
+                if (glPrev != null) glPrev.setSize(w, h);
+            }
+            @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture st) {
+                player.setSurface(null);
+                if (glPrev != null) {
+                    glPrev.release();
+                    glPrev = null;
+                }
+                if (surface != null) surface.release();
+                surface = null;
+                stageST = null;
+                return true;
+            }
+            @Override public void onSurfaceTextureUpdated(SurfaceTexture st) { }
+        });
+        stageFrame.addView(stage, new FrameLayout.LayoutParams(-1, -1));
+        emptyState = buildEmptyState();
+        stageFrame.addView(emptyState, new FrameLayout.LayoutParams(-1, -1));
+        root.addView(stageFrame, Ui.lp(this, -1, 0, 10, 0, 10, 6));
+        ((LinearLayout.LayoutParams) stageFrame.getLayoutParams()).weight = 1;
+
+        // --- строка управления
+        LinearLayout controls = new LinearLayout(this);
+        controlsV = controls;
+        controls.setGravity(Gravity.CENTER_VERTICAL);
+        controls.setPadding(Ui.dp(this, 14), 0, Ui.dp(this, 10), 0);
+        timeLabel = Ui.text(this, "0:00 / 0:00", 13, Ui.TEXT2, false);
+        controls.addView(timeLabel, new LinearLayout.LayoutParams(0, -2, 1));
+        playBtn = Ui.iconButton(this, R.drawable.ic_play, Ui.TEXT, v -> togglePlay());
+        controls.addView(playBtn);
+        LinearLayout right = new LinearLayout(this);
+        right.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        aspectChip = Ui.chip(this, "Формат: Авто", false, v -> chooseAspect());
+        aspectChip.setTextSize(13);
+        aspectChip.setMinHeight(Ui.dp(this, 32));
+        right.addView(aspectChip);
+        controls.addView(right, new LinearLayout.LayoutParams(0, -2, 1));
+        root.addView(controls, new LinearLayout.LayoutParams(-1, Ui.dp(this, 46)));
+
+        // --- таймлайн
+        timeline = new TimelineView(this);
+        timeline.setListener(new TimelineView.Listener() {
+            @Override public void onScrubStart() {
+                player.pause();
+                updatePlayUi();
+            }
+            @Override public void onScrub(long us) { setPos(us, false); }
+            @Override public void onScrubEnd() { }
+            @Override public void onCueTap(Clip c, Cue q) {
+                player.pause();
+                updatePlayUi();
+                setPos(offsetOf(c) + q.startUs + 1000, false);
+                if (!"captions".equals(panel)) showPanel("captions");
+            }
+            @Override public void onAudioCueTap(AudioItem a, Cue q) {
+                player.pause();
+                updatePlayUi();
+                setPos(a.startUs + q.startUs + 1000, false);
+                if (!"captions".equals(panel)) showPanel("captions");
+            }
+            @Override public void onAddClip() { pickVideo(); }
+            @Override public void onSeekTap(long us) {
+                player.pause();
+                updatePlayUi();
+                setPos(us, false);
+            }
+            @Override public void onEmptyCuesTap() { askRecognize(); }
+            @Override public void onTrimStart(Clip c) {
+                player.pause();
+                updatePlayUi();
+                Project.push();
+                updateUndoUi();
+            }
+            @Override public void onTrim(Clip c, long ns, long nd, boolean left) {
+                c.trimTo(ns, nd);
+                stage.setCanvasAspect(OutputSpec.aspect(Project.clips.get(0).effW(), Project.clips.get(0).effH(), Project.aspectIdx));
+                timeLabel.setText(Ui.fmtHund(offsetOf(c) + (left ? 0 : nd)) + " / " + Ui.fmtClock(total()));
+                player.seekGlobal(offsetOf(c) + (left ? 1000 : Math.max(1000, nd - 100000)));
+            }
+            @Override public void onReorder(int from, int to) {
+                Clip c = Project.clips.remove(from);
+                Project.clips.add(to, c);
+                posUs = offsetOf(c) + 1000;
+                onClipsChanged();
+                Toast.makeText(EditorActivity.this, "Часть перемещена", Toast.LENGTH_SHORT).show();
+            }
+            @Override public void onItemDragStart() {
+                player.pause();
+                updatePlayUi();
+                Project.push();
+                updateUndoUi();
+            }
+            @Override public void onAudioSelect(AudioItem a) {
+                selAudio = a;
+                selSticker = null;
+                timeline.setSelection(selAudio, selSticker);
+                if (!"sound".equals(panel)) showPanel("sound"); else showPanel("sound");
+            }
+            @Override public void onAudioMoved(AudioItem a) {
+                if (a.video) {
+                    Project.syncOverlays();
+                    updateStageStickers();
+                }
+            }
+            @Override public void onOverlaySelect(AudioItem a) { selectOverlay(a); }
+            @Override public void onCueEdited(Cue q) {
+                if (q.wordStartUs != null) {
+                    for (int i = 0; i < q.wordStartUs.length; i++) q.wordStartUs[i] = Math.max(q.startUs, Math.min(q.endUs - 1, q.wordStartUs[i]));
+                }
+                Project.Ctx cx = activeCtx;
+                if (cx != null) {
+                    long lo = cx.off + q.startUs + 1000, hi = cx.off + q.endUs - 1000;
+                    setPos(Math.max(lo, Math.min(posUs, hi)), false);
+                }
+                updateCaptionUi();
+                updateStageText();
+            }
+            @Override public void onOverlayTrim(AudioItem a, long newIn, long newStart, long newDur) {
+                boolean left = newStart != a.startUs;
+                timeLabel.setText(Ui.fmtHund(left ? newStart : newStart + newDur) + " / " + Ui.fmtClock(total()));
+                a.inUs = newIn;
+                a.startUs = newStart;
+                a.durUs = newDur;
+                a.pcm = null;
+                Project.syncOverlays();
+                timeline.invalidate();
+                updateStageStickers();
+            }
+            @Override public void onOverlayTrimEnd(AudioItem a) {
+                player.refreshAudio();
+                onClipsChanged();
+                updateUndoUi();
+                if ("overlay".equals(panel)) showPanel("overlay");
+            }
+            @Override public void onStickerSelect(Sticker st) { selectSticker(st); }
+            @Override public void onStickerMoved(Sticker st) { updateStageStickers(); }
+            @Override public void onItemDragEnd() {
+                updateUndoUi();
+                if ("sound".equals(panel) || "stickers".equals(panel) || "overlay".equals(panel)) showPanel(panel);
+            }
+            @Override public void onTrimEnd(Clip c, boolean left) {
+                setPos(offsetOf(c) + (left ? 1000 : Math.max(1000, c.durationUs - 150000)), false);
+                syncActive(true);
+                if ("video".equals(panel)) showPanel("video");
+            }
+        });
+        FrameLayout tlWrap = new FrameLayout(this);
+        tlWrap.addView(timeline, new FrameLayout.LayoutParams(-1, -2));
+        root.addView(tlWrap, new LinearLayout.LayoutParams(-1, -2));
+
+        // --- нижняя область: инструменты / панели
+        bottomHost = new FrameLayout(this);
+        bottomHost.setBackground(topRounded(Ui.SURFACE, 28));
+        root.addView(bottomHost, new LinearLayout.LayoutParams(-1, -2));
+
+        showToolbar();
+        onClipsChanged();
+        player.setVolumes(Project.origVolPct);
+        player.refreshAudio();
+        Project.onChange = this::scheduleAutosave;
+        ui.post(this::offerRestore);
+    }
+
+    private android.graphics.drawable.Drawable topRounded(int color, float r) {
+        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+        g.setColor(color);
+        float rr = Ui.dp(this, r);
+        g.setCornerRadii(new float[]{rr, rr, rr, rr, 0, 0, 0, 0});
+        return g;
+    }
+
+    private View buildEmptyState() {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        l.setGravity(Gravity.CENTER);
+        l.setBackgroundColor(Ui.BG);
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.drawable.ic_launcher);
+        l.addView(logo, new LinearLayout.LayoutParams(Ui.dp(this, 96), Ui.dp(this, 96)));
+        TextView brand = Ui.text(this, "Mariko", 28, Ui.TEXT, true);
+        brand.setTypeface(Ui.brandFont());
+        l.addView(brand, Ui.lp(this, -2, -2, 0, 10, 0, 0));
+        TextView sub = Ui.text(this, "Субтитры по голосу, монтаж и музыка.\nВсё на телефоне, без интернета.", 14, Ui.TEXT2, false);
+        sub.setGravity(Gravity.CENTER);
+        l.addView(sub, Ui.lp(this, -2, -2, 24, 8, 24, 0));
+        l.addView(Ui.primaryButton(this, "Выбрать видео из галереи", v -> pickVideo()), Ui.lp(this, -2, Ui.dp(this, 50), 0, 22, 0, 0));
+        return l;
+    }
+
+    // ====================================================================================
+    // Время, позиция, воспроизведение
+    // ====================================================================================
+    private View topBar, stageFrameV, controlsV;
+    private TourOverlay tour;
+
+    /** Интерактивный тур по редактору. */
+    private void startTour() {
+        if (tour != null && tour.getParent() != null) return;
+        player.pause();
+        updatePlayUi();
+        List<TourOverlay.Step> st = new ArrayList<>();
+        st.add(new TourOverlay.Step("Добро пожаловать в Mariko", "Это короткий тур по редактору. Он займёт пару минут: я подсвечу каждую часть экрана и объясню, что она делает. Можно в любой момент нажать «Пропустить».", null, () -> showToolbar()));
+        st.add(new TourOverlay.Step("Предпросмотр", "Здесь видно результат: субтитры, стикеры, фильтры и окошки «Поверх» уже наложены. Касание — пуск и пауза. Субтитр и стикеры можно двигать пальцем, а двумя пальцами менять размер и поворот.", () -> stageFrameV, null));
+        st.add(new TourOverlay.Step("Управление", "Слева время с сотыми долями секунды и общая длина. Справа пуск и пауза, а также выбор формата кадра (Reels, квадрат и другие).", () -> controlsV, null));
+        st.add(new TourOverlay.Step("Таймлайн", "Тяните линию времени для перемотки. Края части видео тяните пальцем, чтобы обрезать начало и конец. Удерживайте часть и тяните, чтобы поменять порядок. Ниже идут дорожки субтитров, звука, стикеров и окон «Поверх»: нажмите на элемент, чтобы выбрать его, удерживайте и тяните, чтобы сдвинуть.", () -> timeline, null));
+        st.add(new TourOverlay.Step("Инструменты", "Внизу шесть вкладок: Видео, Субтитры, Звук, Поверх, Стикеры, Фильтры. Сейчас пройдёмся по каждой.", () -> bottomHost, () -> showToolbar()));
+        st.add(new TourOverlay.Step("Видео", "Разрезать часть в месте линии, удалить часть, добавить ещё видео из галереи. Ниже скорость части (от 0,25× до 4×) и «Убрать слова-паразиты». Кнопка «Ещё» открывает кадр, переходы между частями и вырезание пауз.", () -> bottomHost, () -> showPanel("video")));
+        st.add(new TourOverlay.Step("Субтитры", "Субтитры создаются по голосу без интернета. Добавить, разбить и удалить субтитр можно крупными кнопками. Выберите субтитр на таймлайне: появятся точные время и кнопки сдвига, а края можно тянуть пальцем. В «Ещё»: список всех субтитров, правка всего текста, .srt, сдвиг подсветки слов. Вторая вкладка «Оформление» задаёт шаблоны, подсветку слов, шрифт, цвет, фон, обводку и позицию.", () -> bottomHost, () -> showPanel("captions")));
+        st.add(new TourOverlay.Step("Звук", "Добавьте музыку из файла или запишите голос с микрофоном (с паузой). Дорожки идут списком, выбранная подсвечена. Для каждой настраиваются громкость, обработка звука (чистый голос, бас и другое), повтор до конца видео и приглушение звука видео. Дорожку можно двигать по таймлайну.", () -> bottomHost, () -> showPanel("sound")));
+        st.add(new TourOverlay.Step("Поверх", "Второе видео маленьким окошком поверх основного: реакция, лицо в углу, вставка. Двигайте его по кадру, меняйте форму и размер, обрезайте и разрезайте на таймлайне. В «Ещё»: фильтры, скорость, кадр и движение.", () -> bottomHost, () -> showPanel("overlay")));
+        st.add(new TourOverlay.Step("Стикеры", "Библиотека: наборы по темам и анимированные стикеры, они двигаются сами. Свои картинки и GIF добавляются во вкладке «Мои / GIF». После выбора открывается «Настройка»: время показа, анимация, размер, прозрачность и движение по ключевым точкам.", () -> bottomHost, () -> showPanel("stickers")));
+        st.add(new TourOverlay.Step("Фильтры", "Цветовые фильтры и «Стилизация» (комикс, эскиз, неон и другие). Ползунок регулирует силу. Переключатель «Для всех частей» применяет фильтр ко всему видео.", () -> bottomHost, () -> showPanel("filters")));
+        st.add(new TourOverlay.Step("Верхняя панель", "Название проекта открывает список проектов: можно вести несколько, создавать новые и сохранять черновики. Стрелка отменяет последнее действие. Кнопка с видео делает «Проверку»: быстрый черновик в низком качестве. Шестерёнка — настройки и это руководство. «Экспорт» сохраняет готовое видео.", () -> topBar, () -> showToolbar()));
+        st.add(new TourOverlay.Step("Готово!", "Руководство всегда доступно в «Настройки → Как пользоваться»: там то же самое подробнее, а тур можно пройти снова. Приятного монтажа!", null, () -> showToolbar()));
+        tour = new TourOverlay(this, st, () -> showToolbar());
+        ((ViewGroup) findViewById(android.R.id.content)).addView(tour, new FrameLayout.LayoutParams(-1, -1));
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        Ui.applyTheme(this);
+        if (getSharedPreferences("ui", MODE_PRIVATE).getBoolean("tourPending", false)) {
+            getSharedPreferences("ui", MODE_PRIVATE).edit().putBoolean("tourPending", false).apply();
+            ui.postDelayed(this::startTour, 500);
+        }
+        if (Ui.themeIdx != themeAtCreate) {
+            Drafts.save(this, posUs);
+            recreate();
+            return;
+        }
+        app = AppPrefs.load(this);
+        if (Project.styleReset) {
+            Project.styleReset = false;
+            style = StyleSettings.load(this);
+            stage.ov.style = style;
+            stage.ov.styleChanged();
+            if ("style".equals(panel)) renderStyleTab();
+        }
+        if (Project.cleared) {
+            Project.cleared = false;
+            posUs = 0;
+            selAudio = null;
+            selSticker = null;
+            player.refreshAudio();
+            if (panel != null) showToolbar();
+            onClipsChanged();
+        }
+        ui.removeCallbacks(tick);
+        ui.post(tick);
+    }
+
+    private TextView brand;
+
+    private void updateProjectTitle() {
+        if (brand != null) brand.setText(Drafts.title(this) + " ▾");
+    }
+
+    /** Сохраняет текущий проект и открывает пустой. */
+    private void newProject() {
+        player.pause();
+        updatePlayUi();
+        Drafts.save(this, posUs);
+        Drafts.startNew(this);
+        Project.clearAll();
+        Project.cleared = false;
+        selAudio = null;
+        selSticker = null;
+        posUs = 0;
+        glFailed = false;
+        onClipsChanged();
+        setPos(0, false);
+        showToolbar();
+        updateProjectTitle();
+        updateUndoUi();
+        Toast.makeText(this, "Новый проект. Прошлый сохранён в списке", Toast.LENGTH_SHORT).show();
+    }
+
+    private void openProject(String id) {
+        player.pause();
+        updatePlayUi();
+        Drafts.save(this, posUs);
+        Drafts.setCur(this, id);
+        selAudio = null;
+        selSticker = null;
+        showToolbar();
+        restoreDraft();
+    }
+
+    private void showProjects() {
+        player.pause();
+        updatePlayUi();
+        Drafts.save(this, posUs);
+        final Dialog dlg = new Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(Ui.BG);
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.setPadding(Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 14), Ui.dp(this, 4));
+        top.addView(Ui.iconButton(this, R.drawable.ic_close, Ui.TEXT, v -> dlg.dismiss()));
+        top.addView(Ui.text(this, "Проекты", 20, Ui.TEXT, true), new LinearLayout.LayoutParams(0, -2, 1));
+        root.addView(top, new LinearLayout.LayoutParams(-1, Ui.dp(this, 56)));
+        LinearLayout btns = new LinearLayout(this);
+        btns.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 16), Ui.dp(this, 8));
+        btns.addView(Ui.primaryButton(this, "Новый проект", v -> {
+            dlg.dismiss();
+            newProject();
+        }), new LinearLayout.LayoutParams(0, -2, 1));
+        btns.addView(Ui.actionChip(this, R.drawable.ic_save, "Сохранить", false, v -> {
+            Drafts.save(this, posUs);
+            updateProjectTitle();
+            Toast.makeText(this, Project.clips.isEmpty() ? "Нечего сохранять: проект пуст" : "Проект сохранён", Toast.LENGTH_SHORT).show();
+            dlg.dismiss();
+            showProjects();
+        }), Ui.lp(this, -2, -2, 8, 0, 0, 0));
+        root.addView(btns);
+        ScrollView sv = new ScrollView(this);
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 16), Ui.dp(this, 24));
+        sv.addView(list);
+        root.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
+        final String cur = Drafts.curId(this);
+        List<Drafts.Info> all = Drafts.list(this);
+        if (all.isEmpty()) {
+            list.addView(Ui.text(this, "Сохранённых проектов пока нет. Проект сохраняется сам, как только вы добавите видео.", 13, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 12, 0, 0));
+        }
+        java.text.DateFormat df = new java.text.SimpleDateFormat("d MMM, HH:mm", new java.util.Locale("ru"));
+        for (final Drafts.Info i : all) {
+            LinearLayout card = new LinearLayout(this);
+            card.setGravity(Gravity.CENTER_VERTICAL);
+            boolean isCur = i.id.equals(cur);
+            card.setBackground(Ui.ripple(this, isCur ? Ui.SURFACE2 : Ui.SURFACE, 18));
+            card.setPadding(Ui.dp(this, 10), Ui.dp(this, 10), Ui.dp(this, 4), Ui.dp(this, 10));
+            ImageView th = new ImageView(this);
+            th.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            th.setBackground(Ui.round(this, Ui.BG, 12));
+            th.setClipToOutline(true);
+            File tf = Drafts.thumbOf(this, i.id);
+            if (tf.isFile()) th.setImageBitmap(android.graphics.BitmapFactory.decodeFile(tf.getPath()));
+            card.addView(th, Ui.lp(this, Ui.dp(this, 84), Ui.dp(this, 56), 0, 0, 12, 0));
+            LinearLayout tx = new LinearLayout(this);
+            tx.setOrientation(LinearLayout.VERTICAL);
+            TextView nm = Ui.text(this, i.name, 15, Ui.TEXT, true);
+            nm.setSingleLine();
+            nm.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            tx.addView(nm);
+            tx.addView(Ui.text(this, (isCur ? "Открыт · " : "") + i.clips + " " + (i.clips == 1 ? "часть" : "части") + " · " + Ui.fmtClock(i.total) + " · " + df.format(new java.util.Date(i.saved)), 12, isCur ? Ui.ACCENT : Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 2, 0, 0));
+            card.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
+            card.addView(Ui.iconButton(this, R.drawable.ic_text, Ui.TEXT2, v -> {
+                final EditText et = new EditText(this);
+                et.setText(i.name);
+                et.setSelectAllOnFocus(true);
+                Ui.dialog(this).setTitle("Название проекта").setView(et)
+                        .setPositiveButton("Сохранить", (d, w) -> {
+                            String nn = et.getText().toString().trim();
+                            if (!nn.isEmpty()) Drafts.rename(this, i.id, nn);
+                            dlg.dismiss();
+                            updateProjectTitle();
+                            showProjects();
+                        }).setNegativeButton("Отмена", null).show();
+            }));
+            card.addView(Ui.iconButton(this, R.drawable.ic_delete, Ui.DANGER, v ->
+                    Ui.dialog(this).setTitle("Удалить проект «" + i.name + "»?")
+                            .setMessage("Сами видеофайлы на телефоне не удаляются, пропадёт только монтаж.")
+                            .setPositiveButton("Удалить", (d, w) -> {
+                                boolean wasCur = i.id.equals(Drafts.curId(this));
+                                Drafts.remove(this, i.id);
+                                dlg.dismiss();
+                                if (wasCur) {
+                                    Project.clearAll();
+                                    Project.cleared = false;
+                                    posUs = 0;
+                                    onClipsChanged();
+                                    setPos(0, false);
+                                    showToolbar();
+                                }
+                                updateProjectTitle();
+                                showProjects();
+                            }).setNegativeButton("Отмена", null).show()));
+            card.setOnClickListener(v -> {
+                dlg.dismiss();
+                if (!isCur) openProject(i.id);
+            });
+            list.addView(card, Ui.lp(this, -1, -2, 0, 8, 0, 0));
+        }
+        dlg.setContentView(root);
+        dlg.show();
+    }
+
+    private final Runnable autosave = () -> Drafts.save(this, posUs);
+
+    private void scheduleAutosave() {
+        ui.removeCallbacks(autosave);
+        ui.postDelayed(autosave, 2500);
+    }
+
+    /** После перезапуска приложения предлагает продолжить прошлый проект. */
+    private void offerRestore() {
+        if (!Project.clips.isEmpty() || !Drafts.exists(this)) return;
+        final String sum = Drafts.summary(this);
+        if (sum == null) return;
+        Ui.dialog(this).setTitle("Продолжить прошлый проект?")
+                .setMessage(sum + "\n\nМонтаж, субтитры, музыка и стикеры сохранены. Видеофайлы должны остаться на телефоне.")
+                .setPositiveButton("Продолжить", (d, w) -> restoreDraft())
+                .setNegativeButton("Новый проект", (d, w) -> Drafts.startNew(this))
+                .setCancelable(false).show();
+    }
+
+    private void restoreDraft() {
+        showProgress("Открываю проект");
+        pool.submit(() -> {
+            final StringBuilder problems = new StringBuilder();
+            try {
+                final long pos = Drafts.restore(this, this::loadClip, problems);
+                hideProgress();
+                ui.post(() -> {
+                    updateProjectTitle();
+                    posUs = pos;
+                    onClipsChanged();
+                    setPos(pos, false);
+                    if (problems.length() > 0)
+                        Toast.makeText(this, "Не открылись (система закрыла доступ): " + problems + ". Добавьте их заново из галереи.", Toast.LENGTH_LONG).show();
+                });
+            } catch (Throwable t) {
+                fail(t);
+            }
+        });
+    }
+
+    @Override protected void onPause() {
+        super.onPause();
+        Drafts.save(this, posUs);
+        if (recorder != null && !recPaused) pauseRecording();
+        player.pause();
+        updatePlayUi();
+        ui.removeCallbacks(tick);
+    }
+
+    @Override protected void onDestroy() {
+        super.onDestroy();
+        Project.onChange = null;
+        OverlayFrames.onFrame = null;
+        OverlayFrames.release();
+        ui.removeCallbacks(tick);
+        abortRecording();
+        player.release();
+        if (glPrev != null) {
+            glPrev.release();
+            glPrev = null;
+        }
+    }
+
+    private long total() {
+        long t = 0;
+        for (Clip c : Project.clips) t += c.durationUs;
+        return t;
+    }
+
+    private Clip clipAt(long us) {
+        long o = 0;
+        for (Clip c : Project.clips) {
+            o += c.durationUs;
+            if (us < o) return c;
+        }
+        return Project.clips.isEmpty() ? null : Project.clips.get(Project.clips.size() - 1);
+    }
+
+    private long offsetOf(Clip target) {
+        long o = 0;
+        for (Clip c : Project.clips) {
+            if (c == target) return o;
+            o += c.durationUs;
+        }
+        return 0;
+    }
+
+    private Cue cueAt(Clip c, long local) {
+        if (c == null) return null;
+        for (Cue q : c.cues) if (local >= q.startUs && local < q.endUs) return q;
+        return null;
+    }
+
+    private void setPos(long us, boolean fromPlayer) {
+        posUs = Math.max(0, Math.min(us, total()));
+        timeline.setPos(posUs);
+        timeLabel.setText(Ui.fmtHund(posUs) + " / " + Ui.fmtClock(total()));
+        Clip c = clipAt(posUs);
+        if (c != null) {
+            stage.setCrop(c.cropL, c.cropT, c.cropR, c.cropB);
+            stage.setVideoDims(c.dispW(), c.dispH());
+            applyFilterPreview();
+        }
+        updateStageStickers();
+        updateStageTrans();
+        if (!fromPlayer) player.seekGlobal(posUs);
+        syncActive(false);
+    }
+
+    private void updateStageTrans() {
+        Clip c = clipAt(posUs);
+        if (c == null) {
+            stage.ov.setTransition(0f, 0f);
+            return;
+        }
+        float[] t = Trans.at(Project.clips, Project.clips.indexOf(c), posUs - offsetOf(c));
+        stage.ov.setTransition(t[0], Trans.ease(t[1]));
+    }
+
+    private void syncActive(boolean force) {
+        Project.Ctx cx = Project.clips.isEmpty() ? null : Project.ctxAt(posUs);
+        Cue q = cx == null ? null : cx.cue;
+        activeCtx = cx;
+        if (q != activeCue || force) {
+            activeCue = q;
+            timeline.setActiveCue(q);
+            updateCaptionUi();
+        }
+        updateStageText();
+    }
+
+    private void updateStageText() {
+        String t = (Project.burn && activeCue != null) ? activeCue.text : "";
+        int word = -1;
+        if (!t.trim().isEmpty() && activeCue != null && activeCtx != null) word = activeCue.activeWord(posUs - activeCtx.off);
+        if (t.trim().isEmpty() && "style".equals(panel) && !Project.clips.isEmpty()) {
+            t = "Пример субтитров";
+            word = 1;
+        }
+        stage.ov.setContent(t, false, word);   // рамка рисуется только пока субтитр трогают
+    }
+
+    private void togglePlay() {
+        if (Project.clips.isEmpty()) {
+            pickVideo();
+            return;
+        }
+        if (player.isPlaying()) player.pause();
+        else {
+            hideKeyboard();
+            player.play();
+        }
+        updatePlayUi();
+    }
+
+    private void updatePlayUi() {
+        boolean p = player.isPlaying();
+        playBtn.setImageResource(p ? R.drawable.ic_pause : R.drawable.ic_play);
+        stage.setPlayBadge(!p && !Project.clips.isEmpty());
+    }
+
+    private int themeAtCreate;
+
+    private void onClipsChanged() {
+        Project.syncOverlays();
+        loadOverlayThumbs();
+        boolean empty = Project.clips.isEmpty();
+        emptyState.setVisibility(empty ? View.VISIBLE : View.GONE);
+        if (!empty) {
+            Clip f = Project.clips.get(0);
+            stage.setCanvasAspect(OutputSpec.aspect(f.effW(), f.effH(), Project.aspectIdx));
+        }
+        aspectChip.setText("Формат: " + OutputSpec.ASPECT_LABELS[Project.aspectIdx]);
+        player.reset();
+        if (selAudio != null && !Project.audios.contains(selAudio)) selAudio = null;
+        if (selSticker != null && !Project.stickers.contains(selSticker)) selSticker = null;
+        timeline.setSelection(selAudio, selSticker);
+        timeline.refreshLanes();
+        player.setVolumes(Project.origVolPct);
+        player.refreshAudio();
+        lastFilterKey = -1;
+        applyFilterPreview();
+        updateStageStickers();
+        setPos(posUs, false);
+        syncActive(true);
+        updatePlayUi();
+        updateUndoUi();
+        if ("video".equals(panel)) showPanel("video");
+    }
+
+    private void chooseAspect() {
+        int[] ic = new int[ASPECT_DESC.length];
+        java.util.Arrays.fill(ic, R.drawable.ic_crop);
+        Ui.sheet(this, "Формат кадра", ic, ASPECT_DESC, null, null, Project.aspectIdx, which -> {
+            Project.aspectIdx = which;
+            onClipsChanged();
+        });
+    }
+
+    private void hideKeyboard() {
+        try {
+            InputMethodManager im = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+            View f = getCurrentFocus();
+            if (f != null) {
+                im.hideSoftInputFromWindow(f.getWindowToken(), 0);
+                f.clearFocus();
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (panel != null) closePanel();
+        else super.onBackPressed();
+    }
+
+    // ====================================================================================
+    // Нижняя область: инструменты и панели
+    // ====================================================================================
+    private void showToolbar() {
+        panel = null;
+        cueEdit = null;
+        bottomHost.removeAllViews();
+        LinearLayout row = new LinearLayout(this);
+        row.setPadding(Ui.dp(this, 8), Ui.dp(this, 4), Ui.dp(this, 8), Ui.dp(this, 8));
+        row.addView(Ui.toolItem(this, R.drawable.ic_video, "Видео", v -> showPanel("video")), new LinearLayout.LayoutParams(0, -2, 1));
+        row.addView(Ui.toolItem(this, R.drawable.ic_text, "Субтитры", v -> showPanel("captions")), new LinearLayout.LayoutParams(0, -2, 1));
+        row.addView(Ui.toolItem(this, R.drawable.ic_music, "Звук", v -> showPanel("sound")), new LinearLayout.LayoutParams(0, -2, 1));
+        row.addView(Ui.toolItem(this, R.drawable.ic_overlay, "Поверх", v -> showPanel("overlay")), new LinearLayout.LayoutParams(0, -2, 1));
+        row.addView(Ui.toolItem(this, R.drawable.ic_sticker, "Стикеры", v -> showPanel("stickers")), new LinearLayout.LayoutParams(0, -2, 1));
+        row.addView(Ui.toolItem(this, R.drawable.ic_filter, "Фильтры", v -> showPanel("filters")), new LinearLayout.LayoutParams(0, -2, 1));
+        bottomHost.addView(row);
+        updateStageText();
+    }
+
+    private void closePanel() {
+        if ("trim".equals(panel)) {
+            showPanel("video");
+            return;
+        }
+        if (panel != null && panel.equals("captions")) {
+            for (Clip c : Project.clips) {
+                for (int i = c.cues.size() - 1; i >= 0; i--) if (c.cues.get(i).text.trim().isEmpty()) c.cues.remove(i);
+            }
+            timeline.invalidate();
+        }
+        if (recorder != null) stopRecording();
+        hideKeyboard();
+        showToolbar();
+        syncActive(true);
+        updateStageStickers();
+    }
+
+    /** Блок панели не выше 40% экрана, дальше — прокрутка. */
+    private static final class CappedScroll extends ScrollView {
+        CappedScroll(android.content.Context c) {
+            super(c);
+            setVerticalScrollBarEnabled(false);
+            setOverScrollMode(OVER_SCROLL_NEVER);
+        }
+        @Override protected void onMeasure(int w, int h) {
+            int max = Math.round(getResources().getDisplayMetrics().heightPixels * 0.40f);
+            super.onMeasure(w, MeasureSpec.makeMeasureSpec(max, MeasureSpec.AT_MOST));
+        }
+    }
+
+    private TextView section(String t) {
+        TextView v = Ui.text(this, t.toUpperCase(Locale.ROOT), 11, Ui.TEXT2, true);
+        v.setLetterSpacing(0.08f);
+        v.setPadding(0, Ui.dp(this, 12), 0, Ui.dp(this, 4));
+        return v;
+    }
+
+    private CappedScroll curScroll;
+    private String curScrollPanel;
+
+    private void showPanel(String name) {
+        // Панель перестраивается при каждом нажатии: запоминаем прокрутку, чтобы страница не прыгала вверх
+        final int keepY = (!forceTop && curScroll != null && name.equals(curScrollPanel) && bottomHost.getChildCount() > 0) ? curScroll.getScrollY() : 0;
+        forceTop = false;
+        panel = name;
+        if (!"overlay".equals(name)) ovSection = null;
+        cueEdit = null;
+        bottomHost.removeAllViews();
+        String title;
+        View content;
+        switch (name) {
+            case "video": title = "Видео"; content = buildVideoPanel(); break;
+            case "captions": title = "Субтитры"; content = withSubTabs(buildCaptionsPanel(), 0); break;
+            case "style": title = "Субтитры"; content = withSubTabs(buildStylePanel(), 1); break;
+            case "stickers": title = "Стикеры"; content = buildStickersPanel(); break;
+            case "overlay": title = "Видео поверх"; content = buildOverlayPanel(); break;
+            case "filters": title = "Фильтры"; content = buildFiltersPanel(); break;
+            default: title = "Звук"; content = buildSoundPanel(); break;
+        }
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        l.setPadding(Ui.dp(this, 14), Ui.dp(this, 4), Ui.dp(this, 14), Ui.dp(this, 12));
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(Ui.text(this, title, 15, Ui.TEXT, true), new LinearLayout.LayoutParams(0, -2, 1));
+        head.addView(Ui.iconButton(this, R.drawable.ic_check, Ui.ACCENT, v -> closePanel()));
+        l.addView(head, new LinearLayout.LayoutParams(-1, Ui.dp(this, 44)));
+        CappedScroll sc = new CappedScroll(this);
+        sc.addView(content, new ViewGroup.LayoutParams(-1, -2));
+        l.addView(sc, new LinearLayout.LayoutParams(-1, -2));
+        curScroll = sc;
+        curScrollPanel = name;
+        if (keepY > 0) {
+            sc.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+                @Override public boolean onPreDraw() {
+                    sc.getViewTreeObserver().removeOnPreDrawListener(this);
+                    sc.scrollTo(0, keepY);
+                    return true;
+                }
+            });
+        }
+        bottomHost.addView(l);
+        syncActive(true);
+    }
+
+    /** Субтитры: два раздела — «Текст» (что и когда сказано) и «Оформление» (как выглядит). */
+    private View withSubTabs(View content, int tab) {
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout seg = Ui.segmented(this, new String[]{"Текст и время", "Оформление"}, tab, k -> showPanel(k == 0 ? "captions" : "style"));
+        col.addView(seg, Ui.lp(this, -1, -2, 0, 0, 0, 10));
+        col.addView(content);
+        return col;
+    }
+
+    // ------------------------------------------------------------------ Видео
+    private int clipIndexAtPos() {
+        Clip c = clipAt(posUs);
+        return c == null ? -1 : Project.clips.indexOf(c);
+    }
+
+    private View buildVideoPanel() {
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        int idx = clipIndexAtPos();
+        if (idx < 0) {
+            col.addView(Ui.text(this, "Пока нет видео.", 14, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 6, 0, 8));
+            col.addView(Ui.actionChip(this, R.drawable.ic_add, "Выбрать из галереи", false, v -> pickVideo()));
+            return col;
+        }
+        Clip cl = Project.clips.get(idx);
+        String info = "Часть " + (idx + 1) + " из " + Project.clips.size() + " · " + Ui.fmtClock(cl.durationUs)
+                + " · " + cl.effW() + "×" + cl.effH() + (cl.hasCrop() ? " (кадр обрезан)" : "") + (cl.hasAudio ? "" : " · без звука");
+        col.addView(Ui.text(this, info, 13, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 0, 0, 0));
+
+        col.addView(tiles(bigAction(R.drawable.ic_cut, "Разрезать", false, v -> splitClip()),
+                bigAction(R.drawable.ic_delete, "Удалить часть", true, v -> deleteClipAtPos()),
+                bigAction(R.drawable.ic_add, "Добавить видео", false, v -> pickVideo())), Ui.lp(this, -1, -2, 0, 10, 0, 0));
+        col.addView(tiles(bigAction(R.drawable.ic_speed, "Скорость " + spd(cl.speed), false, v -> showSpeedSheet(cl.speed, k -> setSpeed(SPEEDS[k]))),
+                bigAction(R.drawable.ic_text, "Убрать слова-паразиты", false, v -> smartFillers())), Ui.lp(this, -1, -2, 0, 8, 0, 0));
+        col.addView(Ui.actionChip(this, R.drawable.ic_list, "Ещё: кадр, переходы, вырезать паузы…", false, v -> showVideoMore(cl, idx)), Ui.lp(this, -1, -2, 0, 10, 0, 0));
+        hint("hintSplit", "Края выделенной части на таймлайне можно тянуть пальцем — так обрезаются начало и конец.");
+        return col;
+    }
+
+    private void setTransition(int mode) {
+        Clip c = clipAt(posUs);
+        if (c == null) return;
+        Project.push();
+        c.trans = mode;
+        updateUndoUi();
+        updateStageTrans();
+        showPanel("video");
+    }
+
+    // ------------------------------------------------------------------ Умный монтаж
+    private void smartPauses() {
+        if (Project.clips.isEmpty()) return;
+        final String[] opts = {"Короткие паузы", "Обычные паузы", "Только длинные"};
+        final String[] subs = {"от 0,4 секунды", "от 0,7 секунды", "от 1,2 секунды"};
+        final long[] mins = {400000L, 700000L, 1200000L};
+        Ui.sheet(this, "Какие паузы вырезать?", new int[]{R.drawable.ic_cut, R.drawable.ic_cut, R.drawable.ic_cut}, opts, subs, null, -1, w -> runPauseSearch(mins[w]));
+    }
+
+    private void runPauseSearch(final long minUs) {
+        player.pause();
+        updatePlayUi();
+        showProgress("Ищу паузы");
+        final Cancel cn = cancel;
+        final List<Clip> snap = new ArrayList<>(Project.clips);
+        pool.submit(() -> {
+            try {
+                final List<List<SmartCut.Range>> found = new ArrayList<>();
+                for (int i = 0; i < snap.size(); i++) {
+                    cn.check();
+                    progress("Слушаю звук: часть " + (i + 1) + " из " + snap.size(), i / (float) snap.size());
+                    Clip c = snap.get(i);
+                    AudioDecoder.ensureClipPcm(this, c, cn);
+                    found.add(c.hasAudio && c.pcm != null ? SmartCut.findPauses(c.pcm, c.frames(), minUs, 150000L) : new ArrayList<SmartCut.Range>());
+                }
+                hideProgress();
+                ui.post(() -> confirmCuts(snap, found, "пауз"));
+            } catch (Throwable t) {
+                fail(t);
+            }
+        });
+    }
+
+    private void smartFillers() {
+        if (cueCount() == 0) {
+            Toast.makeText(this, "Сначала создайте субтитры: слова-паразиты ищутся по ним", Toast.LENGTH_LONG).show();
+            return;
+        }
+        final java.util.Set<String> all = new java.util.HashSet<>(java.util.Arrays.asList(SmartCut.FILLERS));
+        final java.util.Map<String, Integer> counts = new java.util.LinkedHashMap<>();
+        for (Clip c : Project.clips) for (SmartCut.Hit h : SmartCut.findFillers(c.cues, all)) {
+            Integer n = counts.get(h.word);
+            counts.put(h.word, n == null ? 1 : n + 1);
+        }
+        if (counts.isEmpty()) {
+            Toast.makeText(this, "Слов-паразитов в субтитрах не нашла", Toast.LENGTH_LONG).show();
+            return;
+        }
+        final String[] words = counts.keySet().toArray(new String[0]);
+        final String[] labels = new String[words.length];
+        final boolean[] on = new boolean[words.length];
+        for (int i = 0; i < words.length; i++) {
+            labels[i] = "«" + words[i] + "» — " + counts.get(words[i]) + " раз";
+            on[i] = true;
+        }
+        Ui.dialog(this).setTitle("Какие слова убрать?")
+                .setMultiChoiceItems(labels, on, (d, i, c) -> on[i] = c)
+                .setPositiveButton("Дальше", (d, w) -> {
+                    java.util.Set<String> en = new java.util.HashSet<>();
+                    for (int i = 0; i < words.length; i++) if (on[i]) en.add(words[i]);
+                    if (!en.isEmpty()) prepareFillerCuts(en);
+                }).setNegativeButton("Отмена", null).show();
+    }
+
+    private void prepareFillerCuts(java.util.Set<String> en) {
+        final List<Clip> snap = new ArrayList<>(Project.clips);
+        final List<List<SmartCut.Range>> found = new ArrayList<>();
+        for (Clip c : snap) {
+            List<SmartCut.Range> rs = new ArrayList<>();
+            for (SmartCut.Hit h : SmartCut.findFillers(c.cues, en)) {
+                long a = h.startUs + 30000L, b = h.endUs - 30000L;
+                if (b - a >= 120000L) rs.add(new SmartCut.Range(a, b));
+            }
+            found.add(rs);
+        }
+        pendingFillers = en;
+        confirmCuts(snap, found, "слов");
+    }
+
+    private java.util.Set<String> pendingFillers;
+
+    private void confirmCuts(final List<Clip> snap, final List<List<SmartCut.Range>> found, final String what) {
+        long total = 0;
+        int n = 0;
+        final List<List<SmartCut.Range>> norm = new ArrayList<>();
+        for (List<SmartCut.Range> rs : found) {
+            List<SmartCut.Range> r = SmartCut.normalize(rs, 150000L);
+            norm.add(r);
+            n += r.size();
+            for (SmartCut.Range x : r) total += x.b - x.a;
+        }
+        if (n == 0) {
+            pendingFillers = null;
+            Toast.makeText(this, "Ничего подходящего не нашла", Toast.LENGTH_LONG).show();
+            return;
+        }
+        long all = Project.total();
+        Ui.dialog(this).setTitle("Вырезать " + n + " " + (what.equals("пауз") ? "пауз" : "кусков") + "?")
+                .setMessage("Уйдёт " + String.format(Locale.ROOT, "%.1f", total / 1e6) + " с из " + Ui.fmtClock(all)
+                        + " (" + Math.round(total * 100f / Math.max(1, all)) + "%). Звук и субтитры сдвинутся сами; музыку, голос и стикеры я тоже подтяну.")
+                .setPositiveButton("Вырезать", (d, w) -> applyCuts(snap, norm))
+                .setNegativeButton("Не надо", (d, w) -> pendingFillers = null).show();
+    }
+
+    /** Вырезает диапазоны (время внутри каждой части) и подтягивает дорожки и стикеры. */
+    private void applyCuts(List<Clip> snap, List<List<SmartCut.Range>> cuts) {
+        player.pause();
+        Project.push();
+        // слова-паразиты убираем из текста до резки
+        if (pendingFillers != null) {
+            for (Clip c : snap) {
+                List<SmartCut.Hit> hits = SmartCut.findFillers(c.cues, pendingFillers);
+                for (int i = hits.size() - 1; i >= 0; i--) {
+                    SmartCut.Hit h = hits.get(i);
+                    int take = h.word.indexOf(' ') > 0 ? 2 : 1;
+                    SmartCut.removeWord(h.cue, h.wordIdx, take);
+                }
+                for (int i = c.cues.size() - 1; i >= 0; i--) if (c.cues.get(i).text.trim().isEmpty()) c.cues.remove(i);
+            }
+            pendingFillers = null;
+        }
+        long removed = 0;
+        int pieces = 0;
+        for (int ci = snap.size() - 1; ci >= 0; ci--) {
+            Clip c = snap.get(ci);
+            List<SmartCut.Range> rs = cuts.get(ci);
+            if (rs.isEmpty()) continue;
+            long clipOff = offsetOf(c);
+            SmartCut.prepareCues(c.cues, rs);
+            for (int ri = rs.size() - 1; ri >= 0; ri--) {
+                long a = Math.max(0, rs.get(ri).a), b = Math.min(c.durationUs, rs.get(ri).b);
+                if (b - a < 100000L) continue;
+                long len = b - a;
+                if (b < c.durationUs - 40000L) {
+                    Clip tail = c.splitAt(b);
+                    Project.clips.add(Project.clips.indexOf(c) + 1, tail);
+                } else {
+                    b = c.durationUs;
+                    len = b - a;
+                }
+                if (a > 40000L) {
+                    c.splitAt(a);   // вторая половина (вырезанная) никуда не добавляется
+                } else {
+                    Project.clips.remove(c);
+                    rippleAfter(clipOff + a, len);
+                    removed += len;
+                    pieces++;
+                    break;
+                }
+                rippleAfter(clipOff + a, len);
+                removed += len;
+                pieces++;
+            }
+        }
+        posUs = Math.min(posUs, Math.max(0, total() - 1));
+        onClipsChanged();
+        Toast.makeText(this, "Вырезано кусков: " + pieces + ", короче на " + String.format(Locale.ROOT, "%.1f", removed / 1e6) + " с", Toast.LENGTH_LONG).show();
+    }
+
+    /** После выреза [g, g+len) всё, что позже, подтягивается к началу. */
+    private void rippleAfter(long g, long len) {
+        for (AudioItem a : Project.audios) a.startUs = shiftT(a.startUs, g, len);
+        for (int i = Project.stickers.size() - 1; i >= 0; i--) {
+            Sticker s = Project.stickers.get(i);
+            s.startUs = shiftT(s.startUs, g, len);
+            s.endUs = shiftT(s.endUs, g, len);
+            if (s.endUs - s.startUs < 100000L) Project.stickers.remove(i);
+        }
+    }
+
+    private static long shiftT(long t, long g, long len) {
+        if (t >= g + len) return t - len;
+        if (t > g) return g;
+        return t;
+    }
+
+    /** Подсказка показывается один раз. */
+    private void hint(String key, String text) {
+        if (!app.hints) return;
+        android.content.SharedPreferences sp = getSharedPreferences("hints", MODE_PRIVATE);
+        if (sp.getBoolean(key, false)) return;
+        sp.edit().putBoolean(key, true).apply();
+        Toast.makeText(this, text, Toast.LENGTH_LONG).show();
+    }
+
+    private void updateUndoUi() {
+        if (undoBtn == null) return;
+        undoBtn.setAlpha(Project.canUndo() ? 1f : 0.3f);
+        undoBtn.setEnabled(Project.canUndo());
+    }
+
+    private void undo() {
+        player.pause();
+        if (!Project.pop()) return;
+        onClipsChanged();
+        syncActive(true);
+        Toast.makeText(this, "Отменено", Toast.LENGTH_SHORT).show();
+    }
+
+    private void setSpeed(float v) {
+        Clip c = clipAt(posUs);
+        if (c == null || Math.abs(c.speed - v) < 0.01f) return;
+        player.pause();
+        Project.push();
+        long local = posUs - offsetOf(c);
+        double k = c.speed / (double) v;
+        c.changeSpeed(v);
+        posUs = offsetOf(c) + Math.min(c.durationUs - 1, Math.round(local * k));
+        onClipsChanged();
+        showPanel("video");
+        Toast.makeText(this, v < 1 ? "Замедление " + v + "×" : v > 1 ? "Ускорение " + v + "×" : "Обычная скорость", Toast.LENGTH_SHORT).show();
+    }
+
+    private void splitClip() {
+        Clip c = clipAt(posUs);
+        if (c == null) return;
+        long local = posUs - offsetOf(c);
+        if (local < 300000 || c.durationUs - local < 300000) {
+            Toast.makeText(this, "Поставьте линию внутрь части — не у самого края", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        player.pause();
+        Project.push();
+        Clip tail = c.splitAt(local);
+        Project.clips.add(Project.clips.indexOf(c) + 1, tail);
+        onClipsChanged();
+        Toast.makeText(this, "Разрезано на две части", Toast.LENGTH_SHORT).show();
+    }
+
+    private void deleteClipAtPos() {
+        int i = clipIndexAtPos();
+        if (i < 0) return;
+        Clip c = Project.clips.get(i);
+        long off = offsetOf(c);
+        player.pause();
+        Project.push();
+        Project.clips.remove(i);
+        posUs = Math.min(off, Math.max(0, total() - 1));
+        onClipsChanged();
+    }
+
+    private void moveClip(int d) {
+        int i = clipIndexAtPos(), j = i + d;
+        if (i < 0 || j < 0 || j >= Project.clips.size()) return;
+        player.pause();
+        Project.push();
+        Clip t = Project.clips.get(i);
+        Project.clips.set(i, Project.clips.get(j));
+        Project.clips.set(j, t);
+        posUs = offsetOf(t) + Math.min(t.durationUs - 1, Math.max(0, 1000));
+        onClipsChanged();
+    }
+
+    // ----------------------------------------------------------------- Кадр
+    private void showCrop() {
+        final Clip c = clipAt(posUs);
+        if (c == null) return;
+        player.pause();
+        updatePlayUi();
+        final long srcTime = c.srcStartUs + Math.max(0, Math.min(c.durationUs - 1, posUs - offsetOf(c)));
+        final Dialog dlg = new Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        Ui.hookReopen(dlg);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(Ui.BG);
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.setPadding(Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 14), Ui.dp(this, 4));
+        top.addView(Ui.iconButton(this, R.drawable.ic_close, Ui.TEXT, v -> dlg.dismiss()));
+        top.addView(Ui.text(this, "Кадр", 18, Ui.TEXT, true), new LinearLayout.LayoutParams(0, -2, 1));
+        root.addView(top, new LinearLayout.LayoutParams(-1, Ui.dp(this, 56)));
+        final CropView cv = new CropView(this);
+        cv.setFrameAspect(c.dispW() / (float) c.dispH());
+        cv.setCrop(c.cropL, c.cropT, c.cropR, c.cropB);
+        if (c.thumb != null) cv.setFrame(c.thumb);
+        root.addView(cv, new LinearLayout.LayoutParams(-1, 0, 1));
+        pool.submit(() -> {   // кадр побольше для точной обрезки
+            MediaMetadataRetriever r = new MediaMetadataRetriever();
+            try {
+                r.setDataSource(this, c.uri);
+                Bitmap f = r.getFrameAtTime(srcTime, MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+                if (f != null) {
+                    float k = Math.min(1f, 1280f / Math.max(f.getWidth(), f.getHeight()));
+                    final Bitmap bm = k < 1f ? Bitmap.createScaledBitmap(f, Math.round(f.getWidth() * k), Math.round(f.getHeight() * k), true) : f;
+                    ui.post(() -> cv.setFrame(bm));
+                }
+            } catch (Throwable ignored) {
+            } finally {
+                try { r.release(); } catch (Throwable ignored) { }
+            }
+        });
+        LinearLayout bottom = new LinearLayout(this);
+        bottom.setOrientation(LinearLayout.VERTICAL);
+        bottom.setPadding(Ui.dp(this, 14), Ui.dp(this, 10), Ui.dp(this, 14), Ui.dp(this, 14));
+        bottom.addView(Ui.text(this, "Тяните углы и стороны рамки, двигайте её целиком. Пропорции можно зафиксировать:", 12, Ui.TEXT2, false));
+        LinearLayout pr = new LinearLayout(this);
+        String[] names = {"Свободно", "Как есть", "9:16", "1:1", "4:5", "16:9", "Сброс"};
+        final float[] vals = {0f, c.dispW() / (float) c.dispH(), 9f / 16f, 1f, 4f / 5f, 16f / 9f, -1f};
+        for (int i = 0; i < names.length; i++) {
+            final int k = i;
+            pr.addView(Ui.chip(this, names[i], false, v -> {
+                if (vals[k] < 0) cv.reset();
+                else if (vals[k] == 0f) cv.setLock(0f);
+                else cv.setLock(vals[k]);
+            }), Ui.lp(this, -2, -2, 0, 0, 6, 0));
+        }
+        bottom.addView(Ui.hscroll(this, pr), Ui.lp(this, -1, -2, 0, 8, 0, 0));
+        int same = 0;
+        for (Clip o : Project.clips) if (o != c && o.uri.equals(c.uri)) same++;
+        final boolean[] all = {same > 0};
+        final TextView allChip = Ui.chip(this, "Для всех частей этого видео", all[0], null);
+        allChip.setOnClickListener(v -> {
+            all[0] = !all[0];
+            allChip.setBackground(Ui.round(this, all[0] ? Ui.ACCENT : Ui.SURFACE2, 18));
+            allChip.setTextColor(all[0] ? Ui.ON_ACCENT : Ui.TEXT);
+        });
+        if (same > 0) bottom.addView(allChip, Ui.lp(this, -2, -2, 0, 8, 0, 0));
+        TextView ok = Ui.primaryButton(this, "Готово", v -> {
+            float[] q = cv.getCrop();
+            Project.push();
+            for (Clip o : Project.clips) {
+                if (o == c || (all[0] && o.uri.equals(c.uri))) o.setCrop(q[0], q[1], q[2], q[3]);
+            }
+            dlg.dismiss();
+            onClipsChanged();
+        });
+        bottom.addView(ok, Ui.lp(this, -1, Ui.dp(this, 46), 0, 12, 0, 0));
+        root.addView(bottom, new LinearLayout.LayoutParams(-1, -2));
+        dlg.setContentView(root);
+        dlg.show();
+    }
+
+    // ------------------------------------------------------------------ Звук
+    private View buildSoundPanel() {
+        if (selAudio != null && selAudio.video) selAudio = null;
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        if (recorder != null) {
+            col.addView(Ui.text(this, recPaused ? "Запись на паузе" : "Идёт запись голоса…", 13, recPaused ? Ui.TEXT2 : Ui.ACCENT, true), Ui.lp(this, -2, -2, 0, 4, 0, 2));
+            recTimeView = Ui.text(this, Ui.fmtPrecise(recElapsedMs() * 1000L), 30, Ui.TEXT, true);
+            recTimeView.setTypeface(Ui.brandFont());
+            col.addView(recTimeView, Ui.lp(this, -2, -2, 0, 0, 0, 6));
+            LinearLayout r = new LinearLayout(this);
+            r.addView(Ui.actionChip(this, recPaused ? R.drawable.ic_record : R.drawable.ic_pause, recPaused ? "Продолжить" : "Пауза", false, v -> {
+                if (recPaused) resumeRecording(); else pauseRecording();
+                showPanel("sound");
+            }));
+            r.addView(Ui.actionChip(this, R.drawable.ic_stop, "Готово", false, v -> {
+                stopRecording();
+                showPanel("sound");
+            }), Ui.lp(this, -2, -2, 8, 0, 0, 0));
+            r.addView(Ui.actionChip(this, R.drawable.ic_close, "Отмена", true, v -> {
+                abortRecording();
+                showPanel("sound");
+            }), Ui.lp(this, -2, -2, 8, 0, 0, 0));
+            col.addView(r);
+            col.addView(Ui.text(this, "Видео идёт без звука, чтобы микрофон его не записал. Запись начнётся с места, где стояла линия.", 11, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 8, 0, 0));
+            ui.removeCallbacks(recTick);
+            ui.post(recTick);
+            return col;
+        }
+        col.addView(section("Добавить"));
+        col.addView(tiles(bigAction(R.drawable.ic_music, "Музыка из файла", false, v -> {
+            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("audio/*");
+            startActivityForResult(i, REQ_MUSIC);
+        }), bigAction(R.drawable.ic_mic, "Записать голос", false, v -> startRecordingFlow())));
+        col.addView(section("Звук самого видео"));
+        col.addView(Ui.slider(this, "Громкость", 0, 200, Project.origVolPct, "%", v -> {
+            Project.origVolPct = v;
+            player.setVolumes(Project.origVolPct);
+        }));
+        col.addView(fxButton("Обработка звука видео", Project.clips.isEmpty() ? 0 : Project.clips.get(0).fx, v -> {
+            Project.push();
+            for (Clip c : Project.clips) c.fx = v;
+            updateUndoUi();
+            showPanel("sound");
+        }), Ui.lp(this, -1, -2, 0, 6, 0, 0));
+        if (Project.audios.isEmpty()) {
+            col.addView(Ui.text(this, "Добавленные дорожки появятся на таймлайне под видео. Чтобы подвинуть дорожку, нажмите на неё, подержите и тяните.", 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 10, 0, 0));
+            return col;
+        }
+        col.addView(section("Дорожки"));
+        for (final AudioItem x : Project.audios) {
+            if (x.video) continue;
+            col.addView(trackCard(x), Ui.lp(this, -1, -2, 0, 6, 0, 0));
+        }
+        final AudioItem a = selAudio;
+        if (a == null) {
+            col.addView(Ui.text(this, "Выберите дорожку, чтобы настроить её.", 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 8, 0, 0));
+            return col;
+        }
+        col.addView(section("Выбрана: " + shortName(a.name)));
+        col.addView(Ui.slider(this, "Громкость дорожки", 0, 200, a.volPct, "%", v -> {
+            a.volPct = v;
+            player.setVolumes(Project.origVolPct);
+        }), Ui.lp(this, -1, -2, 0, 4, 0, 0));
+        col.addView(fxButton("Обработка звука дорожки", a.fx, v -> {
+            Project.push();
+            a.fx = v;
+            updateUndoUi();
+            showPanel("sound");
+        }), Ui.lp(this, -1, -2, 0, 6, 0, 0));
+        col.addView(Ui.switchRow(this, "Выключать звук видео", "Пока играет эта дорожка", a.muteVideo, on -> {
+            Project.push();
+            a.muteVideo = on;
+            updateUndoUi();
+            timeline.invalidate();
+            showPanel("sound");
+        }), Ui.lp(this, -1, -2, 0, 6, 0, 0));
+        col.addView(Ui.switchRow(this, "Повторять до конца видео", "После окончания дорожки", a.loop, on -> {
+            Project.push();
+            a.loop = on;
+            updateUndoUi();
+            timeline.refreshLanes();
+            showPanel("sound");
+        }), Ui.lp(this, -1, -2, 0, 4, 0, 0));
+        col.addView(Ui.text(this, a.loop ? "Дорожка зацикливается до конца видео."
+                : (a.muteVideo ? "Пока дорожка играет, звук видео выключен; когда она закончится, звук видео включится."
+                : "Дорожка играет поверх звука видео и один раз."), 11, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 4, 0, 0));
+        col.addView(tiles(bigAction(R.drawable.ic_back, "Начать с линии", false, v -> {
+            Project.push();
+            a.startUs = Math.min(posUs, Math.max(0, total() - 200000));
+            updateUndoUi();
+            timeline.invalidate();
+            showPanel("sound");
+        }), bigAction(R.drawable.ic_delete, "Удалить дорожку", true, v -> {
+            Project.push();
+            Project.audios.remove(a);
+            selAudio = null;
+            onClipsChanged();
+            showPanel("sound");
+        })), Ui.lp(this, -1, -2, 0, 10, 0, 0));
+
+        col.addView(section("Субтитры дорожки"));
+        View recBtn = bigAction(R.drawable.ic_mic, a.cues.isEmpty() ? "Создать по речи" : "Создать заново", false, v -> recognizeAudio(a));
+        if (a.cues.isEmpty()) col.addView(recBtn);
+        else col.addView(tiles(recBtn, bigAction(R.drawable.ic_close, "Убрать", true, v -> {
+            Project.push();
+            a.cues.clear();
+            updateUndoUi();
+            timeline.invalidate();
+            syncActive(true);
+            showPanel("sound");
+        })));
+        if (!a.cues.isEmpty()) {
+            col.addView(Ui.text(this, "Там, где звучит эта дорожка, показывать субтитры:", 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 8, 0, 4));
+            col.addView(Ui.segmented(this, new String[]{"Дорожки", "Видео"}, a.subs ? 0 : 1, k -> setSubSource(a, k == 0)));
+            col.addView(Ui.text(this, a.subs ? "Субтитры видео в этих местах скрыты. Править текст — вкладка «Субтитры»."
+                    : "Субтитры дорожки сохранены, но сейчас показываются субтитры видео.", 11, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 4, 0, 0));
+        }
+        return col;
+    }
+
+    /** Ряд кнопок обработки звука; обработка применяется при сохранении видео, в предпросмотре её не слышно. */
+    private View fxRow(int cur, Ui.IntCb cb) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout r = new LinearLayout(this);
+        for (int i = 0; i < AudioFx.NAMES.length; i++) {
+            final int k = i;
+            r.addView(Ui.chip(this, AudioFx.NAMES[i], cur == i, v -> cb.on(k)), Ui.lp(this, -2, -2, 0, 0, 6, 0));
+        }
+        box.addView(Ui.hscroll(this, r));
+        box.addView(Ui.text(this, cur == 1 ? "Убирает гул и шум между словами, выравнивает громкость. Слышно только в готовом видео."
+                : cur == 0 ? "Применяется при сохранении видео, в предпросмотре не слышно." : "Применится при сохранении видео.", 11, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 4, 0, 0));
+        return box;
+    }
+
+    private void setSubSource(AudioItem a, boolean own) {
+        if (a.subs == own) return;
+        Project.push();
+        a.subs = own;
+        updateUndoUi();
+        timeline.invalidate();
+        syncActive(true);
+        showPanel("sound");
+    }
+
+    private void recognizeAudio(final AudioItem a) {
+        if (offerModel(() -> doRecognizeAudio(a))) return;
+        doRecognizeAudio(a);
+    }
+
+    private void doRecognizeAudio(final AudioItem a) {
+        player.pause();
+        updatePlayUi();
+        showProgress("Субтитры к дорожке");
+        final Cancel cn = cancel;
+        final int maxChars = app.maxChars;
+        pool.submit(() -> {
+            try {
+                progress("извлекаю звук…", 0f);
+                AudioDecoder.ensureAudioPcm(this, a, cn);
+                final List<Cue> cues = SpeechEngine.transcribe(this, a.pcm, cn, maxChars, this::progress);
+                hideProgress();
+                ui.post(() -> {
+                    Project.push();
+                    a.cues = cues;
+                    a.subs = !cues.isEmpty();
+                    updateUndoUi();
+                    timeline.invalidate();
+                    if (!cues.isEmpty()) setPos(a.startUs + cues.get(0).startUs + 1000, false);
+                    syncActive(true);
+                    Toast.makeText(this, cues.isEmpty() ? "Речь не найдена" : "Готово: строк " + cues.size() + ". Они показываются вместо субтитров видео там, где звучит дорожка.", Toast.LENGTH_LONG).show();
+                    showPanel("sound");
+                });
+            } catch (Throwable t) {
+                fail(t);
+            }
+        });
+    }
+
+    private String shortName(String n) {
+        if (n == null) return "";
+        return n.length() > 18 ? n.substring(0, 17) + "…" : n;
+    }
+
+    private void addAudio(Uri u, String name, boolean voice) {
+        long dur = 0;
+        MediaMetadataRetriever r = new MediaMetadataRetriever();
+        try {
+            r.setDataSource(this, u);
+            String d = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
+            if (d != null) dur = Long.parseLong(d) * 1000L;
+        } catch (Throwable ignored) {
+        } finally {
+            try { r.release(); } catch (Throwable ignored) { }
+        }
+        if (dur <= 0) {
+            Toast.makeText(this, "Не удалось прочитать звук", Toast.LENGTH_LONG).show();
+            return;
+        }
+        AudioItem a = new AudioItem();
+        a.uri = u;
+        a.name = name;
+        a.voice = voice;
+        a.durUs = dur;
+        a.startUs = voice ? recStartPos : (Project.clips.isEmpty() ? 0 : Math.min(posUs, Math.max(0, total() - 200000)));
+        a.volPct = voice ? 100 : 60;
+        a.loop = !voice;      // музыку по умолчанию повторяем, голос — нет
+        Project.push();
+        Project.audios.add(a);
+        selAudio = a;
+        selSticker = null;
+        onClipsChanged();
+        if ("sound".equals(panel)) showPanel("sound");
+        if (voice) hint("hintVoiceSubs", "Для записи можно создать субтитры: «Субтитры дорожки» → «Создать по речи».");
+    }
+
+    // ---- запись голоса
+    private final Runnable recTick = new Runnable() {
+        @Override public void run() {
+            if (recorder == null || !"sound".equals(panel)) return;
+            if (recTimeView != null) recTimeView.setText(Ui.fmtPrecise(recElapsedMs() * 1000L));
+            ui.postDelayed(this, 100);
+        }
+    };
+
+    private long recElapsedMs() {
+        return recAccumMs + (recorder != null && !recPaused ? android.os.SystemClock.elapsedRealtime() - recSegStart : 0);
+    }
+
+    private void startRecordingFlow() {
+        if (Project.clips.isEmpty()) {
+            Toast.makeText(this, "Сначала добавьте видео", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, REQ_PERM);
+            return;
+        }
+        beginRecording();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
+        super.onRequestPermissionsResult(req, perms, res);
+        if (req == REQ_PERM) {
+            if (res.length > 0 && res[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) beginRecording();
+            else Toast.makeText(this, "Без доступа к микрофону голос записать нельзя", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void beginRecording() {
+        try {
+            File dir = new File(getFilesDir(), "recordings");
+            dir.mkdirs();
+            recFile = new File(dir, "voice_" + System.currentTimeMillis() + ".m4a");
+            android.media.MediaRecorder r = new android.media.MediaRecorder();
+            r.setAudioSource(android.media.MediaRecorder.AudioSource.MIC);
+            r.setOutputFormat(android.media.MediaRecorder.OutputFormat.MPEG_4);
+            r.setAudioEncoder(android.media.MediaRecorder.AudioEncoder.AAC);
+            r.setAudioSamplingRate(44100);
+            r.setAudioEncodingBitRate(128000);
+            r.setAudioChannels(1);
+            r.setOutputFile(recFile.getPath());
+            r.prepare();
+            r.start();
+            recorder = r;
+            recPaused = false;
+            recAccumMs = 0;
+            recSegStart = android.os.SystemClock.elapsedRealtime();
+            recStartPos = posUs;
+            player.pause();
+            player.setForceMute(true);
+            player.play();
+            updatePlayUi();
+            showPanel("sound");
+        } catch (Throwable t) {
+            recorder = null;
+            Toast.makeText(this, "Не удалось начать запись: " + t.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void pauseRecording() {
+        if (recorder == null || recPaused) return;
+        try {
+            recorder.pause();
+            recAccumMs += android.os.SystemClock.elapsedRealtime() - recSegStart;
+            recPaused = true;
+            player.pause();
+            updatePlayUi();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void resumeRecording() {
+        if (recorder == null || !recPaused) return;
+        try {
+            recorder.resume();
+            recSegStart = android.os.SystemClock.elapsedRealtime();
+            recPaused = false;
+            player.play();
+            updatePlayUi();
+        } catch (Throwable t) {
+            Toast.makeText(this, "Не удалось продолжить запись", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void stopRecording() {
+        if (recorder == null) return;
+        long elapsed = recElapsedMs();
+        File f = recFile;
+        try {
+            recorder.stop();
+        } catch (Throwable t) {
+            elapsed = 0;
+        }
+        try { recorder.release(); } catch (Throwable ignored) { }
+        recorder = null;
+        recPaused = false;
+        player.pause();
+        player.setForceMute(false);
+        updatePlayUi();
+        if (f != null && f.exists() && elapsed > 300) {
+            addAudio(Uri.fromFile(f), "Голос " + (++recCounter), true);
+        } else {
+            Toast.makeText(this, "Запись слишком короткая", Toast.LENGTH_SHORT).show();
+            if (f != null) f.delete();
+        }
+    }
+
+    private void abortRecording() {
+        if (recorder == null) return;
+        try { recorder.stop(); } catch (Throwable ignored) { }
+        try { recorder.release(); } catch (Throwable ignored) { }
+        recorder = null;
+        recPaused = false;
+        player.pause();
+        player.setForceMute(false);
+        if (recFile != null) recFile.delete();
+        updatePlayUi();
+    }
+
+    // ------------------------------------------------------------------ Стикеры
+    private void selectSticker(Sticker st) {
+        if (st != null && StickerStore.isOverlay(st.key)) {
+            for (AudioItem a : Project.audios) if (a.id == StickerStore.overlayId(st.key)) { selectOverlay(a); return; }
+        }
+        selSticker = st;
+        selAudio = null;
+        if (st != null) stickerTab = 0;
+        timeline.setSelection(selAudio, selSticker);
+        showPanel("stickers");
+        updateStageStickers();
+    }
+
+    private void updateStageStickers() {
+        Project.syncOverlays();
+        List<Sticker> act = new ArrayList<>();
+        for (Sticker st : Project.stickers) if (posUs >= st.startUs && posUs < st.endUs) act.add(st);
+        stage.ov.setStickers(act, "stickers".equals(panel) || "overlay".equals(panel) ? selSticker : null);
+        stage.ov.setTime(posUs);
+        stage.ov.invalidate();
+    }
+
+    /** Картинка стикера; анимированные («a:») крутятся прямо в списке. */
+    private ImageView liveImage(final String key) {
+        final ImageView iv = new ImageView(this);
+        iv.setImageBitmap(StickerStore.frame(key, 128, key.startsWith("a:") ? 300000 : 0));
+        if (key.startsWith("a:")) {
+            final long t0 = android.os.SystemClock.uptimeMillis();
+            final Runnable r = new Runnable() {
+                @Override public void run() {
+                    if (!iv.isAttachedToWindow()) return;
+                    iv.setImageBitmap(StickerStore.frame(key, 128, (android.os.SystemClock.uptimeMillis() - t0) * 1000L));
+                    iv.postDelayed(this, 70);
+                }
+            };
+            iv.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+                @Override public void onViewAttachedToWindow(View v) { v.post(r); }
+                @Override public void onViewDetachedFromWindow(View v) { v.removeCallbacks(r); }
+            });
+        }
+        return iv;
+    }
+
+    private View stickerCell(final String key) {
+        ImageView iv = liveImage(key);
+        iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        iv.setPadding(Ui.dp(this, 3), Ui.dp(this, 3), Ui.dp(this, 3), Ui.dp(this, 3));
+        iv.setBackground(Ui.round(this, Ui.SURFACE2, 14));
+        iv.setOnClickListener(v -> addSticker(key));
+        return iv;
+    }
+
+    private View buildStickersPanel() {
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        final Sticker st = selSticker != null && StickerStore.isOverlay(selSticker.key) ? null : selSticker;
+        if (st == null) {
+            // нет выбранного стикера: только библиотека
+            buildStickerLibrary(col);
+            return col;
+        }
+        col.addView(Ui.segmented(this, new String[]{"Настройка", "Библиотека"}, stickerTab, k -> {
+            stickerTab = k;
+            showPanel("stickers");
+        }));
+        if (stickerTab == 1) buildStickerLibrary(col);
+        else buildStickerSettings(col, st);
+        return col;
+    }
+
+    private void buildStickerLibrary(LinearLayout col) {
+        int packs = StickerStore.PACK_NAMES.length;
+        LinearLayout tabs = new LinearLayout(this);
+        for (int i = 0; i <= packs; i++) {
+            final int k = i;
+            tabs.addView(Ui.chip(this, i < packs ? StickerStore.PACK_NAMES[i] : "Мои / GIF", i == stickerPack, v -> {
+                stickerPack = k;
+                showPanel("stickers");
+            }), Ui.lp(this, -2, -2, 0, 0, 6, 0));
+        }
+        col.addView(Ui.hscrollReal(this, tabs), Ui.lp(this, -1, -2, 0, 10, 0, 4));
+        LinearLayout grid = new LinearLayout(this);
+        grid.setGravity(Gravity.CENTER_VERTICAL);
+        int sz = Ui.dp(this, 64);
+        if (stickerPack < packs) {
+            for (final String key : StickerStore.PACKS[stickerPack]) {
+                int wdt = key.startsWith("t:") ? sz * 2 : sz;
+                grid.addView(stickerCell(key), Ui.lp(this, wdt, sz, 0, 8, 6, 0));
+            }
+        } else {
+            TextView add = Ui.text(this, "+", 28, Ui.TEXT, true);
+            add.setGravity(Gravity.CENTER);
+            add.setBackground(Ui.round(this, Ui.ACCENT, 14));
+            add.setTextColor(Ui.ON_ACCENT);
+            add.setOnClickListener(v -> {
+                Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*");
+                startActivityForResult(i, REQ_STICKER);
+            });
+            grid.addView(add, Ui.lp(this, sz, sz, 0, 8, 6, 0));
+            for (File f : StickerStore.mine(this)) grid.addView(stickerCell(StickerStore.keyFor(f)), Ui.lp(this, sz, sz, 0, 8, 6, 0));
+        }
+        col.addView(Ui.hscroll(this, grid));
+        if (stickerPack == packs) {
+            col.addView(Ui.text(this, "Нажмите «+»: можно добавить свою картинку (PNG, WebP, JPG) или анимированный GIF из галереи или файлов — они сохранятся в приложении и будут работать без интернета.", 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 8, 0, 0));
+        }
+        col.addView(Ui.text(this, "Коснитесь стикера, чтобы поставить его в кадр. После этого откроется «Настройка».", 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 10, 0, 0));
+    }
+
+    private void buildStickerSettings(LinearLayout col, final Sticker st) {
+        // шапка: что именно редактируем
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setBackground(Ui.round(this, Ui.SURFACE2, 16));
+        head.setPadding(Ui.dp(this, 10), Ui.dp(this, 10), Ui.dp(this, 14), Ui.dp(this, 10));
+        ImageView pv = liveImage(st.key);
+        pv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        head.addView(pv, Ui.lp(this, Ui.dp(this, 64), Ui.dp(this, 64), 0, 0, 12, 0));
+        LinearLayout tx = new LinearLayout(this);
+        tx.setOrientation(LinearLayout.VERTICAL);
+        String kind = st.key.startsWith("a:") ? "Анимированный стикер" : st.key.startsWith("g:") ? "GIF" : st.key.startsWith("t:") ? "Надпись" : st.key.startsWith("e:") ? "Смайлик" : st.key.startsWith("v:") ? "Стикер" : "Своя картинка";
+        tx.addView(Ui.text(this, kind, 16, Ui.TEXT, true));
+        tx.addView(Ui.text(this, "На видео с " + Ui.fmtHund(st.startUs) + " до " + Ui.fmtHund(st.endUs), 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 2, 0, 0));
+        head.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
+        col.addView(head, Ui.lp(this, -1, -2, 0, 10, 0, 0));
+
+        col.addView(tiles(bigAction(R.drawable.ic_back, "Начать здесь", false, v -> {
+            Project.push();
+            long len = st.endUs - st.startUs;
+            st.startUs = posUs;
+            st.endUs = Math.max(st.endUs, posUs + 300000);
+            if (st.endUs - st.startUs < 300000) st.endUs = st.startUs + len;
+            afterStickerEdit();
+        }), bigAction(R.drawable.ic_forward, "Закончить здесь", false, v -> {
+            if (posUs <= st.startUs + 200000) {
+                Toast.makeText(this, "Поставьте линию правее начала стикера", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            Project.push();
+            st.endUs = posUs;
+            afterStickerEdit();
+        }), bigAction(R.drawable.ic_delete, "Удалить", true, v -> {
+            Project.push();
+            Project.stickers.remove(st);
+            if (StickerStore.isOverlay(st.key)) {
+                int oid = StickerStore.overlayId(st.key);
+                for (int q = Project.audios.size() - 1; q >= 0; q--) if (Project.audios.get(q).id == oid) Project.audios.remove(q);
+            }
+            selSticker = null;
+            afterStickerEdit();
+            showPanel("stickers");
+        })), Ui.lp(this, -1, -2, 0, 10, 0, 0));
+
+        if (!st.key.startsWith("g:") && !st.key.startsWith("a:")) {
+            col.addView(settingRow(R.drawable.ic_sticker, "Анимация", StickerStore.ANIM_NAMES[st.anim], v -> {
+                int[] ic = new int[StickerStore.ANIM_NAMES.length];
+                java.util.Arrays.fill(ic, R.drawable.ic_sticker);
+                Ui.sheet(this, "Анимация стикера", ic, StickerStore.ANIM_NAMES, null, null, st.anim, k -> {
+                    Project.push();
+                    st.anim = k;
+                    updateUndoUi();
+                    updateStageStickers();
+                    showPanel("stickers");
+                });
+            }), Ui.lp(this, -1, -2, 0, 8, 0, 0));
+        } else {
+            col.addView(Ui.text(this, st.key.startsWith("a:") ? "Анимация встроена и идёт по кругу, пока стикер виден." : "GIF играет по кругу, пока стикер виден.", 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 8, 0, 0));
+        }
+        col.addView(Ui.slider(this, "Размер", 4, 100, Math.round(st.scale * 100), "%", v -> {
+            st.scale = v / 100f;
+            if (!st.keys.isEmpty()) st.setKey(posUs - st.startUs);
+            updateStageStickers();
+        }), Ui.lp(this, -1, -2, 0, 6, 0, 0));
+        col.addView(Ui.slider(this, "Прозрачность", 10, 100, Math.round(st.alpha * 100), "%", v -> {
+            st.alpha = v / 100f;
+            if (!st.keys.isEmpty()) st.setKey(posUs - st.startUs);
+            updateStageStickers();
+        }), Ui.lp(this, -1, -2, 0, 4, 0, 0));
+        addMotionSection(col, st);
+    }
+
+    /** Строка-кнопка с иконкой, названием и текущим значением. */
+    private View settingRow(int icon, String title, String sub, View.OnClickListener l) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(Ui.dp(this, 60));
+        row.setBackground(Ui.ripple(this, Ui.SURFACE2, 16));
+        row.setPadding(Ui.dp(this, 14), Ui.dp(this, 8), Ui.dp(this, 14), Ui.dp(this, 8));
+        row.addView(Ui.icon(this, icon, 24, Ui.ACCENT), Ui.lp(this, Ui.dp(this, 24), Ui.dp(this, 24), 0, 0, 14, 0));
+        LinearLayout tx = new LinearLayout(this);
+        tx.setOrientation(LinearLayout.VERTICAL);
+        tx.addView(Ui.text(this, title, 15, Ui.TEXT, true));
+        tx.addView(Ui.text(this, sub, 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 2, 0, 0));
+        row.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
+        row.addView(Ui.icon(this, R.drawable.ic_forward, 20, Ui.TEXT2));
+        row.setOnClickListener(l);
+        return row;
+    }
+
+    private void addMotionSection(LinearLayout col, final Sticker st) {
+        col.addView(section("Движение"));
+        long tl = posUs - st.startUs;
+        boolean inside = posUs >= st.startUs && posUs < st.endUs;
+        List<View> kf = new ArrayList<>();
+        kf.add(bigAction(R.drawable.ic_add, st.hasKeyNear(tl) ? "Обновить ключ" : "Ключ здесь", false, v -> {
+            if (!inside) {
+                Toast.makeText(this, "Поставьте линию на время, когда виден стикер", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            Project.push();
+            st.applyEval(tl);
+            st.setKey(tl);
+            afterStickerEdit();
+        }));
+        if (st.hasKeyNear(tl)) kf.add(bigAction(R.drawable.ic_close, "Убрать ключ", true, v -> {
+            Project.push();
+            st.removeKeyNear(tl);
+            afterStickerEdit();
+        }));
+        if (!st.keys.isEmpty()) kf.add(bigAction(R.drawable.ic_delete, "Убрать движение", true, v -> {
+            Project.push();
+            st.keys.clear();
+            afterStickerEdit();
+        }));
+        col.addView(tiles(kf.toArray(new View[0])));
+        col.addView(Ui.text(this, st.keys.isEmpty()
+                ? "Поставьте ключ в одном месте, перейдите дальше по времени, подвиньте стикер — появится второй ключ, а между ними он поедет сам."
+                : "Ключей: " + st.keys.size() + ". Двигайте, масштабируйте или меняйте прозрачность в любой момент — ключ создастся сам.", 11, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 4, 0, 0));
+        String[] mn = {"Влёт слева", "Влёт справа", "Всплыть", "Приблизить", "Мигнуть"};
+        int[] mi = {R.drawable.ic_forward, R.drawable.ic_back, R.drawable.ic_up, R.drawable.ic_add, R.drawable.ic_sticker};
+        col.addView(Ui.text(this, "Готовые движения", 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 10, 0, 6));
+        List<View> mp = new ArrayList<>();
+        for (int i = 0; i < mn.length; i++) {
+            final int k = i;
+            mp.add(Ui.tile(this, mi[i], null, mn[i], false, v -> {
+                Project.push();
+                motionPreset(st, k);
+                afterStickerEdit();
+            }));
+        }
+        col.addView(Ui.grid(this, 3, mp));
+    }
+
+    /** Готовые движения: ставят два-три ключа от начала стикера. */
+    private void motionPreset(Sticker st, int kind) {
+        st.keys.clear();
+        long len = Math.max(400000L, st.endUs - st.startUs);
+        long d = Math.min(900000L, len / 2);
+        float cx = st.cx, cy = st.cy, sc = st.scale, rot = st.rot, al = 1f;
+        Sticker.Key a = new Sticker.Key(), b = new Sticker.Key();
+        a.t = 0; b.t = d;
+        a.cx = b.cx = cx; a.cy = b.cy = cy; a.scale = b.scale = sc; a.rot = b.rot = rot; a.alpha = b.alpha = al;
+        switch (kind) {
+            case 0: a.cx = -0.2f; break;
+            case 1: a.cx = 1.2f; break;
+            case 2: a.cy = Math.min(1.2f, cy + 0.35f); a.alpha = 0f; break;
+            case 3: a.scale = sc * 0.3f; a.alpha = 0f; break;
+            default:
+                a.alpha = 0f; b.alpha = 1f;
+                Sticker.Key c = new Sticker.Key();
+                c.t = d * 2; c.cx = cx; c.cy = cy; c.scale = sc; c.rot = rot; c.alpha = 0.2f;
+                st.keys.add(a); st.keys.add(b);
+                if (len > d * 3) st.keys.add(c);
+                st.applyEval(Math.max(0, posUs - st.startUs));
+                return;
+        }
+        st.keys.add(a);
+        st.keys.add(b);
+        st.applyEval(Math.max(0, posUs - st.startUs));
+    }
+
+    private Sticker overlaySticker(AudioItem a) {
+        for (Sticker st : Project.stickers) if (StickerStore.isOverlay(st.key) && StickerStore.overlayId(st.key) == a.id) return st;
+        return null;
+    }
+
+    private void selectOverlay(AudioItem a) {
+        selAudio = a;
+        selSticker = overlaySticker(a);
+        timeline.setSelection(selAudio, selSticker);
+        showPanel("overlay");
+        updateStageStickers();
+    }
+
+    private View buildOverlayPanel() {
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        final List<AudioItem> ovs = new ArrayList<>();
+        for (AudioItem x : Project.audios) if (x.video) ovs.add(x);
+        if (ovs.isEmpty()) {
+            col.addView(Ui.text(this, "Добавьте второе видео в маленьком окошке поверх основного: реакция, лицо в углу, вставка. Его можно двигать, менять форму и размер, обрезать, разрезать, ускорять и накладывать фильтры.", 13, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 6, 0, 10));
+            col.addView(Ui.primaryButton(this, "Добавить видео из галереи", v -> pickOverlay()), Ui.lp(this, -1, Ui.dp(this, 46), 0, 0, 0, 4));
+            return col;
+        }
+        if (selAudio != null && !selAudio.video) selAudio = null;
+        if (selAudio == null || !ovs.contains(selAudio)) {
+            selAudio = ovs.get(0);
+            selSticker = overlaySticker(selAudio);
+            timeline.setSelection(selAudio, selSticker);
+        }
+        final AudioItem a = selAudio;
+        final Sticker st = overlaySticker(a);
+        LinearLayout pick = new LinearLayout(this);
+        for (int i = 0; i < ovs.size(); i++) {
+            final AudioItem o = ovs.get(i);
+            pick.addView(Ui.chip(this, "Окошко " + (i + 1), o == a, v -> selectOverlay(o)), Ui.lp(this, -2, -2, 0, 0, 6, 0));
+        }
+        pick.addView(Ui.chip(this, "+ Добавить", false, v -> pickOverlay()));
+        col.addView(Ui.hscroll(this, pick), Ui.lp(this, -1, -2, 0, 2, 0, 4));
+        if (st == null) return col;
+        if (ovSection != null) {
+            LinearLayout hd = new LinearLayout(this);
+            hd.setGravity(Gravity.CENTER_VERTICAL);
+            hd.addView(Ui.iconButton(this, R.drawable.ic_back, Ui.TEXT, v -> {
+                ovSection = null;
+                forceTop = true;
+                showPanel("overlay");
+                showOverlayMore(a);
+            }));
+            hd.addView(Ui.text(this, "filter".equals(ovSection) ? "Фильтр окошка" : "Движение окошка", 17, Ui.TEXT, true), new LinearLayout.LayoutParams(0, -2, 1));
+            col.addView(hd);
+            if ("filter".equals(ovSection)) addOverlayFilter(col, a); else addMotionSection(col, st);
+            return col;
+        }
+        col.addView(Ui.text(this, "На видео с " + Ui.fmtHund(a.startUs) + " до " + Ui.fmtHund(a.startUs + a.durUs) + " (длина " + Ui.fmtHund(a.durUs) + "). Края обрезаются на дорожке таймлайна, двигать целиком — удержанием.", 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 2, 0, 6));
+        col.addView(tiles(bigAction(R.drawable.ic_cut, "Разрезать", false, v -> splitOverlay(a)),
+                bigAction(R.drawable.ic_back, "Начать здесь", false, v -> {
+                    Project.push();
+                    a.startUs = Math.min(posUs, Math.max(0, total() - 200000));
+                    afterStickerEdit();
+                    timeline.refreshLanes();
+                }), bigAction(R.drawable.ic_delete, "Удалить", true, v -> deleteOverlay(a))));
+
+        col.addView(section("Окошко"));
+        if (StickerStore.isOverlay(st.key)) {
+            String[] nm = {"Прямоуг.", "Скруглённое", "Круг"};
+            col.addView(Ui.segmented(this, nm, StickerStore.overlayShape(st.key), qq -> {
+                Project.push();
+                st.key = StickerStore.overlayKey(StickerStore.overlayId(st.key), qq);
+                afterStickerEdit();
+            }), Ui.lp(this, -1, -2, 0, 6, 0, 0));
+        }
+        col.addView(Ui.slider(this, "Размер", 4, 100, Math.round(st.scale * 100), "%", v -> {
+            st.scale = v / 100f;
+            if (!st.keys.isEmpty()) st.setKey(posUs - st.startUs);
+            updateStageStickers();
+        }), Ui.lp(this, -1, -2, 0, 4, 0, 0));
+        col.addView(Ui.slider(this, "Прозрачность", 10, 100, Math.round(st.alpha * 100), "%", v -> {
+            st.alpha = v / 100f;
+            if (!st.keys.isEmpty()) st.setKey(posUs - st.startUs);
+            updateStageStickers();
+        }), Ui.lp(this, -1, -2, 0, 4, 0, 0));
+
+        col.addView(section("Звук окошка"));
+        col.addView(Ui.slider(this, "Громкость", 0, 200, a.volPct, "%", v -> {
+            a.volPct = v;
+            player.refreshAudio();
+        }), Ui.lp(this, -1, -2, 0, 2, 0, 0));
+        col.addView(Ui.switchRow(this, "Заглушить основное видео", "Пока играет окошко", a.muteVideo, on -> {
+            Project.push();
+            a.muteVideo = on;
+            player.refreshAudio();
+            updateUndoUi();
+            showPanel("overlay");
+        }), Ui.lp(this, -1, -2, 0, 8, 0, 0));
+        addOverlayTools(col, a.id);
+        col.addView(Ui.actionChip(this, R.drawable.ic_list, "Ещё: фильтры, скорость, кадр, движение…", false, v -> showOverlayMore(a)), Ui.lp(this, -1, -2, 0, 12, 0, 0));
+        return col;
+    }
+
+    private void deleteOverlay(AudioItem a) {
+        Project.push();
+        Sticker st = overlaySticker(a);
+        if (st != null) Project.stickers.remove(st);
+        Project.audios.remove(a);
+        selAudio = null;
+        selSticker = null;
+        player.refreshAudio();
+        timeline.setSelection(null, null);
+        onClipsChanged();
+        updateUndoUi();
+        showPanel("overlay");
+        updateStageStickers();
+    }
+
+    /** Разрезает окошко на две части в месте линии: у каждой своя обрезка, фильтр, кадр и движение. */
+    private void splitOverlay(AudioItem a) {
+        final long off = posUs - a.startUs;
+        final Sticker st = overlaySticker(a);
+        if (st == null || off < 300000L || off > a.durUs - 300000L) {
+            Toast.makeText(this, "Поставьте линию внутри окошка, не у самого края", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Project.push();
+        AudioItem b = a.copy();
+        b.id = AudioItem.nextId();
+        b.pcm = null;
+        b.startUs = a.startUs + off;
+        b.inUs = a.inUs + Math.round(off * (double) a.speed);
+        b.durUs = a.durUs - off;
+        b.thumb = null;
+        b.thumbIn = -1;
+        a.durUs = off;
+        a.pcm = null;
+        Sticker sb = st.copy();
+        sb.key = StickerStore.overlayKey(b.id, StickerStore.overlayShape(st.key));
+        if (!sb.keys.isEmpty()) {
+            sb.applyEval(off);
+            java.util.Iterator<Sticker.Key> it = sb.keys.iterator();
+            while (it.hasNext()) {
+                Sticker.Key k = it.next();
+                k.t -= off;
+                if (k.t < 0) it.remove();
+            }
+            sb.setKey(0);
+        }
+        Project.audios.add(Project.audios.indexOf(a) + 1, b);
+        Project.stickers.add(Project.stickers.indexOf(st) + 1, sb);
+        Project.syncOverlays();
+        selAudio = b;
+        selSticker = sb;
+        player.refreshAudio();
+        timeline.setSelection(selAudio, selSticker);
+        onClipsChanged();
+        updateUndoUi();
+        showPanel("overlay");
+        updateStageStickers();
+    }
+
+    /** Кадр для дорожки видео-окошка. */
+    private void loadOverlayThumbs() {
+        for (final AudioItem a : Project.audios) {
+            if (!a.video || a.thumbBusy || (a.thumb != null && a.thumbIn == a.inUs)) continue;
+            a.thumbBusy = true;
+            final long at = a.inUs;
+            pool.submit(() -> {
+                MediaMetadataRetriever r = new MediaMetadataRetriever();
+                try {
+                    r.setDataSource(this, a.uri);
+                    Bitmap f = r.getFrameAtTime(at, MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+                    if (f != null) {
+                        float k = 120f / Math.max(1, f.getHeight());
+                        final Bitmap t = Bitmap.createScaledBitmap(f, Math.max(2, Math.round(f.getWidth() * k)), 120, true);
+                        a.thumb = t;
+                        a.thumbIn = at;
+                    }
+                } catch (Throwable ignored) {
+                } finally {
+                    try { r.release(); } catch (Throwable ignored) { }
+                    a.thumbBusy = false;
+                    ui.post(() -> timeline.invalidate());
+                }
+            });
+        }
+    }
+
+    /** Обработка видео-окошка: обрезка, фильтр и его сила. */
+    private void addOverlayTools(LinearLayout col, int audioId) {
+        final AudioItem a;
+        {
+            AudioItem f = null;
+            for (AudioItem x : Project.audios) if (x.id == audioId) f = x;
+            a = f;
+        }
+        if (a == null || a.srcDurUs <= 0) return;
+        col.addView(section("Обрезка видео в окошке"));
+        final int src = (int) (a.srcDurUs / 10000L);   // в сотых долях секунды
+        int inT = (int) (a.inUs / 10000L), outT = (int) ((a.inUs + a.srcSpanUs()) / 10000L);
+        col.addView(Ui.sliderFmt(this, "Начало", 0, Math.max(1, src - 1), Math.min(inT, Math.max(1, src - 1)),
+                v -> String.format(java.util.Locale.ROOT, "%.2f с", v / 100f).replace('.', ','), v -> trimOverlay(a, v * 10000L, -1)), Ui.lp(this, -1, -2, 0, 2, 0, 0));
+        col.addView(Ui.sliderFmt(this, "Конец", 1, Math.max(2, src), Math.min(outT, Math.max(2, src)),
+                v -> String.format(java.util.Locale.ROOT, "%.2f с", v / 100f).replace('.', ','), v -> trimOverlay(a, -1, v * 10000L)), Ui.lp(this, -1, -2, 0, 2, 0, 0));
+    }
+
+    private void showOverlayMore(final AudioItem a) {
+        final String[] names = {"Фильтры", "Скорость", "Кадр", "Движение"};
+        final String[] subs = {a.filter == 0 ? "Без фильтра" : Filters.name(a.filter), "Сейчас " + spd(a.speed), a.hasCrop() ? "Кадр изменён" : "Обрезать края окошка", "Влёт, всплытие, ключи"};
+        final int[] ics = {R.drawable.ic_filter, R.drawable.ic_speed, R.drawable.ic_crop, R.drawable.ic_forward};
+        Ui.sheet(this, "Окошко", ics, names, subs, null, -1, i -> {
+            switch (i) {
+                case 0: ovSection = "filter"; forceTop = true; showPanel("overlay"); break;
+                case 1: showSpeedSheet(a.speed, k -> setOverlaySpeed(a, SPEEDS[k])); break;
+                case 2: showOverlayCrop(a); break;
+                default: ovSection = "motion"; forceTop = true; showPanel("overlay");
+            }
+        }, true);
+    }
+
+    private void addOverlayFilter(LinearLayout col, final AudioItem a) {
+        final int tw = Ui.dp(this, 64);
+        col.addView(Ui.text(this, "Цвет", 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 4, 0, 6));
+        List<View> t1 = new ArrayList<>();
+        for (int i = 0; i < Filters.COLOR_NAMES.length; i++) {
+            final int id = i;
+            t1.add(filterCell(a.thumb, id, null, a.filter == id, tw, v -> setOverlayFilter(a, id)));
+        }
+        col.addView(Ui.grid(this, 4, t1));
+        col.addView(Ui.text(this, "Стилизация", 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 12, 0, 6));
+        List<View> t2 = new ArrayList<>();
+        for (final int id : Filters.STYLIZED_IDS) {
+            t2.add(filterCell(null, id, Filters.STYLE_ICONS[id - Filters.STYLE_BASE], a.filter == id, tw, v -> setOverlayFilter(a, id)));
+        }
+        col.addView(Ui.grid(this, 4, t2));
+        if (a.filter != 0) {
+            col.addView(Ui.slider(this, "Сила фильтра", 0, 100, a.filterPct, "%", v -> {
+                a.filterPct = v;
+                updateStageStickers();
+            }), Ui.lp(this, -1, -2, 0, 4, 0, 0));
+        }
+        if (Filters.isStyle(a.filter)) {
+            col.addView(Ui.text(this, "Комикс и эскиз видны только в готовом видео, в предпросмотре окошко без них.", 11, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 4, 0, 0));
+        }
+    }
+
+    private void setOverlayFilter(AudioItem a, int id) {
+        Project.push();
+        a.filter = id;
+        if (id != 0 && a.filterPct <= 0) a.filterPct = 100;
+        updateUndoUi();
+        updateStageStickers();
+        showPanel("overlay");
+    }
+
+    private void setOverlaySpeed(AudioItem a, float sp) {
+        Project.push();
+        long span = a.srcSpanUs();
+        a.speed = sp;
+        a.durUs = Math.max(125000L, Math.round(span / (double) sp));
+        a.pcm = null;
+        Project.syncOverlays();
+        player.refreshAudio();
+        timeline.refreshLanes();
+        updateUndoUi();
+        updateStageStickers();
+        showPanel("overlay");
+    }
+
+    private void showOverlayCrop(final AudioItem a) {
+        player.pause();
+        updatePlayUi();
+        final Dialog dlg = new Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        Ui.hookReopen(dlg);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(Ui.BG);
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.setPadding(Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 14), Ui.dp(this, 4));
+        top.addView(Ui.iconButton(this, R.drawable.ic_close, Ui.TEXT, v -> dlg.dismiss()));
+        top.addView(Ui.text(this, "Кадр окошка", 18, Ui.TEXT, true), new LinearLayout.LayoutParams(0, -2, 1));
+        root.addView(top, new LinearLayout.LayoutParams(-1, Ui.dp(this, 56)));
+        final CropView cv = new CropView(this);
+        cv.setFrameAspect(16f / 9f);
+        cv.setCrop(a.cropL, a.cropT, a.cropR, a.cropB);
+        root.addView(cv, new LinearLayout.LayoutParams(-1, 0, 1));
+        final float[] asp = {16f / 9f};
+        pool.submit(() -> {
+            MediaMetadataRetriever r = new MediaMetadataRetriever();
+            try {
+                r.setDataSource(this, a.uri);
+                Bitmap f = r.getFrameAtTime(a.inUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+                if (f != null) {
+                    float k = Math.min(1f, 1280f / Math.max(f.getWidth(), f.getHeight()));
+                    final Bitmap bm = k < 1f ? Bitmap.createScaledBitmap(f, Math.round(f.getWidth() * k), Math.round(f.getHeight() * k), true) : f;
+                    asp[0] = bm.getWidth() / (float) bm.getHeight();
+                    ui.post(() -> {
+                        cv.setFrameAspect(asp[0]);
+                        cv.setCrop(a.cropL, a.cropT, a.cropR, a.cropB);
+                        cv.setFrame(bm);
+                    });
+                }
+            } catch (Throwable ignored) {
+            } finally {
+                try { r.release(); } catch (Throwable ignored) { }
+            }
+        });
+        LinearLayout bottom = new LinearLayout(this);
+        bottom.setOrientation(LinearLayout.VERTICAL);
+        bottom.setPadding(Ui.dp(this, 14), Ui.dp(this, 10), Ui.dp(this, 14), Ui.dp(this, 14));
+        bottom.addView(Ui.text(this, "Тяните углы и стороны рамки. Пропорции можно зафиксировать:", 12, Ui.TEXT2, false));
+        LinearLayout pr = new LinearLayout(this);
+        String[] names = {"Свободно", "9:16", "1:1", "4:5", "16:9", "Сброс"};
+        final float[] vals = {0f, 9f / 16f, 1f, 4f / 5f, 16f / 9f, -1f};
+        for (int i = 0; i < names.length; i++) {
+            final int k = i;
+            pr.addView(Ui.chip(this, names[i], false, v -> {
+                if (vals[k] < 0) cv.reset();
+                else cv.setLock(vals[k]);
+            }), Ui.lp(this, -2, -2, 0, 0, 6, 0));
+        }
+        bottom.addView(Ui.hscroll(this, pr), Ui.lp(this, -1, -2, 0, 8, 0, 0));
+        bottom.addView(Ui.primaryButton(this, "Готово", v -> {
+            float[] q = cv.getCrop();
+            Project.push();
+            a.cropL = q[0]; a.cropT = q[1]; a.cropR = q[2]; a.cropB = q[3];
+            dlg.dismiss();
+            updateUndoUi();
+            updateStageStickers();
+            showPanel("overlay");
+        }), Ui.lp(this, -1, Ui.dp(this, 46), 0, 12, 0, 0));
+        root.addView(bottom, new LinearLayout.LayoutParams(-1, -2));
+        dlg.setContentView(root);
+        dlg.show();
+    }
+
+    /** newIn / newOut в микросекундах от начала исходного файла; -1 — не менять. */
+    private void trimOverlay(AudioItem a, long newIn, long newOut) {
+        long in = newIn >= 0 ? newIn : a.inUs;
+        long out = newOut >= 0 ? newOut : a.inUs + a.srcSpanUs();
+        final long MIN = 500000L;
+        if (newIn >= 0 && in > out - MIN) out = Math.min(a.srcDurUs, in + MIN);
+        if (newOut >= 0 && out < in + MIN) in = Math.max(0, out - MIN);
+        a.inUs = in;
+        a.durUs = Math.max(MIN / 4, Math.round((out - in) / (double) a.speed));
+        timeLabel.setText(Ui.fmtHund(newIn >= 0 ? a.startUs : a.startUs + a.durUs) + " / " + Ui.fmtClock(total()));
+        a.pcm = null;   // звук нарезается заново при экспорте
+        Project.syncOverlays();
+        player.refreshAudio();
+        timeline.refreshLanes();
+        updateStageStickers();
+    }
+
+    private void afterStickerEdit() {
+        updateUndoUi();
+        timeline.refreshLanes();
+        updateStageStickers();
+        if ("stickers".equals(panel) || "overlay".equals(panel)) showPanel(panel);
+    }
+
+    /** Видео в маленьком окошке поверх основного: дорожка со звуком + стикер-окошко, связанные по номеру. */
+    private void addOverlay(Uri u, String name) {
+        if (Project.clips.isEmpty()) {
+            Toast.makeText(this, "Сначала добавьте основное видео", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        long dur = 0;
+        MediaMetadataRetriever r = new MediaMetadataRetriever();
+        try {
+            r.setDataSource(this, u);
+            String d = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
+            if (d != null) dur = Long.parseLong(d) * 1000L;
+        } catch (Throwable ignored) {
+        } finally {
+            try { r.release(); } catch (Throwable ignored) { }
+        }
+        if (dur <= 0) {
+            Toast.makeText(this, "Не удалось прочитать видео", Toast.LENGTH_LONG).show();
+            return;
+        }
+        player.pause();
+        updatePlayUi();
+        Project.push();
+        AudioItem a = new AudioItem();
+        a.uri = u;
+        a.name = name;
+        a.video = true;
+        a.durUs = dur;
+        a.srcDurUs = dur;
+        a.startUs = Math.min(posUs, Math.max(0, total() - 200000));
+        a.volPct = 100;
+        Project.audios.add(a);
+        Sticker st = new Sticker();
+        st.key = StickerStore.overlayKey(a.id, 1);
+        st.startUs = a.startUs;
+        st.endUs = a.startUs + dur;
+        st.cx = 0.74f;
+        st.cy = 0.78f;
+        st.scale = 0.38f;
+        Project.stickers.add(st);
+        Project.syncOverlays();
+        selSticker = st;
+        selAudio = a;
+        timeline.setSelection(selAudio, selSticker);
+        updateUndoUi();
+        onClipsChanged();
+        showPanel("overlay");
+        updateStageStickers();
+        hint("hintPip", "Окошко можно двигать, менять размер, форму и прозрачность. В предпросмотре оно идёт рывками, в готовом видео плавно.");
+    }
+
+    private void addSticker(String key) {
+        if (Project.clips.isEmpty()) {
+            Toast.makeText(this, "Сначала добавьте видео", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        player.pause();
+        updatePlayUi();
+        Project.push();
+        Sticker st = new Sticker();
+        st.key = key;
+        st.startUs = Math.min(posUs, Math.max(0, total() - 300000));
+        st.endUs = Math.min(total(), st.startUs + 3000000L);
+        st.cx = 0.5f;
+        st.cy = 0.35f;
+        st.scale = key.startsWith("t:") ? 0.5f : 0.26f;
+        st.anim = StickerStore.defaultAnim(key);
+        Project.stickers.add(st);
+        selSticker = st;
+        stickerTab = 0;
+        selAudio = null;
+        timeline.setSelection(selAudio, selSticker);
+        updateUndoUi();
+        timeline.refreshLanes();
+        showPanel("stickers");
+        updateStageStickers();
+    }
+
+    // ------------------------------------------------------------------ Фильтры
+    private void setFilter(int id) {
+        Clip c = clipAt(posUs);
+        if (c == null) return;
+        Project.push();
+        for (Clip o : Project.clips) {
+            if (o == c || filterAll) {
+                if (o.filter != id) o.filterPct = 100;
+                o.filter = id;
+            }
+        }
+        updateUndoUi();
+        timeline.invalidate();
+        lastFilterKey = -1;
+        applyFilterPreview();
+        showPanel("filters");
+    }
+
+    private View buildFiltersPanel() {
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        final Clip c = clipAt(posUs);
+        if (c == null) {
+            col.addView(Ui.text(this, "Сначала добавьте видео.", 14, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 6, 0, 8));
+            return col;
+        }
+        col.addView(Ui.segmented(this, new String[]{"Цвет", "Стилизация"}, filterTab, k -> { filterTab = k; showPanel("filters"); }));
+        if (Project.clips.size() > 1) {
+            col.addView(Ui.switchRow(this, "Для всех частей", "Фильтр применяется ко всему видео", filterAll, v -> { filterAll = v; showPanel("filters"); }), Ui.lp(this, -1, -2, 0, 8, 0, 0));
+        }
+        LinearLayout row = new LinearLayout(this);
+        int tw = Ui.dp(this, 62);
+        if (filterTab == 0) {
+            for (int i = 0; i < Filters.COLOR_NAMES.length; i++) {
+                final int id = i;
+                row.addView(filterCell(c, id, null, c.filter == id), Ui.lp(this, tw + Ui.dp(this, 6), -2, 0, 8, 4, 0));
+            }
+        } else {
+            for (final int id : Filters.STYLIZED_IDS) {
+                row.addView(filterCell(c, id, Filters.STYLE_ICONS[id - Filters.STYLE_BASE], c.filter == id), Ui.lp(this, tw + Ui.dp(this, 6), -2, 0, 8, 4, 0));
+            }
+        }
+        col.addView(Ui.hscroll(this, row));
+        if (c.filter != 0) {
+            col.addView(Ui.slider(this, "Сила фильтра", 0, 100, c.filterPct, "%", v -> {
+                for (Clip o : Project.clips) if (o == c || (filterAll && o.filter == c.filter)) o.filterPct = v;
+                lastFilterKey = -1;
+                applyFilterPreview();
+            }), Ui.lp(this, -1, -2, 0, 6, 0, 0));
+        }
+        if (filterTab == 1) {
+            col.addView(Ui.text(this, "Стили рисует сам телефон (не нейросеть): без интернета, но на слабых телефонах экспорт медленнее.", 11, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 6, 0, 0));
+        }
+        return col;
+    }
+
+    private View filterCell(Clip c, final int id, String emoji, boolean sel) {
+        return filterCell(c.thumb, id, emoji, sel, Ui.dp(this, 58), v -> setFilter(id));
+    }
+
+    /** Плитка фильтра с маленьким превью (кадр с наложенным цветовым фильтром или значок стиля). */
+    private View filterCell(Bitmap thumbBmp, final int id, String emoji, boolean sel, int tw, View.OnClickListener click) {
+        LinearLayout cell = new LinearLayout(this);
+        cell.setOrientation(LinearLayout.VERTICAL);
+        cell.setGravity(Gravity.CENTER_HORIZONTAL);
+        cell.setOnClickListener(click);
+        View thumb;
+        if (emoji != null) {
+            TextView t = new TextView(this);
+            t.setText(emoji);
+            t.setTextSize(26);
+            t.setGravity(Gravity.CENTER);
+            t.setBackground(Ui.round(this, sel ? Ui.ACCENT : Ui.SURFACE2, 14));
+            thumb = t;
+        } else {
+            ImageView iv = new ImageView(this);
+            iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            if (thumbBmp != null) {
+                Bitmap src = thumbBmp;
+                int s = Math.min(src.getWidth(), src.getHeight());
+                Bitmap out = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888);
+                android.graphics.Canvas cv = new android.graphics.Canvas(out);
+                android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG);
+                p.setColorFilter(new android.graphics.ColorMatrixColorFilter(new android.graphics.ColorMatrix(Filters.matrix(id))));
+                cv.drawBitmap(src, new android.graphics.Rect((src.getWidth() - s) / 2, (src.getHeight() - s) / 2, (src.getWidth() + s) / 2, (src.getHeight() + s) / 2),
+                        new android.graphics.Rect(0, 0, 96, 96), p);
+                iv.setImageBitmap(out);
+            }
+            iv.setBackground(Ui.round(this, sel ? Ui.ACCENT : Ui.SURFACE2, 14));
+            iv.setPadding(sel ? 4 : 0, sel ? 4 : 0, sel ? 4 : 0, sel ? 4 : 0);
+            iv.setClipToOutline(true);
+            thumb = iv;
+        }
+        cell.addView(thumb, new LinearLayout.LayoutParams(tw, tw));
+        TextView lab = Ui.text(this, Filters.name(id), 11, sel ? Ui.TEXT : Ui.TEXT2, sel);
+        lab.setSingleLine(true);
+        lab.setGravity(Gravity.CENTER);
+        cell.addView(lab, Ui.lp(this, -2, -2, 0, 3, 0, 0));
+        return cell;
+    }
+
+    // ---- предпросмотр фильтров
+    private void applyFilterPreview() {
+        Clip c = clipAt(posUs);
+        if (c == null || stageST == null) return;
+        boolean wantGl = Filters.isStyle(c.filter) && c.filterPct > 0 && !glFailed;
+        if (wantGl && glPrev == null) startGl();
+        else if (!wantGl && glPrev != null) stopGl();
+        if (glPrev != null) {
+            glPrev.setParams(c.filter, c.filterPct, c.dispW(), c.dispH());
+            return;
+        }
+        int key = c.filter == 0 || Filters.isStyle(c.filter) ? 0 : c.filter * 1000 + c.filterPct;
+        if (key != lastFilterKey) {
+            lastFilterKey = key;
+            if (key == 0) {
+                stage.tv.setLayerPaint(null);
+            } else {
+                android.graphics.Paint pt = new android.graphics.Paint();
+                pt.setColorFilter(new android.graphics.ColorMatrixColorFilter(new android.graphics.ColorMatrix(Filters.matrixFor(c.filter, c.filterPct))));
+                stage.tv.setLayerPaint(pt);
+            }
+        }
+    }
+
+    private void startGl() {
+        try {
+            stage.tv.setLayerPaint(null);
+            lastFilterKey = -1;
+            player.setSurface(null);
+            GlPreview g = new GlPreview(stageST, stageW, stageH);
+            android.view.Surface in = g.start();
+            glPrev = g;
+            player.setSurface(in);
+        } catch (Throwable t) {
+            glFailed = true;
+            glPrev = null;
+            if (surface != null) player.setSurface(surface);
+            Toast.makeText(this, "Предпросмотр стиля недоступен на этом телефоне, но в готовом видео стиль будет", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void stopGl() {
+        player.setSurface(null);
+        if (glPrev != null) glPrev.release();
+        glPrev = null;
+        lastFilterKey = -1;
+        if (surface != null) player.setSurface(surface);
+    }
+
+    // -------------------------------------------------------------- Субтитры
+    private View buildCaptionsPanel() {
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+
+        if (cueCount() == 0) {
+            col.addView(Ui.text(this, "Субтитров пока нет. Приложение распознает речь на телефоне, интернет не нужен.", 13, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 0, 0, 8));
+            col.addView(Ui.primaryButton(this, "Создать субтитры по речи", v -> askRecognize()), Ui.lp(this, -1, Ui.dp(this, 46), 0, 0, 0, 10));
+        }
+        cueEdit = new EditText(this);
+        cueEdit.setTextColor(Ui.TEXT);
+        cueEdit.setHintTextColor(Ui.TEXT2);
+        cueEdit.setHint("Здесь нет субтитра — нажмите «Добавить»");
+        cueEdit.setTextSize(16);
+        cueEdit.setBackground(Ui.round(this, Ui.SURFACE2, 10));
+        cueEdit.setPadding(Ui.dp(this, 12), Ui.dp(this, 8), Ui.dp(this, 12), Ui.dp(this, 8));
+        cueEdit.setMinLines(1);
+        cueEdit.setMaxLines(3);
+        cueEdit.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        cueEdit.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void afterTextChanged(Editable e) {
+                if (suppressWatch || activeCue == null) return;
+                activeCue.text = e.toString();
+                timeline.invalidate();
+                updateStageText();
+            }
+        });
+        cueEdit.setOnFocusChangeListener((v, has) -> {
+            if (has) {
+                player.pause();
+                updatePlayUi();
+            }
+        });
+        col.addView(cueEdit, new LinearLayout.LayoutParams(-1, -2));
+
+        // главные действия — три крупные кнопки в ряд
+        LinearLayout main = new LinearLayout(this);
+        main.addView(bigAction(R.drawable.ic_add, "Добавить", false, v -> addCue()), new LinearLayout.LayoutParams(0, -2, 1));
+        main.addView(bigAction(R.drawable.ic_cut, "Разбить", false, v -> splitCue()), Ui.lp(this, 0, -2, 8, 0, 0, 0, 1));
+        main.addView(bigAction(R.drawable.ic_delete, "Удалить", true, v -> deleteCue()), Ui.lp(this, 0, -2, 8, 0, 0, 0, 1));
+        col.addView(main, Ui.lp(this, -1, -2, 0, 10, 0, 0));
+
+        // время выбранного субтитра: появляется, только когда субтитр выбран
+        timingCard = new LinearLayout(this);
+        timingCard.setOrientation(LinearLayout.VERTICAL);
+        timingCard.setBackground(Ui.round(this, Ui.SURFACE2, 16));
+        timingCard.setPadding(Ui.dp(this, 14), Ui.dp(this, 10), Ui.dp(this, 14), Ui.dp(this, 10));
+        tvStart = Ui.text(this, "", 15, Ui.TEXT, true);
+        tvEnd = Ui.text(this, "", 15, Ui.TEXT, true);
+        timingCard.addView(Ui.text(this, "Время субтитра — тяните края на дорожке пальцем или подправьте кнопками", 11, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 0, 0, 6));
+        timingCard.addView(timingGroup("Начало", tvStart, true));
+        timingCard.addView(timingGroup("Конец", tvEnd, false), Ui.lp(this, -1, -2, 0, 6, 0, 0));
+        col.addView(timingCard, Ui.lp(this, -1, -2, 0, 10, 0, 0));
+        timingCard.setVisibility(activeCue == null ? View.GONE : View.VISIBLE);
+
+        col.addView(Ui.switchRow(this, "Показывать субтитры на видео", Project.burn ? "Будут вшиты в готовое видео" : "В готовом видео субтитров не будет", Project.burn, v -> {
+            Project.burn = v;
+            showPanel("captions");
+        }), Ui.lp(this, -1, -2, 0, 10, 0, 0));
+        col.addView(Ui.actionChip(this, R.drawable.ic_list, "Ещё: список, весь текст, .srt, сдвиг слов…", false, v -> showCaptionMore()), Ui.lp(this, -1, -2, 0, 10, 0, 0));
+        return col;
+    }
+
+    private LinearLayout timingCard;
+
+    /** Ряд равных крупных плиток-действий. */
+    private View tiles(View... vs) {
+        LinearLayout r = new LinearLayout(this);
+        for (int i = 0; i < vs.length; i++)
+            r.addView(vs[i], Ui.lp(this, 0, -2, i == 0 ? 0 : 8, 0, 0, 0, 1f));
+        return r;
+    }
+
+    private View bigAction(int icon, String label, boolean danger, View.OnClickListener l) {
+        LinearLayout b = new LinearLayout(this);
+        b.setOrientation(LinearLayout.VERTICAL);
+        b.setGravity(Gravity.CENTER);
+        b.setBackground(Ui.ripple(this, Ui.SURFACE2, 16));
+        b.setPadding(0, Ui.dp(this, 10), 0, Ui.dp(this, 10));
+        b.addView(Ui.icon(this, icon, 24, danger ? Ui.DANGER : Ui.TEXT));
+        b.addView(Ui.text(this, label, 13, danger ? Ui.DANGER : Ui.TEXT, false), Ui.lp(this, -2, -2, 0, 4, 0, 0));
+        b.setOnClickListener(l);
+        return b;
+    }
+
+    private static final float[] SPEEDS = {0.25f, 0.5f, 0.75f, 1f, 1.5f, 2f, 3f, 4f};
+
+    private static String spd(float v) {
+        return (Math.abs(v - Math.round(v)) < 0.01f ? String.valueOf(Math.round(v)) : String.valueOf(v).replace('.', ',')) + "×";
+    }
+
+    private void showSpeedSheet(float cur, Ui.IntCb cb) {
+        String[] n = new String[SPEEDS.length];
+        String[] sb = new String[SPEEDS.length];
+        int[] ic = new int[SPEEDS.length];
+        int sel = -1;
+        for (int i = 0; i < n.length; i++) {
+            n[i] = spd(SPEEDS[i]);
+            sb[i] = SPEEDS[i] < 1 ? "Замедление" : SPEEDS[i] > 1 ? "Ускорение" : "Обычная";
+            ic[i] = R.drawable.ic_speed;
+            if (Math.abs(cur - SPEEDS[i]) < 0.01f) sel = i;
+        }
+        Ui.sheet(this, "Скорость", ic, n, sb, null, sel, cb);
+    }
+
+    private void showVideoMore(final Clip cl, final int idx) {
+        final String[] names = {"Обрезать кадр", idx == 0 ? "Появление" : "Переход перед частью", "Вырезать паузы"};
+        final String[] subs = {cl.hasCrop() ? "Кадр изменён" : "Показать только часть кадра", "Сейчас: " + Trans.NAMES[cl.trans], "Ищу по звуку и показываю, сколько уйдёт"};
+        final int[] ics = {R.drawable.ic_crop, R.drawable.ic_video, R.drawable.ic_cut};
+        Ui.sheet(this, "Видео", ics, names, subs, null, -1, i -> {
+            switch (i) {
+                case 0: showCrop(); break;
+                case 1: {
+                    int[] ti = new int[Trans.NAMES.length];
+                    java.util.Arrays.fill(ti, R.drawable.ic_video);
+                    Ui.sheet(this, idx == 0 ? "Появление" : "Переход перед частью", ti, Trans.NAMES, null, null, cl.trans, k -> {
+                        setTransition(k);
+                        if (k > 0) {
+                            int[] li = new int[Trans.LENGTHS.length];
+                            java.util.Arrays.fill(li, R.drawable.ic_speed);
+                            int cur = -1;
+                            for (int q = 0; q < Trans.LENGTHS.length; q++) if (cl.transUs == Trans.LENGTHS[q]) cur = q;
+                            Ui.sheet(this, "Длительность", li, Trans.LENGTH_NAMES, null, null, cur, q -> {
+                                Project.push();
+                                cl.transUs = Trans.LENGTHS[q];
+                                updateUndoUi();
+                                updateStageTrans();
+                                showPanel("video");
+                            });
+                        }
+                    });
+                    break;
+                }
+                default: smartPauses();
+            }
+        }, true);
+    }
+
+    /** Кнопка «Обработка звука»: показывает текущий режим, по нажатию открывает шторку. */
+    private View fxButton(String title, int cur, Ui.IntCb cb) {
+        final String[] sb = {"Как есть", "Убирает гул и шум", "Ровная громкость без провалов", "Плотнее низкие частоты", "Чище верхние частоты"};
+        final int[] ic = {R.drawable.ic_close, R.drawable.ic_mic, R.drawable.ic_volume, R.drawable.ic_music, R.drawable.ic_style};
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(Ui.dp(this, 60));
+        row.setBackground(Ui.ripple(this, Ui.SURFACE2, 16));
+        row.setPadding(Ui.dp(this, 14), Ui.dp(this, 8), Ui.dp(this, 14), Ui.dp(this, 8));
+        row.addView(Ui.icon(this, R.drawable.ic_volume, 24, Ui.ACCENT), Ui.lp(this, Ui.dp(this, 24), Ui.dp(this, 24), 0, 0, 14, 0));
+        LinearLayout tx = new LinearLayout(this);
+        tx.setOrientation(LinearLayout.VERTICAL);
+        tx.addView(Ui.text(this, title, 15, Ui.TEXT, true));
+        tx.addView(Ui.text(this, AudioFx.NAMES[cur] + (cur == 0 ? "" : " · при сохранении"), 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 2, 0, 0));
+        row.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
+        row.addView(Ui.icon(this, R.drawable.ic_forward, 20, Ui.TEXT2));
+        row.setOnClickListener(v -> Ui.sheet(this, "Обработка звука", ic, AudioFx.NAMES, sb, null, cur, cb));
+        return row;
+    }
+
+    /** Карточка дорожки: выбранная подсвечена рамкой и галочкой. */
+    private View trackCard(final AudioItem a) {
+        boolean sel = a == selAudio;
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(Ui.dp(this, 56));
+        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+        g.setColor(sel ? (Ui.ACCENT & 0x00FFFFFF) | 0x33000000 : Ui.SURFACE2);
+        g.setCornerRadius(Ui.dp(this, 16));
+        if (sel) g.setStroke(Ui.dp(this, 2), Ui.ACCENT);
+        row.setBackground(g);
+        row.setPadding(Ui.dp(this, 12), Ui.dp(this, 6), Ui.dp(this, 12), Ui.dp(this, 6));
+        row.addView(Ui.icon(this, a.voice ? R.drawable.ic_mic : R.drawable.ic_music, 22, sel ? Ui.ACCENT : Ui.TEXT2), Ui.lp(this, Ui.dp(this, 22), Ui.dp(this, 22), 0, 0, 12, 0));
+        LinearLayout tx = new LinearLayout(this);
+        tx.setOrientation(LinearLayout.VERTICAL);
+        TextView nm = Ui.text(this, shortName(a.name), 15, Ui.TEXT, sel);
+        nm.setSingleLine();
+        nm.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        tx.addView(nm);
+        tx.addView(Ui.text(this, "с " + Ui.fmtPrecise(a.startUs) + " · " + Ui.fmtClock(a.durUs), 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 2, 0, 0));
+        row.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
+        if (sel) row.addView(Ui.icon(this, R.drawable.ic_check, 22, Ui.ACCENT));
+        row.setOnClickListener(v -> {
+            selAudio = a;
+            selSticker = null;
+            timeline.setSelection(selAudio, selSticker);
+            showPanel("sound");
+        });
+        return row;
+    }
+
+    private void showCaptionMore() {
+        final String[] names = {"Список всех субтитров", "Редактировать весь текст", "Сдвиг подсветки слов", "Сохранить .srt", "Загрузить .srt", "Распознать речь заново", "Очистить все субтитры"};
+        final String[] subs = {"Перейти к любому месту", "Одним полотном", "Подсветка раньше или позже", "Файл субтитров", "Из файла .srt", "Заново по голосу", "Удалить все"};
+        final int[] ics = {R.drawable.ic_list, R.drawable.ic_text, R.drawable.ic_forward, R.drawable.ic_save, R.drawable.ic_download, R.drawable.ic_mic, R.drawable.ic_delete};
+        final boolean[] dg = {false, false, false, false, false, false, true};
+        Ui.sheet(this, "Субтитры", ics, names, subs, dg, -1, i -> {
+            switch (i) {
+                case 0: showCueList(); break;
+                case 1: editAllText(); break;
+                case 2: shiftWordsDialog(); break;
+                case 3: saveSrt(); break;
+                case 4: startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), REQ_IMPORT_SRT); break;
+                case 5: askRecognize(); break;
+                default: clearAllCues();
+            }
+        }, true);
+    }
+
+    private View timingGroup(String label, TextView value, boolean isStart) {
+        LinearLayout g = new LinearLayout(this);
+        g.setGravity(Gravity.CENTER_VERTICAL);
+        g.addView(Ui.text(this, label, 13, Ui.TEXT2, false), Ui.lp(this, Ui.dp(this, 64), -2, 0, 0, 0, 0));
+        g.addView(value, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView minus = Ui.chip(this, "−0,1 с", false, v -> nudge(isStart, -100000));
+        TextView plus = Ui.chip(this, "+0,1 с", false, v -> nudge(isStart, 100000));
+        g.addView(minus);
+        g.addView(plus, Ui.lp(this, -2, -2, 8, 0, 0, 0));
+        return g;
+    }
+
+    private void updateCaptionUi() {
+        if (cueEdit == null) return;
+        if (!cueEdit.hasFocus()) {
+            suppressWatch = true;
+            cueEdit.setText(activeCue == null ? "" : activeCue.text);
+            suppressWatch = false;
+        }
+        cueEdit.setEnabled(activeCue != null);
+        tvStart.setText(activeCue == null ? "—" : Ui.fmtPrecise(activeCue.startUs));
+        tvEnd.setText(activeCue == null ? "—" : Ui.fmtPrecise(activeCue.endUs));
+        if (timingCard != null) timingCard.setVisibility(activeCue == null ? View.GONE : View.VISIBLE);
+    }
+
+    private void nudge(boolean start, long delta) {
+        Project.Ctx cx = activeCtx;
+        if (activeCue == null || cx == null) return;
+        Cue q = activeCue;
+        if (start) q.startUs = Math.max(0, Math.min(q.startUs + delta, q.endUs - 200000));
+        else q.endUs = Math.min(cx.len, Math.max(q.endUs + delta, q.startUs + 200000));
+        long lo = cx.off + q.startUs + 1000, hi = cx.off + q.endUs - 1000;
+        timeline.invalidate();
+        setPos(Math.max(lo, Math.min(posUs, hi)), false);
+        syncActive(true);
+    }
+
+    private void addCue() {
+        Project.Ctx cx = Project.clips.isEmpty() ? null : Project.ctxAt(posUs);
+        if (cx == null) {
+            Toast.makeText(this, "Сначала добавьте видео", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        long local = posUs - cx.off;
+        long end = Math.min(local + 2000000, cx.len);
+        long start = Math.max(0, Math.min(local, end - 500000));
+        Project.push();
+        updateUndoUi();
+        Cue q = new Cue(start, end, "Новый субтитр");
+        cx.list.add(q);
+        Collections.sort(cx.list, (x, y) -> Long.compare(x.startUs, y.startUs));
+        timeline.invalidate();
+        setPos(cx.off + start + 1000, false);
+        syncActive(true);
+        if (cueEdit != null) {
+            cueEdit.requestFocus();
+            cueEdit.selectAll();
+            InputMethodManager im = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+            im.showSoftInput(cueEdit, 0);
+        }
+    }
+
+    private void splitCue() {
+        Project.Ctx cx = activeCtx;
+        Cue q = activeCue;
+        if (cx == null || q == null) {
+            Toast.makeText(this, "Поставьте линию внутрь субтитра", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        long local = posUs - cx.off;
+        String[] w = q.text.trim().split("\\s+");
+        if (local <= q.startUs + 200000 || local >= q.endUs - 200000 || w.length < 2) {
+            Toast.makeText(this, "Нужна линия внутри субтитра и минимум два слова", Toast.LENGTH_LONG).show();
+            return;
+        }
+        long[] ws = q.wordStarts();
+        int k = 1;   // слов в первой части: те, что начались до линии
+        for (int i = 0; i < ws.length; i++) if (ws[i] < local) k = i + 1;
+        k = Math.max(1, Math.min(w.length - 1, k));
+        Project.push();
+        updateUndoUi();
+        Cue n = q.splitAfterWord(k, local);
+        cx.list.add(cx.list.indexOf(q) + 1, n);
+        timeline.invalidate();
+        syncActive(true);
+    }
+
+    private static String join(String[] w, int from, int to) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = from; i < to; i++) {
+            if (sb.length() > 0) sb.append(' ');
+            sb.append(w[i]);
+        }
+        return sb.toString();
+    }
+
+    private void deleteCue() {
+        if (activeCtx == null || activeCue == null) return;
+        Project.push();
+        updateUndoUi();
+        activeCtx.list.remove(activeCue);
+        timeline.invalidate();
+        syncActive(true);
+    }
+
+    private void clearAllCues() {
+        Ui.dialog(this).setTitle("Удалить все субтитры?")
+                .setPositiveButton("Удалить", (d, w) -> {
+                    Ui.skipReopen();
+                    Project.push();
+                    updateUndoUi();
+                    for (Clip c : Project.clips) c.cues.clear();
+                    for (AudioItem au : Project.audios) au.cues.clear();
+                    timeline.invalidate();
+                    syncActive(true);
+                }).setNegativeButton("Отмена", null).show();
+    }
+
+    /** Сдвигает подсветку слов у всех готовых субтитров: плюс — позже, минус — раньше. */
+    private void shiftWordsDialog() {
+        if (cueCount() == 0) {
+            Toast.makeText(this, "Сначала создайте субтитры", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        final int[] val = {0};
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int pad = Ui.dp(this, 20);
+        box.setPadding(pad, pad / 2, pad, 0);
+        box.addView(Ui.text(this, "Если выделенное слово бежит раньше голоса, сдвиньте вправо (плюс). Если отстаёт, влево.", 13, Ui.TEXT2, false));
+        box.addView(Ui.sliderFmt(this, "Сдвиг", -500, 500, 0, v -> (v > 0 ? "+" : "") + v + " мс", v -> val[0] = v), Ui.lp(this, -1, -2, 0, 8, 0, 0));
+        Ui.dialog(this).setTitle("Сдвиг подсветки слов").setView(box)
+                .setPositiveButton("Применить", (d, w) -> {
+                    if (val[0] == 0) return;
+                    Project.push();
+                    long dl = val[0] * 1000L;
+                    for (Clip c : Project.clips) for (Cue q : c.cues) shiftWords(q, dl);
+                    for (AudioItem a : Project.audios) for (Cue q : a.cues) shiftWords(q, dl);
+                    updateUndoUi();
+                    syncActive(true);
+                    Toast.makeText(this, "Подсветка сдвинута на " + val[0] + " мс", Toast.LENGTH_SHORT).show();
+                }).setNegativeButton("Отмена", null).show();
+    }
+
+    private static void shiftWords(Cue q, long d) {
+        if (q.wordStartUs == null) return;
+        long prev = q.startUs;
+        for (int i = 0; i < q.wordStartUs.length; i++) {
+            long v = Math.max(prev, Math.min(q.endUs - 1, q.wordStartUs[i] + d));
+            q.wordStartUs[i] = v;
+            prev = v;
+        }
+    }
+
+    /** Весь текст субтитров одним полем: быстро поправить опечатки. Строки нельзя добавлять и удалять, только менять. */
+    private void editAllText() {
+        final List<Cue> all = new ArrayList<>();
+        for (Clip c : Project.clips) all.addAll(c.cues);
+        if (all.isEmpty()) {
+            Toast.makeText(this, "Субтитров пока нет", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        StringBuilder sb = new StringBuilder();
+        for (Cue q : all) sb.append(q.text.replace('\n', ' ')).append('\n');
+        final EditText et = new EditText(this);
+        et.setText(sb.toString().trim());
+        et.setTextColor(Ui.TEXT);
+        et.setTextSize(15);
+        et.setMinLines(8);
+        et.setGravity(Gravity.TOP);
+        et.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int pad = Ui.dp(this, 16);
+        box.setPadding(pad, pad / 2, pad, 0);
+        box.addView(Ui.text(this, "Одна строка текста = один субтитр. Меняйте слова, но не добавляйте и не удаляйте строки.", 12, Ui.TEXT2, false));
+        box.addView(et, Ui.lp(this, -1, -2, 0, 6, 0, 0));
+        Ui.dialog(this).setTitle("Весь текст (" + all.size() + ")").setView(box)
+                .setPositiveButton("Сохранить", (d, w) -> {
+                    String[] lines = et.getText().toString().split("\n", -1);
+                    int n = lines.length;
+                    while (n > 0 && lines[n - 1].trim().isEmpty()) n--;
+                    if (n != all.size()) {
+                        Toast.makeText(this, "Число строк изменилось (" + n + " вместо " + all.size() + "), ничего не сохранила", Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    Project.push();
+                    for (int i = 0; i < n; i++) {
+                        String t = lines[i].trim();
+                        Cue q = all.get(i);
+                        if (!t.equals(q.text.trim())) q.text = t;
+                    }
+                    updateUndoUi();
+                    timeline.invalidate();
+                    syncActive(true);
+                }).setNegativeButton("Отмена", null).show();
+    }
+
+    /** Загружает субтитры из .srt: они заменяют текущие, времена считаются от начала всего видео. */
+    private void importSrt(Uri u) {
+        try (InputStream in = getContentResolver().openInputStream(u)) {
+            java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+            byte[] b = new byte[8192];
+            int n;
+            while ((n = in.read(b)) > 0) bo.write(b, 0, n);
+            List<Cue> cues = Srt.parse(bo.toString("UTF-8"));
+            if (cues.isEmpty()) {
+                Toast.makeText(this, "В файле нет субтитров в формате .srt", Toast.LENGTH_LONG).show();
+                return;
+            }
+            Project.push();
+            for (Clip c : Project.clips) c.cues = new ArrayList<>();
+            int placed = 0;
+            for (Cue q : cues) {
+                long mid = (q.startUs + q.endUs) / 2;
+                long off = 0;
+                for (Clip c : Project.clips) {
+                    if (mid < off + c.durationUs) {
+                        long s0 = Math.max(0, q.startUs - off), e0 = Math.min(c.durationUs, q.endUs - off);
+                        if (e0 > s0) {
+                            c.cues.add(new Cue(s0, e0, q.text));
+                            placed++;
+                        }
+                        break;
+                    }
+                    off += c.durationUs;
+                }
+            }
+            updateUndoUi();
+            timeline.invalidate();
+            syncActive(true);
+            showPanel("captions");
+            Toast.makeText(this, "Загружено строк: " + placed + " из " + cues.size(), Toast.LENGTH_LONG).show();
+        } catch (Throwable t) {
+            Toast.makeText(this, "Не открыть файл: " + t.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void saveMyStyle() {
+        final EditText et = new EditText(this);
+        et.setSingleLine();
+        et.setHint("Название, например «Мой жёлтый»");
+        et.setTextColor(Ui.TEXT);
+        et.setHintTextColor(Ui.TEXT2);
+        LinearLayout box = new LinearLayout(this);
+        int pad = Ui.dp(this, 20);
+        box.setPadding(pad, pad / 2, pad, 0);
+        box.addView(et, new LinearLayout.LayoutParams(-1, -2));
+        Ui.dialog(this).setTitle("Сохранить стиль").setView(box)
+                .setPositiveButton("Сохранить", (d, w) -> {
+                    String n = et.getText().toString().trim();
+                    if (n.isEmpty()) return;
+                    java.util.LinkedHashMap<String, StyleSettings> m = StyleSettings.mine(this);
+                    m.put(n, style.copy());
+                    StyleSettings.saveMine(this, m);
+                    renderStyleTab();
+                    Toast.makeText(this, "Сохранено. Долгое нажатие на стиль — удалить.", Toast.LENGTH_SHORT).show();
+                }).setNegativeButton("Отмена", null).show();
+    }
+
+    private void showCueList() {
+        final List<Long> times = new ArrayList<>();
+        final List<String> lines = new ArrayList<>();
+        long off = 0;
+        for (Clip c : Project.clips) {
+            for (Cue q : c.cues) {
+                times.add(off + q.startUs);
+                lines.add(Ui.fmtPrecise(off + q.startUs) + "   " + q.text.replace('\n', ' '));
+            }
+            off += c.durationUs;
+        }
+        for (AudioItem au : Project.audios) {
+            for (Cue q : au.cues) {
+                times.add(au.startUs + q.startUs);
+                lines.add(Ui.fmtPrecise(au.startUs + q.startUs) + "  ♪ " + q.text.replace('\n', ' '));
+            }
+        }
+        if (lines.isEmpty()) {
+            Toast.makeText(this, "Субтитров пока нет", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        final String[] nm = new String[lines.size()];
+        final String[] sb = new String[lines.size()];
+        for (int i = 0; i < nm.length; i++) {
+            String l = lines.get(i);
+            int sp = l.indexOf("   ");
+            if (sp < 0) sp = l.indexOf("  ♪ ");
+            nm[i] = l.substring(sp < 0 ? 0 : sp).trim();
+            sb[i] = sp < 0 ? null : l.substring(0, sp);
+        }
+        Ui.sheet(this, "Все субтитры (" + lines.size() + ")", null, nm, sb, null, -1, which -> {
+            player.pause();
+            updatePlayUi();
+            setPos(times.get(which) + 1000, false);
+        });
+    }
+
+    // ------------------------------------------------------------------ Стиль
+    private View buildStylePanel() {
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        String[] tabs = {"Шаблоны", "Подсветка", "Шрифт", "Цвет", "Фон", "Обводка", "Позиция"};
+        String[] r1 = {"Шаблоны", "Подсветка", "Шрифт", "Цвет"}, r2 = {"Фон", "Обводка", "Позиция"};
+        col.addView(Ui.segmented(this, r1, styleTab < 4 ? styleTab : -1, k -> {
+            styleTab = k;
+            showPanel("style");
+        }));
+        col.addView(Ui.segmented(this, r2, styleTab >= 4 ? styleTab - 4 : -1, k -> {
+            styleTab = 4 + k;
+            showPanel("style");
+        }), Ui.lp(this, -1, -2, 0, 6, 0, 0));
+        styleContent = new LinearLayout(this);
+        styleContent.setOrientation(LinearLayout.VERTICAL);
+        col.addView(styleContent, Ui.lp(this, -1, -2, 0, 10, 0, 0));
+        renderStyleTab();
+        return col;
+    }
+
+    private void styleChanged() {
+        style.save(this);
+        stage.ov.styleChanged();
+    }
+
+    private void renderStyleTab() {
+        if (styleContent == null) return;
+        styleContent.removeAllViews();
+        switch (styleTab) {
+            case 0: {
+                LinearLayout quick = new LinearLayout(this);
+                quick.addView(Ui.chip(this, "Без фона", style.boxOpacity == 0, v -> {
+                    style.boxOpacity = style.boxOpacity == 0 ? 60 : 0;
+                    styleChanged();
+                    renderStyleTab();
+                }));
+                quick.addView(Ui.chip(this, "Обводка", style.outline, v -> {
+                    style.outline = !style.outline;
+                    styleChanged();
+                    renderStyleTab();
+                }), Ui.lp(this, -2, -2, 8, 0, 0, 0));
+                styleContent.addView(quick, Ui.lp(this, -2, -2, 0, 0, 0, 8));
+                styleContent.addView(Ui.text(this, "Шаблоны: шрифт, цвета и подсветка слов сразу", 12, Ui.TEXT2, false));
+                LinearLayout trow = new LinearLayout(this);
+                for (int i = 0; i < Presets.TEMPLATE_NAMES.length; i++) {
+                    final int ti = i;
+                    LinearLayout card = new LinearLayout(this);
+                    card.setOrientation(LinearLayout.VERTICAL);
+                    card.setGravity(Gravity.CENTER_HORIZONTAL);
+                    StyleSettings tp = Presets.makeTemplate(style, i);
+                    PresetView pv = new PresetView(this, tp, "Это слово", 1, false);
+                    pv.setOnClickListener(v -> {
+                        Presets.applyFull(style, Presets.makeTemplate(style, ti));
+                        styleChanged();
+                        renderStyleTab();
+                    });
+                    card.addView(pv, new LinearLayout.LayoutParams(Ui.dp(this, 104), Ui.dp(this, 64)));
+                    card.addView(Ui.text(this, Presets.TEMPLATE_NAMES[i], 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 3, 0, 0));
+                    trow.addView(card, Ui.lp(this, -2, -2, 0, 4, 8, 0));
+                }
+                styleContent.addView(Ui.hscroll(this, trow), Ui.lp(this, -1, -2, 0, 0, 0, 6));
+                styleContent.addView(Ui.text(this, "Мои стили", 12, Ui.TEXT2, false));
+                LinearLayout mrow = new LinearLayout(this);
+                mrow.addView(Ui.actionChip(this, R.drawable.ic_add, "Сохранить текущий", false, v -> saveMyStyle()), Ui.lp(this, -2, -2, 0, 4, 8, 0));
+                for (final java.util.Map.Entry<String, StyleSettings> e : StyleSettings.mine(this).entrySet()) {
+                    TextView ch = Ui.chip(this, e.getKey(), false, v -> {
+                        Presets.applyFull(style, e.getValue());
+                        styleChanged();
+                        renderStyleTab();
+                    });
+                    ch.setOnLongClickListener(v -> {
+                        Ui.dialog(this).setTitle("Удалить стиль «" + e.getKey() + "»?")
+                                .setPositiveButton("Удалить", (d, w) -> {
+                                    java.util.LinkedHashMap<String, StyleSettings> m = StyleSettings.mine(this);
+                                    m.remove(e.getKey());
+                                    StyleSettings.saveMine(this, m);
+                                    renderStyleTab();
+                                }).setNegativeButton("Отмена", null).show();
+                        return true;
+                    });
+                    mrow.addView(ch, Ui.lp(this, -2, -2, 0, 4, 6, 0));
+                }
+                styleContent.addView(Ui.hscroll(this, mrow), Ui.lp(this, -1, -2, 0, 0, 0, 6));
+                styleContent.addView(Ui.text(this, "Готовые стили (только вид)", 12, Ui.TEXT2, false));
+                LinearLayout row = new LinearLayout(this);
+                for (int i = 0; i < Presets.NAMES.length; i++) {
+                    final int pi = i;
+                    LinearLayout card = new LinearLayout(this);
+                    card.setOrientation(LinearLayout.VERTICAL);
+                    card.setGravity(Gravity.CENTER_HORIZONTAL);
+                    PresetView pv = new PresetView(this, Presets.make(style, i));
+                    pv.setOnClickListener(v -> {
+                        Presets.apply(style, pi);
+                        styleChanged();
+                        renderStyleTab();
+                    });
+                    card.addView(pv, new LinearLayout.LayoutParams(Ui.dp(this, 104), Ui.dp(this, 64)));
+                    card.addView(Ui.text(this, Presets.NAMES[i], 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 3, 0, 0));
+                    row.addView(card, Ui.lp(this, -2, -2, 0, 0, 8, 0));
+                }
+                styleContent.addView(Ui.hscroll(this, row));
+                break;
+            }
+            case 1: {
+                styleContent.addView(Ui.text(this, "Слово, которое сейчас звучит, выделяется в субтитре:", 12, Ui.TEXT2, false));
+                LinearLayout row = new LinearLayout(this);
+                for (int i = 0; i < HL_NAMES.length; i++) {
+                    final int mode = i;
+                    LinearLayout card = new LinearLayout(this);
+                    card.setOrientation(LinearLayout.VERTICAL);
+                    card.setGravity(Gravity.CENTER_HORIZONTAL);
+                    StyleSettings demo = style.copy();
+                    demo.hlMode = mode;
+                    PresetView pv = new PresetView(this, demo, "Это слово", 1, mode == style.hlMode);
+                    pv.setOnClickListener(v -> {
+                        style.hlMode = mode;
+                        styleChanged();
+                        renderStyleTab();
+                    });
+                    card.addView(pv, new LinearLayout.LayoutParams(Ui.dp(this, 104), Ui.dp(this, 64)));
+                    card.addView(Ui.text(this, HL_NAMES[i], 12, mode == style.hlMode ? Ui.TEXT : Ui.TEXT2, mode == style.hlMode), Ui.lp(this, -2, -2, 0, 3, 0, 0));
+                    row.addView(card, Ui.lp(this, -2, -2, 0, 0, 8, 0));
+                }
+                styleContent.addView(Ui.hscroll(this, row), Ui.lp(this, -1, -2, 0, 8, 0, 0));
+                if (style.hlMode != 0 && style.hlMode != 5) {
+                    styleContent.addView(Ui.text(this, "Цвет подсветки", 13, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 10, 0, 0));
+                    styleContent.addView(Ui.swatches(this, style.hlColor, c -> {
+                        style.hlColor = c;
+                        styleChanged();
+                        renderStyleTab();
+                    }), Ui.lp(this, -1, -2, 0, 6, 0, 0));
+                }
+                break;
+            }
+            case 2: {
+                List<String[]> all = new ArrayList<>();
+                for (String[] f : FONTS) all.add(f);
+                File[] files = new File(getFilesDir(), "fonts").listFiles();
+                if (files != null) for (File f : files) all.add(new String[]{f.getName(), "file:" + f.getAbsolutePath()});
+                List<View> ft = new ArrayList<>();
+                for (final String[] f : all) {
+                    LinearLayout t = Ui.tile(this, 0, "Аа", f[0], f[1].equals(style.family), v -> {
+                        style.family = f[1];
+                        styleChanged();
+                        renderStyleTab();
+                    });
+                    StyleSettings tmp = new StyleSettings();
+                    tmp.family = f[1];
+                    tmp.bold = false;
+                    ((TextView) t.getChildAt(0)).setTypeface(SubtitleRenderer.typeface(tmp));
+                    ft.add(t);
+                }
+                ft.add(Ui.tile(this, R.drawable.ic_add, null, "Свой шрифт", false, v -> {
+                    Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+                    startActivityForResult(i, REQ_FONT);
+                }));
+                styleContent.addView(Ui.grid(this, 3, ft));
+                LinearLayout bi = new LinearLayout(this);
+                LinearLayout tb = Ui.tile(this, 0, "Ж", "Жирный", style.bold, v -> {
+                    style.bold = !style.bold;
+                    styleChanged();
+                    renderStyleTab();
+                });
+                ((TextView) tb.getChildAt(0)).setTypeface(Typeface.DEFAULT_BOLD);
+                LinearLayout ti = Ui.tile(this, 0, "К", "Курсив", style.italic, v -> {
+                    style.italic = !style.italic;
+                    styleChanged();
+                    renderStyleTab();
+                });
+                ((TextView) ti.getChildAt(0)).setTypeface(Typeface.defaultFromStyle(Typeface.ITALIC));
+                bi.addView(tb, Ui.lp(this, 0, -2, 0, 0, 0, 0, 1f));
+                bi.addView(ti, Ui.lp(this, 0, -2, 6, 0, 0, 0, 1f));
+                styleContent.addView(bi, Ui.lp(this, -1, -2, 0, 8, 0, 0));
+                styleContent.addView(Ui.slider(this, "Размер текста (% высоты кадра)", 2, 16, Math.round(style.sizePct), "%", v -> {
+                    style.sizePct = v;
+                    styleChanged();
+                }), Ui.lp(this, -1, -2, 0, 6, 0, 0));
+                break;
+            }
+            case 3:
+                styleContent.addView(Ui.text(this, "Цвет текста", 13, Ui.TEXT2, false));
+                styleContent.addView(Ui.swatches(this, style.textColor, c -> {
+                    style.textColor = c;
+                    styleChanged();
+                    renderStyleTab();
+                }), Ui.lp(this, -1, -2, 0, 6, 0, 0));
+                break;
+            case 4:
+                styleContent.addView(Ui.text(this, "Цвет плашки под текстом (перечёркнутый — без фона)", 13, Ui.TEXT2, false));
+                styleContent.addView(Ui.swatches(this, style.boxOpacity == 0 ? 0 : style.boxColor, true, () -> {
+                    style.boxOpacity = 0;
+                    styleChanged();
+                    renderStyleTab();
+                }, c -> {
+                    style.boxColor = c;
+                    if (style.boxOpacity == 0) style.boxOpacity = 60;
+                    styleChanged();
+                    renderStyleTab();
+                }), Ui.lp(this, -1, -2, 0, 6, 0, 0));
+                styleContent.addView(Ui.slider(this, "Непрозрачность плашки (0 — без фона)", 0, 100, style.boxOpacity, "%", v -> {
+                    style.boxOpacity = v;
+                    styleChanged();
+                }), Ui.lp(this, -1, -2, 0, 8, 0, 0));
+                break;
+            case 5: {
+                styleContent.addView(Ui.text(this, "Цвет обводки (перечёркнутый — без обводки)", 13, Ui.TEXT2, false));
+                styleContent.addView(Ui.swatches(this, style.outline ? style.outlineColor : 0, true, () -> {
+                    style.outline = false;
+                    styleChanged();
+                    renderStyleTab();
+                }, c -> {
+                    style.outlineColor = c;
+                    style.outline = true;
+                    styleChanged();
+                    renderStyleTab();
+                }), Ui.lp(this, -1, -2, 0, 6, 0, 0));
+                break;
+            }
+            default: {
+                styleContent.addView(Ui.text(this, "Тяните субтитр пальцем по видео. Двумя пальцами — размер и поворот, как в сторис.", 12, Ui.TEXT2, false));
+                String[] names = {"Сверху", "По центру", "Снизу", "Сбросить"};
+                int[] icons = {R.drawable.ic_up, R.drawable.ic_record, R.drawable.ic_down, R.drawable.ic_undo};
+                int[] vals = {12, 50, 80, -1};
+                List<View> pt = new ArrayList<>();
+                for (int i = 0; i < names.length; i++) {
+                    final int val = vals[i];
+                    boolean sel = val >= 0 && Math.abs(style.posPct - val) < 3 && style.posXPct == 50;
+                    pt.add(Ui.tile(this, icons[i], null, names[i], sel, v -> {
+                        if (val < 0) {
+                            style.posPct = 80;
+                            style.rotDeg = 0;
+                        } else style.posPct = val;
+                        style.posXPct = 50;
+                        styleChanged();
+                        renderStyleTab();
+                    }));
+                }
+                styleContent.addView(Ui.grid(this, 4, pt), Ui.lp(this, -1, -2, 0, 8, 0, 0));
+                styleContent.addView(Ui.slider(this, "По горизонтали", 0, 100, style.posXPct, "%", v -> {
+                    style.posXPct = v;
+                    styleChanged();
+                }), Ui.lp(this, -1, -2, 0, 6, 0, 0));
+                styleContent.addView(Ui.slider(this, "По вертикали", 0, 100, style.posPct, "%", v -> {
+                    style.posPct = v;
+                    styleChanged();
+                }), Ui.lp(this, -1, -2, 0, 4, 0, 0));
+                styleContent.addView(Ui.slider(this, "Поворот", -180, 180, style.rotDeg, "°", v -> {
+                    style.rotDeg = v;
+                    styleChanged();
+                }), Ui.lp(this, -1, -2, 0, 4, 0, 0));
+                styleContent.addView(Ui.slider(this, "Максимальная ширина", 40, 100, style.maxWidthPct, "%", v -> {
+                    style.maxWidthPct = v;
+                    styleChanged();
+                }), Ui.lp(this, -1, -2, 0, 4, 0, 0));
+            }
+        }
+    }
+
+    /** Карточка шаблона: тот же рендерер, что и в видео. */
+    static class PresetView extends View {
+        private final StyleSettings st;
+        private final String text;
+        private final int active;
+        private final boolean selected;
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        PresetView(Context c, StyleSettings s) {
+            this(c, s, "Привет", -1, false);
+        }
+
+        PresetView(Context c, StyleSettings s, String text, int active, boolean selected) {
+            super(c);
+            st = s;
+            this.text = text;
+            this.active = active;
+            this.selected = selected;
+            st.sizePct = active >= 0 ? 17 : 20;
+            st.posPct = 50;
+            st.posXPct = 50;
+            st.rotDeg = 0;
+            st.maxWidthPct = 96;
+        }
+
+        @Override protected void onDraw(Canvas cv) {
+            float w = getWidth(), h = getHeight();
+            float r = Ui.dp(getContext(), 16);
+            p.setShader(new LinearGradient(0, 0, w, h, 0xFF5B7BA8, 0xFF2B3550, Shader.TileMode.CLAMP));
+            cv.drawRoundRect(new RectF(0, 0, w, h), r, r, p);
+            p.setShader(null);
+            SubtitleRenderer.Result res = SubtitleRenderer.render(text, st, (int) w, (int) h, active);
+            if (res != null) {
+                cv.drawBitmap(res.bmp, res.x, res.y, null);
+                res.bmp.recycle();
+            }
+            if (selected) {
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(Ui.dp(getContext(), 2.5f));
+                p.setColor(Ui.ACCENT);
+                cv.drawRoundRect(new RectF(2, 2, w - 2, h - 2), r, r, p);
+                p.setStyle(Paint.Style.FILL);
+            }
+        }
+    }
+
+    // ====================================================================================
+    // Файлы и импорт
+    // ====================================================================================
+    /** Видео для окошка: тоже из галереи, одно. */
+    private void pickOverlay() {
+        Intent i;
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            i = new Intent(android.provider.MediaStore.ACTION_PICK_IMAGES);
+            i.setType("video/*");
+        } else {
+            i = new Intent(Intent.ACTION_GET_CONTENT);
+            i.setType("video/*");
+            i = Intent.createChooser(i, "Выберите видео из галереи");
+        }
+        try {
+            startActivityForResult(i, REQ_OVERLAY);
+        } catch (Throwable t) {
+            Toast.makeText(this, "Не удалось открыть галерею", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    /** Открывает галерею (системный выбор фото и видео), без файлового менеджера. */
+    private void pickVideo() {
+        Intent i;
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            i = new Intent(android.provider.MediaStore.ACTION_PICK_IMAGES);
+            i.setType("video/*");
+            i.putExtra(android.provider.MediaStore.EXTRA_PICK_IMAGES_MAX, android.provider.MediaStore.getPickImagesMaxLimit());
+        } else {
+            i = new Intent(Intent.ACTION_GET_CONTENT);
+            i.setType("video/*");
+            i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+            i = Intent.createChooser(i, "Выберите видео из галереи");
+        }
+        try {
+            startActivityForResult(i, REQ_VIDEO);
+        } catch (Throwable t) {
+            Toast.makeText(this, "Не удалось открыть галерею", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (res != RESULT_OK || data == null) return;
+        if (req == REQ_VIDEO) {
+            final List<Uri> uris = new ArrayList<>();
+            ClipData cd = data.getClipData();
+            if (cd != null) for (int i = 0; i < cd.getItemCount(); i++) uris.add(cd.getItemAt(i).getUri());
+            else if (data.getData() != null) uris.add(data.getData());
+            for (Uri pu : uris) {
+                try {
+                    getContentResolver().takePersistableUriPermission(pu, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                } catch (Throwable ignored) {
+                }
+            }
+            pool.submit(() -> {
+                final List<Clip> loaded = new ArrayList<>();
+                for (Uri u : uris) {
+                    try {
+                        loaded.add(loadClip(u));
+                    } catch (Throwable t) {
+                        final String m = t.getMessage();
+                        ui.post(() -> Toast.makeText(this, "Не удалось открыть видео: " + m, Toast.LENGTH_LONG).show());
+                    }
+                }
+                if (loaded.isEmpty()) return;
+                ui.post(() -> {
+                    Project.push();
+                    boolean wasEmpty = Project.clips.isEmpty();
+                    int from = Project.clips.size();
+                    Project.clips.addAll(loaded);
+                    if (wasEmpty) posUs = 0;
+                    onClipsChanged();
+                    if (app.autoRecognize) recognize(false);
+                    else hint("hintAuto", "Нажмите «Авто» внизу — субтитры создадутся сами");
+                });
+            });
+        } else if (req == REQ_MUSIC && data.getData() != null) {
+            try {
+                getContentResolver().takePersistableUriPermission(data.getData(), Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            } catch (Throwable ignored) {
+            }
+            addAudio(data.getData(), nameOf(data.getData()), false);
+        } else if (req == REQ_OVERLAY && data.getData() != null) {
+            try {
+                getContentResolver().takePersistableUriPermission(data.getData(), Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            } catch (Throwable ignored) {
+            }
+            addOverlay(data.getData(), nameOf(data.getData()));
+        } else if (req == REQ_STICKER && data.getData() != null) {
+            String key = StickerStore.importUri(this, data.getData());
+            if (key == null) Toast.makeText(this, "Не удалось открыть картинку", Toast.LENGTH_LONG).show();
+            else {
+                stickerPack = StickerStore.PACK_NAMES.length;
+                addSticker(key);
+            }
+        } else if (req == REQ_SAVE_VIDEO && data.getData() != null) {
+            doExport(data.getData());
+        } else if (req == REQ_SAVE_SRT && data.getData() != null) {
+            try (OutputStream os = getContentResolver().openOutputStream(data.getData(), "w")) {
+                os.write(CueBuilder.toSrt(globalCues()).getBytes("UTF-8"));
+                Toast.makeText(this, "Субтитры сохранены", Toast.LENGTH_SHORT).show();
+            } catch (Throwable t) {
+                Toast.makeText(this, "Ошибка: " + t.getMessage(), Toast.LENGTH_LONG).show();
+            }
+        } else if (req == REQ_FONT && data.getData() != null) {
+            importFont(data.getData());
+        } else if (req == REQ_IMPORT_SRT && data.getData() != null) {
+            importSrt(data.getData());
+        }
+    }
+
+    private String nameOf(Uri u) {
+        try (Cursor cur = getContentResolver().query(u, null, null, null, null)) {
+            if (cur != null && cur.moveToFirst()) {
+                int i = cur.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                if (i >= 0 && cur.getString(i) != null) return cur.getString(i);
+            }
+        } catch (Throwable ignored) {
+        }
+        String p = u.getLastPathSegment();
+        return p == null ? "файл" : p;
+    }
+
+    private Clip loadClip(Uri u) throws Exception {
+        MediaMetadataRetriever r = new MediaMetadataRetriever();
+        try {
+            r.setDataSource(this, u);
+            if (!"yes".equals(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO)))
+                throw new Exception("в файле нет видео");
+            Clip c = new Clip();
+            c.uri = u;
+            c.name = nameOf(u);
+            c.durationUs = Long.parseLong(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)) * 1000L;
+            c.srcDurUs = c.durationUs;
+            c.rawW = Integer.parseInt(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH));
+            c.rawH = Integer.parseInt(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT));
+            String rot = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION);
+            c.rot = rot == null ? 0 : ((Integer.parseInt(rot) % 360) + 360) % 360;
+            c.hasAudio = "yes".equals(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO));
+            Bitmap f = r.getFrameAtTime(Math.min(500000L, c.durationUs / 2), MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+            if (f != null) {
+                float s = 200f / Math.max(f.getWidth(), f.getHeight());
+                c.thumb = Bitmap.createScaledBitmap(f, Math.max(1, Math.round(f.getWidth() * s)), Math.max(1, Math.round(f.getHeight() * s)), true);
+            }
+            return c;
+        } finally {
+            r.release();
+        }
+    }
+
+    private void importFont(Uri uri) {
+        try {
+            String name = nameOf(uri).replaceAll("[^\\p{L}\\p{N} ._-]", "_");
+            File dir = new File(getFilesDir(), "fonts");
+            dir.mkdirs();
+            File f = new File(dir, name);
+            try (InputStream in = getContentResolver().openInputStream(uri); OutputStream out = new FileOutputStream(f)) {
+                byte[] buf = new byte[1 << 15];
+                int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            }
+            try {
+                Typeface.createFromFile(f);
+            } catch (Throwable t) {
+                f.delete();
+                throw new Exception("это не шрифт TTF/OTF");
+            }
+            style.family = "file:" + f.getAbsolutePath();
+            styleChanged();
+            if ("style".equals(panel)) renderStyleTab();
+        } catch (Throwable t) {
+            Toast.makeText(this, "Не удалось добавить шрифт: " + t.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    // ====================================================================================
+    // Прогресс, распознавание, экспорт
+    // ====================================================================================
+    private void showProgress(String title) {
+        if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                && !getSharedPreferences("app", MODE_PRIVATE).getBoolean("notifAsked", false)) {
+            getSharedPreferences("app", MODE_PRIVATE).edit().putBoolean("notifAsked", true).apply();
+            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 9);
+        }
+        int icon = title.startsWith("Создание") ? R.drawable.ic_export : R.drawable.ic_mic;
+        cancel = new Cancel();
+        final Cancel cn = cancel;
+        workTitle = title;
+        workDlg = WorkDialog.show(this, title, icon, () -> cn.flag = true);
+        workDlg.update("Подготовка…", -1f);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        Work.start(this, title);
+        try {
+            PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+            wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "autosubs:work");
+            wake.acquire(3 * 60 * 60 * 1000L);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void progress(final String msg, final float frac) {
+        ui.post(() -> {
+            if (workDlg != null) {
+                workDlg.update(msg, frac);
+                workDlg.setBadge(workTitle.startsWith("Создание") || SpeechEngine.lastEngine.isEmpty() ? "" : (SpeechEngine.lastEngine.equals("GigaAM") ? "Точная модель GigaAM" : "Быстрая модель Vosk"));
+            }
+            Work.update(this, workTitle, msg, frac);
+        });
+    }
+
+    private void hideProgress() {
+        ui.post(() -> {
+            if (workDlg != null) workDlg.dismiss();
+            workDlg = null;
+            Work.stop(this);
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            try {
+                if (wake != null && wake.isHeld()) wake.release();
+            } catch (Throwable ignored) {
+            }
+        });
+    }
+
+    private void fail(final Throwable t) {
+        hideProgress();
+        t.printStackTrace();
+        if (t instanceof CancellationException) {
+            ui.post(() -> Toast.makeText(this, "Отменено", Toast.LENGTH_SHORT).show());
+            return;
+        }
+        final String msg = t.getClass().getSimpleName() + ": " + t.getMessage();
+        ui.post(() -> Ui.dialog(this).setTitle("Ошибка").setMessage(msg).setPositiveButton("OK", null).show());
+    }
+
+    private int cueCount() {
+        int n = 0;
+        for (Clip c : Project.clips) n += c.cues.size();
+        for (AudioItem a : Project.audios) n += a.cues.size();
+        return n;
+    }
+
+    /** «Авто»: если субтитры уже есть — спрашиваем, что делать. */
+    private void askRecognize() {
+        if (Project.clips.isEmpty()) {
+            Toast.makeText(this, "Сначала добавьте видео", Toast.LENGTH_SHORT).show();
+            pickVideo();
+            return;
+        }
+        boolean anyEmpty = false;
+        for (Clip c : Project.clips) if (c.cues.isEmpty()) anyEmpty = true;
+        if (cueCount() == 0) {
+            recognize(true);
+            return;
+        }
+        if (anyEmpty) {
+            Ui.dialog(this).setTitle("Субтитры уже есть")
+                    .setMessage("Создать только для частей без субтитров или заменить все?")
+                    .setPositiveButton("Только новые", (d, w) -> { Ui.skipReopen(); recognize(false); })
+                    .setNeutralButton("Заменить все", (d, w) -> { Ui.skipReopen(); recognize(true); })
+                    .setNegativeButton("Отмена", null).show();
+        } else {
+            Ui.dialog(this).setTitle("Заменить субтитры?")
+                    .setMessage("Текущие субтитры (и ваши правки) будут созданы заново. Можно отменить стрелкой вверху.")
+                    .setPositiveButton("Заменить", (d, w) -> { Ui.skipReopen(); recognize(true); })
+                    .setNegativeButton("Отмена", null).show();
+        }
+    }
+
+    /** @param replaceAll true — пересоздать для всех частей, false — только для тех, где субтитров ещё нет */
+    private void recognize(final boolean replaceAll) {
+        if (Project.clips.isEmpty()) {
+            Toast.makeText(this, "Сначала добавьте видео", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (offerModel(() -> doRecognize(replaceAll))) return;
+        doRecognize(replaceAll);
+    }
+
+    /** Если выбрана точная модель, а она не скачана — предлагает скачать (один раз). Возвращает true, если показала вопрос. */
+    private boolean offerModel(final Runnable proceed) {
+        if (!SpeechEngine.gigaPreferred(this) || ModelStore.installed(this)) return false;
+        final android.content.SharedPreferences sp = getSharedPreferences("speech", MODE_PRIVATE);
+        if (sp.getBoolean("skip_offer", false)) return false;
+        Ui.dialog(this).setTitle("Точная модель не скачана")
+                .setMessage("Сейчас распознаёт быстрая модель: она чаще ошибается и не ставит знаки препинания. Точную GigaAM (≈225 МБ) достаточно скачать один раз, потом интернет не нужен.")
+                .setPositiveButton("Скачать", (d, w) -> startActivity(new Intent(this, SettingsActivity.class)))
+                .setNeutralButton("Пока быстрой", (d, w) -> proceed.run())
+                .setNegativeButton("Не спрашивать", (d, w) -> {
+                    sp.edit().putBoolean("skip_offer", true).apply();
+                    proceed.run();
+                }).show();
+        return true;
+    }
+
+    private void doRecognize(final boolean replaceAll) {
+        if (Project.clips.isEmpty()) {
+            Toast.makeText(this, "Сначала добавьте видео", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        final List<Clip> todo = new ArrayList<>();
+        for (Clip c : Project.clips) if (replaceAll || c.cues.isEmpty()) todo.add(c);
+        if (todo.isEmpty()) return;
+        player.pause();
+        updatePlayUi();
+        hideKeyboard();
+        if (cueCount() > 0) {
+            Project.push();
+            updateUndoUi();
+        }
+        showProgress("Распознавание речи");
+        final Cancel cn = cancel;
+        final int maxChars = app.maxChars;
+        pool.submit(() -> {
+            try {
+                for (int i = 0; i < todo.size(); i++) {
+                    final Clip cl = todo.get(i);
+                    final String tag = todo.size() > 1 ? "Часть " + (i + 1) + "/" + todo.size() + ": " : "";
+                    progress(tag + "извлекаю звук…", 0f);
+                    AudioDecoder.ensureClipPcm(this, cl, cn);
+                    final List<Cue> cues = SpeechEngine.transcribe(this, cl.pcm, cn, maxChars, (msg, f) -> progress(tag + msg, f));
+                    ui.post(() -> cl.cues = cues);
+                }
+                hideProgress();
+                ui.post(() -> {
+                    int n = 0;
+                    long first = -1;
+                    long off = 0;
+                    for (Clip c : Project.clips) {
+                        if (first < 0 && !c.cues.isEmpty()) first = off + c.cues.get(0).startUs;
+                        n += c.cues.size();
+                        off += c.durationUs;
+                    }
+                    timeline.invalidate();
+                    if (first >= 0) setPos(first + 1000, false);
+                    syncActive(true);
+                    Toast.makeText(this, n == 0 ? "Речь не найдена" : "Готово: строк " + n + ". Проверьте и поправьте.", Toast.LENGTH_LONG).show();
+                    if (n > 0) hint("hintDrag", "Субтитр можно двигать пальцем по видео, а двумя пальцами — менять размер и поворот.");
+                });
+            } catch (Throwable t) {
+                fail(t);
+            }
+        });
+    }
+
+    private List<Cue> globalCues() {
+        List<Cue> out = new ArrayList<>();
+        long off = 0;
+        for (Clip c : Project.clips) {
+            for (Cue q : c.cues) {
+                if (Project.subOverride(Project.audios, off + (q.startUs + q.endUs) / 2) != null) continue;
+                out.add(new Cue(off + q.startUs, off + q.endUs, q.text));
+            }
+            off += c.durationUs;
+        }
+        for (AudioItem a : Project.audios) {
+            if (!a.subs) continue;
+            for (Cue q : a.cues) out.add(new Cue(a.startUs + q.startUs, a.startUs + q.endUs, q.text));
+        }
+        Collections.sort(out, (x, y) -> Long.compare(x.startUs, y.startUs));
+        return out;
+    }
+
+    private void saveSrt() {
+        if (globalCues().isEmpty()) {
+            Toast.makeText(this, "Нет субтитров", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("application/x-subrip").putExtra(Intent.EXTRA_TITLE, "subtitles.srt"), REQ_SAVE_SRT);
+    }
+
+    private void startExport() {
+        if (Project.clips.isEmpty()) {
+            Toast.makeText(this, "Сначала добавьте видео", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        player.pause();
+        updatePlayUi();
+        style.save(this);
+        // одно окно: качество + формат кадра
+        final int[] QV = {720, 1080, 1440, 2160};
+        final int[] FV = {24, 30, 60};
+        final int[] q = {Project.quality >= 2160 ? 3 : Project.quality >= 1440 ? 2 : Project.quality == 720 ? 0 : 1};
+        final int[] fp = {Project.fps >= 60 ? 2 : Project.fps <= 24 ? 0 : 1};
+        final int[] asp = {Project.aspectIdx};
+        final LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int pad = Ui.dp(this, 20);
+        box.setPadding(pad, pad / 2, pad, 0);
+        final Runnable[] draw = new Runnable[1];
+        draw[0] = () -> {
+            box.removeAllViews();
+            box.addView(Ui.text(this, "Качество", 13, Ui.TEXT2, false));
+            LinearLayout r1 = new LinearLayout(this);
+            String[] qn = {"720p", "1080p", "2K", "4K"};
+            for (int i = 0; i < qn.length; i++) {
+                final int k = i;
+                r1.addView(Ui.chip(this, qn[i], q[0] == i, v -> {
+                    q[0] = k;
+                    draw[0].run();
+                }), Ui.lp(this, -2, -2, 0, 0, 8, 0));
+            }
+            box.addView(Ui.hscroll(this, r1), Ui.lp(this, -1, -2, 0, 6, 0, 10));
+            box.addView(Ui.text(this, "Кадров в секунду", 13, Ui.TEXT2, false));
+            LinearLayout r3 = new LinearLayout(this);
+            for (int i = 0; i < FV.length; i++) {
+                final int k = i;
+                r3.addView(Ui.chip(this, FV[i] + " к/с", fp[0] == i, v -> {
+                    fp[0] = k;
+                    draw[0].run();
+                }), Ui.lp(this, -2, -2, 0, 0, 8, 0));
+            }
+            box.addView(r3, Ui.lp(this, -2, -2, 0, 6, 0, 14));
+            box.addView(Ui.text(this, "Формат кадра", 13, Ui.TEXT2, false));
+            LinearLayout r2 = new LinearLayout(this);
+            String[] an = {"Авто", "9:16", "16:9", "1:1", "4:5"};
+            for (int i = 0; i < an.length; i++) {
+                final int k = i;
+                r2.addView(Ui.chip(this, an[i], asp[0] == i, v -> {
+                    asp[0] = k;
+                    draw[0].run();
+                }), Ui.lp(this, -2, -2, 0, 0, 6, 0));
+            }
+            box.addView(Ui.hscroll(this, r2), Ui.lp(this, -1, -2, 0, 6, 0, 8));
+            int[] wh = sizeFor(asp[0], QV[q[0]]);
+            box.addView(Ui.text(this, "Итог: " + wh[0] + "×" + wh[1] + ", " + FV[fp[0]] + " к/с, " + Ui.fmtClock(total()) + (q[0] >= 2 ? "\nЭто тяжело для телефона: дольше и больше файл. Не все телефоны умеют 4K." : ""), 12, Ui.TEXT2, false));
+        };
+        draw[0].run();
+        Ui.dialog(this).setTitle("Сохранить видео").setView(box)
+                .setPositiveButton("Сохранить", (d, w) -> {
+                    Project.quality = QV[q[0]];
+                    Project.fps = FV[fp[0]];
+                    boolean changed = Project.aspectIdx != asp[0];
+                    Project.aspectIdx = asp[0];
+                    if (changed) onClipsChanged();
+                    String name = "video_" + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date()) + ".mp4";
+                    startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                            .setType("video/mp4").putExtra(Intent.EXTRA_TITLE, name), REQ_SAVE_VIDEO);
+                }).setNegativeButton("Отмена", null).show();
+    }
+
+    /** «Проверка»: быстрый черновой рендер тем же кодом, что и экспорт (все эффекты, переходы, окошки, звук), и просмотр. */
+    private void checkResult() {
+        if (Project.clips.isEmpty()) {
+            Toast.makeText(this, "Сначала добавьте видео", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        player.pause();
+        updatePlayUi();
+        style.save(this);
+        showProgress("Проверка: черновой просмотр");
+        final Cancel cn = cancel;
+        final List<Clip> clips = new ArrayList<>(Project.clips);
+        final StyleSettings st = StyleSettings.load(this);
+        final boolean burn = Project.burn;
+        final List<AudioItem> auds = new ArrayList<>(Project.audios);
+        final List<Sticker> stks = new ArrayList<>(Project.stickers);
+        final int ov = Project.origVolPct, asp = Project.aspectIdx;
+        pool.submit(() -> {
+            try {
+                VideoExporter ex = new VideoExporter(this, clips, st, burn, auds, stks, ov, asp, 480, cn);
+                ex.setBitrateLevel(0);
+                ex.setFps(24);
+                final File out = ex.export(this::progress);
+                hideProgress();
+                ui.post(() -> showCheckPlayer(out));
+            } catch (Throwable t) {
+                fail(t);
+            }
+        });
+    }
+
+    private void showCheckPlayer(final File f) {
+        final Dialog dlg = new Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(0xFF000000);
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.setPadding(Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 14), Ui.dp(this, 4));
+        top.addView(Ui.iconButton(this, R.drawable.ic_close, Ui.TEXT, v -> dlg.dismiss()));
+        top.addView(Ui.text(this, "Проверка (черновое качество, как в готовом)", 15, Ui.TEXT, true), new LinearLayout.LayoutParams(0, -2, 1));
+        root.addView(top, new LinearLayout.LayoutParams(-1, Ui.dp(this, 56)));
+        final android.widget.VideoView vv = new android.widget.VideoView(this);
+        FrameLayout fl = new FrameLayout(this);
+        fl.addView(vv, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
+        root.addView(fl, new LinearLayout.LayoutParams(-1, 0, 1));
+        android.widget.MediaController mc = new android.widget.MediaController(this);
+        mc.setAnchorView(fl);
+        vv.setMediaController(mc);
+        vv.setVideoURI(Uri.fromFile(f));
+        vv.setOnPreparedListener(mp -> vv.start());
+        dlg.setOnDismissListener(d -> {
+            try { vv.stopPlayback(); } catch (Throwable ignored) { }
+            f.delete();
+        });
+        dlg.setContentView(root);
+        dlg.show();
+    }
+
+    private int[] sizeFor(int aspectIdx, int quality) {
+        Clip f = Project.clips.get(0);
+        return OutputSpec.size(f.effW(), f.effH(), aspectIdx, quality);
+    }
+
+    private void doExport(final Uri target) {
+        showProgress("Создание видео");
+        final Cancel cn = cancel;
+        final List<Clip> clips = new ArrayList<>(Project.clips);
+        final StyleSettings st = StyleSettings.load(this);
+        final boolean burn = Project.burn;
+        final List<AudioItem> auds = new ArrayList<>(Project.audios);
+        final List<Sticker> stks = new ArrayList<>(Project.stickers);
+        final int ov = Project.origVolPct, asp = Project.aspectIdx, qual = Project.quality, fpsv = Project.fps;
+        pool.submit(() -> {
+            File tmp = null;
+            try {
+                VideoExporter ex = new VideoExporter(this, clips, st, burn, auds, stks, ov, asp, qual, cn);
+                ex.setBitrateLevel(app.bitrateLevel);
+                ex.setFps(fpsv);
+                tmp = ex.export(this::progress);
+                progress("Сохранение файла…", 0.99f);
+                try (InputStream in = new FileInputStream(tmp);
+                     OutputStream out = getContentResolver().openOutputStream(target, "w")) {
+                    byte[] buf = new byte[1 << 16];
+                    int n;
+                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                }
+                hideProgress();
+                ui.post(() -> Ui.dialog(this).setTitle("Готово")
+                        .setMessage("Видео сохранено в выбранное место.")
+                        .setPositiveButton("Открыть", (d, w) -> {
+                            try {
+                                startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(target, "video/mp4")
+                                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+                            } catch (Throwable t) {
+                                Toast.makeText(this, "Нет приложения для просмотра", Toast.LENGTH_SHORT).show();
+                            }
+                        })
+                        .setNegativeButton("Закрыть", null).show());
+            } catch (Throwable t) {
+                try { getContentResolver().delete(target, null, null); } catch (Throwable ignored) { }
+                fail(t);
+            } finally {
+                if (tmp != null) tmp.delete();
+            }
+        });
+    }
+}

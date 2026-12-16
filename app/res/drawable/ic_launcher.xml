@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- фон: мягкий квадрат с фирменным градиентом -->
+    <path android:pathData="M36,6 H72 A30,30 0 0 1 102,36 V72 A30,30 0 0 1 72,102 H36 A30,30 0 0 1 6,72 V36 A30,30 0 0 1 36,6 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="12" android:startY="4" android:endX="96" android:endY="104">
+                <item android:offset="0" android:color="#FF6A3DFF" />
+                <item android:offset="0.55" android:color="#FFE23DA0" />
+                <item android:offset="1" android:color="#FFFF8A4C" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- блик сверху -->
+    <path android:pathData="M6,36 A30,30 0 0 1 36,6 H72 A30,30 0 0 1 102,36 V42 H6 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="0" android:startY="6" android:endX="0" android:endY="42">
+                <item android:offset="0" android:color="#48FFFFFF" />
+                <item android:offset="1" android:color="#00FFFFFF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- буква M -->
+    <path android:pathData="M29,68 L29,38 Q29,33 33.5,35.5 L54,50 L74.5,35.5 Q79,33 79,38 L79,68"
+        android:strokeColor="#FFFFFFFF" android:strokeWidth="10.5" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
+    <!-- строки субтитров -->
+    <path android:fillColor="#EBFFFFFF" android:pathData="M36.25,80 H55.75 A3.25,3.25 0 0 1 55.75,86.5 H36.25 A3.25,3.25 0 0 1 36.25,80 Z" />
+    <path android:fillColor="#EBFFFFFF" android:pathData="M67.25,80 H71.75 A3.25,3.25 0 0 1 71.75,86.5 H67.25 A3.25,3.25 0 0 1 67.25,80 Z" />
+</vector>

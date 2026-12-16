@@ -1,0 +1,37 @@
+package com.example.autosubs;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+/** Настройки приложения (экран «Настройки»). */
+public final class AppPrefs {
+    public boolean autoRecognize = true;   // после добавления видео сразу распознавать речь
+    public int maxChars = 40;              // длина строки субтитра
+    public int quality = 1080;             // качество экспорта по умолчанию
+    public int fps = 30;                   // кадров в секунду по умолчанию
+    public int aspectIdx = 0;              // формат кадра по умолчанию
+    public int bitrateLevel = 1;           // 0 — экономный, 1 — обычный, 2 — высокий
+    public boolean hints = true;           // подсказки
+
+    private AppPrefs() {}
+
+    public static AppPrefs load(Context c) {
+        SharedPreferences p = c.getSharedPreferences("app", Context.MODE_PRIVATE);
+        AppPrefs a = new AppPrefs();
+        a.autoRecognize = p.getBoolean("autoRecognize", a.autoRecognize);
+        a.maxChars = p.getInt("maxChars", a.maxChars);
+        a.quality = p.getInt("quality", a.quality);
+        a.aspectIdx = p.getInt("aspectIdx", a.aspectIdx);
+        a.fps = p.getInt("fps", a.fps);
+        a.bitrateLevel = p.getInt("bitrateLevel", a.bitrateLevel);
+        a.hints = p.getBoolean("hints", a.hints);
+        return a;
+    }
+
+    public void save(Context c) {
+        c.getSharedPreferences("app", Context.MODE_PRIVATE).edit()
+                .putBoolean("autoRecognize", autoRecognize).putInt("maxChars", maxChars)
+                .putInt("quality", quality).putInt("fps", fps).putInt("aspectIdx", aspectIdx)
+                .putInt("bitrateLevel", bitrateLevel).putBoolean("hints", hints).apply();
+    }
+}

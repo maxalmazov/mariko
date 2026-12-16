@@ -1,0 +1,119 @@
+package com.example.autosubs;
+
+import android.graphics.Bitmap;
+import android.net.Uri;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Отрезок видео на таймлайне. Все времена внутри клипа (субтитры, длительность) отсчитываются
+ * от начала ОТРЕЗКА, а не от начала файла. srcStartUs — где отрезок начинается в исходном файле.
+ */
+public class Clip {
+    private static int counter = 0;
+    public int id = ++counter;
+    public Uri uri;
+    public String name;
+    public long durationUs;     // длина отрезка
+    public long srcStartUs;     // начало отрезка в файле
+    public long srcDurUs;       // полная длина файла
+    public int rawW, rawH, rot;
+    public boolean hasAudio;
+    public File pcm;            // 44.1 kHz stereo s16le, длина ровно frames()
+    public List<Cue> cues = new ArrayList<>();
+    public Bitmap thumb;
+    public float speed = 1f;        // 0.25..4: длина отрезка на таймлайне = длина в файле / speed
+    public int filter = 0;          // см. Filters
+    public int filterPct = 100;     // сила фильтра, %
+    public int trans = 0;           // переход перед этой частью, см. Trans
+    public long transUs = 500000L;  // длина перехода
+    public int fx = 0;              // обработка звука при экспорте, см. AudioFx
+    // кадрирование: доли кадра (с учётом поворота), 0..1
+    public float cropL = 0f, cropT = 0f, cropR = 1f, cropB = 1f;
+
+    public int dispW() { return rot % 180 == 0 ? rawW : rawH; }
+    public int dispH() { return rot % 180 == 0 ? rawH : rawW; }
+    /** Сколько файла занимает отрезок, мкс. */
+    public long srcSpanUs() { return Math.round(durationUs * (double) speed); }
+    public long frames() { return durationUs * Resampler.OUT_RATE / 1000000L; }
+
+    public boolean hasCrop() { return cropL > 0.001f || cropT > 0.001f || cropR < 0.999f || cropB < 0.999f; }
+    /** Размер кадра после кадрирования, пиксели. */
+    public int effW() { return Math.max(2, Math.round((cropR - cropL) * dispW())); }
+    public int effH() { return Math.max(2, Math.round((cropB - cropT) * dispH())); }
+
+    public void setCrop(float l, float t, float r, float b) {
+        cropL = l; cropT = t; cropR = r; cropB = b;
+    }
+
+    /** Звук придётся декодировать заново (отрезок изменился). */
+    public void dropPcm() {
+        if (pcm != null) {
+            try { pcm.delete(); } catch (Throwable ignored) { }
+            pcm = null;
+        }
+    }
+
+    /** Разрезает отрезок: этот клип становится первой частью, возвращается вторая. */
+    public Clip splitAt(long localUs) {
+        Clip n = new Clip();
+        n.uri = uri;
+        n.name = name;
+        n.srcDurUs = srcDurUs;
+        n.rawW = rawW; n.rawH = rawH; n.rot = rot;
+        n.hasAudio = hasAudio;
+        n.thumb = thumb;
+        n.setCrop(cropL, cropT, cropR, cropB);
+        n.speed = speed; n.filter = filter; n.filterPct = filterPct; n.fx = fx; n.transUs = transUs;
+        n.srcStartUs = srcStartUs + Math.round(localUs * (double) speed);
+        n.durationUs = durationUs - localUs;
+        List<Cue> head = new ArrayList<>(), tail = new ArrayList<>();
+        for (Cue q : cues) {
+            if (q.endUs <= localUs) head.add(q);
+            else if (q.startUs >= localUs) tail.add(q.copyShifted(-localUs));
+            else {   // субтитр на границе — делим по времени
+                Cue t = q.copyShifted(-localUs);   // субтитр на границе: слова и тайминги остаются у обеих частей
+                t.startUs = 0;
+                q.endUs = localUs;
+                head.add(q);
+                tail.add(t);
+            }
+        }
+        cues = head;
+        n.cues = tail;
+        durationUs = localUs;
+        dropPcm();
+        return n;
+    }
+
+    /** Меняет скорость; отрезок файла остаётся тем же, поэтому длина и субтитры пересчитываются. */
+    public void changeSpeed(float ns) {
+        ns = Math.max(0.25f, Math.min(4f, ns));
+        double k = speed / (double) ns;
+        durationUs = Math.round(durationUs * k);
+        for (Cue q : cues) {
+            q.startUs = Math.round(q.startUs * k);
+            q.endUs = Math.round(q.endUs * k);
+            if (q.wordStartUs != null) for (int i = 0; i < q.wordStartUs.length; i++) q.wordStartUs[i] = Math.round(q.wordStartUs[i] * k);
+        }
+        speed = ns;
+        dropPcm();
+    }
+
+    /** Новые границы отрезка в файле; субтитры сдвигаются вместе с началом. */
+    public void trimTo(long newSrcStartUs, long newDurUs) {
+        long shift = Math.round((newSrcStartUs - srcStartUs) / (double) speed);
+        srcStartUs = newSrcStartUs;
+        durationUs = newDurUs;
+        if (shift != 0) for (Cue q : cues) q.shift(-shift);
+        for (int i = cues.size() - 1; i >= 0; i--) {
+            Cue q = cues.get(i);
+            if (q.endUs <= 0 || q.startUs >= durationUs) { cues.remove(i); continue; }
+            q.startUs = Math.max(0, q.startUs);
+            q.endUs = Math.min(durationUs, q.endUs);
+        }
+        dropPcm();
+    }
+}

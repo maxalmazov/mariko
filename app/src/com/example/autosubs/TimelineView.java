@@ -1,0 +1,958 @@
+package com.example.autosubs;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
+import android.view.MotionEvent;
+import android.view.ScaleGestureDetector;
+import android.view.View;
+import android.view.ViewConfiguration;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/** Таймлайн как в видеоредакторах: дорожки движутся под неподвижной линией воспроизведения по центру. */
+public class TimelineView extends View {
+    public interface Listener {
+        void onScrubStart();
+        void onScrub(long us);
+        void onScrubEnd();
+        void onCueTap(Clip clip, Cue cue);
+        void onAudioCueTap(AudioItem a, Cue cue);
+        void onAddClip();
+        void onSeekTap(long us);
+        void onEmptyCuesTap();
+        /** Начало перетаскивания края части (обрезка прямо на таймлайне). */
+        void onTrimStart(Clip c);
+        void onTrim(Clip c, long newSrcStartUs, long newDurUs, boolean left);
+        void onTrimEnd(Clip c, boolean left);
+        /** Долгое нажатие и перетаскивание части: переставить. */
+        void onReorder(int from, int to);
+        void onItemDragStart();
+        void onAudioSelect(AudioItem a);
+        void onAudioMoved(AudioItem a);
+        void onStickerSelect(Sticker s);
+        void onStickerMoved(Sticker s);
+        void onOverlaySelect(AudioItem a);
+        /** Выбранный субтитр потянули пальцем (края или целиком). */
+        void onCueEdited(Cue q);
+        void onOverlayTrim(AudioItem a, long newInUs, long newStartUs, long newDurUs);
+        void onOverlayTrimEnd(AudioItem a);
+        void onItemDragEnd();
+    }
+
+    private Listener listener;
+    private long posUs;
+    private float pxPerSec = 60f;
+    private Cue active;
+    public AudioItem selAudio;
+    public Sticker selSticker;
+    private static final int VOICE = 0xFFE5484D;
+    private static final int STICKER_COL = 0xFF3E8E7E;
+    // перетаскивание
+    private final Runnable longPress = this::beginLongPress;
+    private int dragKind;                // 0 нет, 1 часть видео, 2 звук, 3 стикер
+    private Clip dragClip;
+    private int dragFrom, dragTo;
+    private float dragX, dragGrab;
+    private AudioItem dragAudio;
+    private Sticker dragSticker;
+    private long dragItemStart0;
+    private float dragDownX;
+    private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint tp = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF r = new RectF();
+    private final Path clipPath = new Path();
+    private final ScaleGestureDetector sgd;
+    private final float slop, dp;
+    private boolean moved, scaling;
+    private Clip trimClip;
+    private boolean trimLeft;
+    private float downX, downY, lastX;
+
+    public TimelineView(Context c) {
+        super(c);
+        dp = c.getResources().getDisplayMetrics().density;
+        slop = ViewConfiguration.get(c).getScaledTouchSlop();
+        tp.setTextSize(11 * dp);
+        sgd = new ScaleGestureDetector(c, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            @Override public boolean onScale(ScaleGestureDetector d) {
+                pxPerSec = Math.max(12f, Math.min(500f, pxPerSec * d.getScaleFactor()));
+                invalidate();
+                return true;
+            }
+        });
+    }
+
+    public void setListener(Listener l) { listener = l; }
+
+    public void setPos(long us) {
+        posUs = us;
+        invalidate();
+    }
+
+    public void setActiveCue(Cue c) {
+        if (c != active) {
+            active = c;
+            invalidate();
+        }
+    }
+
+    /** Список дорожек или стикеров изменился: пересчитать высоту. */
+    public void refreshLanes() {
+        requestLayout();
+        invalidate();
+    }
+
+    public void setSelection(AudioItem a, Sticker s) {
+        selAudio = a;
+        selSticker = s;
+        invalidate();
+    }
+
+    private int[] lanes(List<long[]> iv) {
+        int[] lane = new int[iv.size()];
+        List<Long> ends = new ArrayList<>();
+        for (int i = 0; i < iv.size(); i++) {
+            int l = 0;
+            while (l < ends.size() && ends.get(l) > iv.get(i)[0]) l++;
+            if (l == ends.size()) ends.add(iv.get(i)[1]); else ends.set(l, iv.get(i)[1]);
+            lane[i] = l;
+        }
+        return lane;
+    }
+
+    /** Дорожки звука (без видео-окошек): для окошек и пропущенных элементов -1. */
+    private int[] audioLane() { return audioLaneOf(false); }
+
+    private int[] ovLane() { return audioLaneOf(true); }
+
+    private int[] audioLaneOf(boolean video) {
+        List<long[]> iv = new ArrayList<>();
+        List<Integer> idx = new ArrayList<>();
+        long total = total();
+        for (int i = 0; i < Project.audios.size(); i++) {
+            AudioItem a = Project.audios.get(i);
+            if (a.video != video) continue;
+            idx.add(i);
+            iv.add(new long[]{a.startUs, a.endUs(total)});
+        }
+        int[] sub = lanes(iv);
+        int[] out = new int[Project.audios.size()];
+        java.util.Arrays.fill(out, -1);
+        for (int k = 0; k < idx.size(); k++) out[idx.get(k)] = sub[k];
+        return out;
+    }
+
+    private int[] stickerLane() {
+        List<long[]> iv = new ArrayList<>();
+        List<Integer> idx = new ArrayList<>();
+        for (int i = 0; i < Project.stickers.size(); i++) {
+            Sticker st = Project.stickers.get(i);
+            if (StickerStore.isOverlay(st.key)) continue;
+            idx.add(i);
+            iv.add(new long[]{st.startUs, st.endUs});
+        }
+        int[] sub = lanes(iv);
+        int[] out = new int[Project.stickers.size()];
+        java.util.Arrays.fill(out, -1);
+        for (int k = 0; k < idx.size(); k++) out[idx.get(k)] = sub[k];
+        return out;
+    }
+
+    private boolean hasRealStickers() {
+        for (Sticker st : Project.stickers) if (!StickerStore.isOverlay(st.key)) return true;
+        return false;
+    }
+
+    private static int maxOf(int[] a) {
+        int m = -1;
+        for (int v : a) m = Math.max(m, v);
+        return m;
+    }
+
+    @Override
+    protected void onMeasure(int ws, int hs) {
+        int stLanes = Math.min(3, maxOf(stickerLane()) + 1), auLanes = Math.min(4, maxOf(audioLane()) + 1);
+        float h = stickerY() + (Math.max(1, stLanes)) * (laneH() + 3 * dp) + 4 * dp
+                + Math.max(1, auLanes) * (laneH() + 3 * dp) + 6 * dp;
+        setMeasuredDimension(MeasureSpec.getSize(ws), Math.round(h));
+    }
+
+    /** Часть, у которой видны ручки обрезки: пока тянут край — она, иначе та, что под линией. */
+    private Clip selectedClip() {
+        if (trimClip != null) return trimClip;
+        if (Project.clips.isEmpty()) return null;
+        long o = 0;
+        for (Clip c : Project.clips) {
+            o += c.durationUs;
+            if (posUs < o) return c;
+        }
+        return Project.clips.get(Project.clips.size() - 1);
+    }
+
+    private long offsetOf(Clip target) {
+        long o = 0;
+        for (Clip c : Project.clips) {
+            if (c == target) return o;
+            o += c.durationUs;
+        }
+        return 0;
+    }
+
+    private long total() {
+        long t = 0;
+        for (Clip c : Project.clips) t += c.durationUs;
+        return t;
+    }
+
+    private float xOf(long us) {
+        return getWidth() / 2f + (us - posUs) * pxPerSec / 1e6f;
+    }
+
+    // геометрия дорожек
+    private float rulerH() { return 22 * dp; }
+    private float clipY() { return rulerH() + 4 * dp; }
+    private float clipH() { return 52 * dp; }
+    private float subY() { return clipY() + clipH() + 6 * dp; }
+    private float subH() { return 28 * dp; }
+    private float ovH() { return 40 * dp; }
+    private int ovRows() { return Math.min(2, maxOf(ovLane()) + 1); }
+    private float ovY() { return subY() + subH() + 6 * dp; }
+    private float ovBlock() { int rr = ovRows(); return rr == 0 ? 0 : rr * (ovH() + 3 * dp) + 3 * dp; }
+    private float stickerY() { return ovY() + ovBlock(); }
+    private float laneH() { return 22 * dp; }
+    private float audioY() {
+        int st = Math.min(3, maxOf(stickerLane()) + 1);
+        return stickerY() + Math.max(1, st) * (laneH() + 3 * dp) + 4 * dp;
+    }
+
+    @Override
+    protected void onDraw(Canvas cv) {
+        int w = getWidth();
+        cv.drawColor(Ui.BG);
+        long total = total();
+
+        // линейка
+        double[] steps = {0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600};
+        double step = steps[steps.length - 1];
+        for (double s : steps) {
+            if (s * pxPerSec >= 56 * dp) {
+                step = s;
+                break;
+            }
+        }
+        double startSec = Math.max(0, (posUs / 1e6) - (w / 2f) / pxPerSec);
+        double endSec = (posUs / 1e6) + (w / 2f) / pxPerSec;
+        tp.setColor(Ui.TEXT2);
+        p.setColor(0x44FFFFFF);
+        for (double s = Math.floor(startSec / step) * step; s <= endSec; s += step) {
+            if (s < 0 || s * 1e6 > total) continue;
+            float x = xOf((long) (s * 1e6));
+            cv.drawRect(x - 0.5f * dp, rulerH() - 7 * dp, x + 0.5f * dp, rulerH() - 2 * dp, p);
+            String label = step < 1
+                    ? String.format(Locale.ROOT, "%d:%02d.%d", (int) s / 60, (int) s % 60, (int) Math.round((s - Math.floor(s)) * 10))
+                    : String.format(Locale.ROOT, "%d:%02d", (int) s / 60, (int) s % 60);
+            cv.drawText(label, x + 3 * dp, rulerH() - 7 * dp, tp);
+        }
+
+        // дорожка видео
+        long off = 0;
+        int n = 0;
+        float lastEnd = xOf(0);
+        List<Clip> order = new ArrayList<>(Project.clips);
+        if (dragKind == 1 && dragClip != null) {
+            order.remove(dragClip);
+            order.add(Math.max(0, Math.min(order.size(), dragTo)), dragClip);
+        }
+        for (Clip c : order) {
+            n++;
+            float x0 = xOf(off), x1 = xOf(off + c.durationUs);
+            long coff = off;
+            off += c.durationUs;
+            if (c == dragClip && dragKind == 1) {   // поднятая часть следует за пальцем
+                float wdt = x1 - x0;
+                x0 = dragX - dragGrab;
+                x1 = x0 + wdt;
+            } else {
+                lastEnd = x1;
+            }
+            if (x1 < 0 || x0 > w) continue;
+            r.set(x0 + 1 * dp, clipY(), x1 - 1 * dp, clipY() + clipH());
+            p.setColor(Ui.SURFACE2);
+            cv.drawRoundRect(r, 10 * dp, 10 * dp, p);
+            if (c.thumb != null && r.width() > 2) {
+                cv.save();
+                clipPath.reset();
+                clipPath.addRoundRect(r, 10 * dp, 10 * dp, Path.Direction.CW);
+                cv.clipPath(clipPath);
+                Bitmap t = c.thumb;
+                float tw = clipH() * t.getWidth() / t.getHeight();
+                float x = r.left;
+                if (x < -tw) x += (float) Math.floor((-tw - x) / tw) * tw;
+                for (; x < Math.min(r.right, w + tw); x += tw) {
+                    cv.drawBitmap(t, null, new RectF(x, r.top, x + tw, r.bottom), null);
+                }
+                p.setColor(0x55000000);
+                cv.drawRect(r, p);
+                cv.restore();
+            }
+            if (c == selectedClip()) {
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(2.5f * dp);
+                p.setColor(Ui.ACCENT);
+                cv.drawRoundRect(r, 10 * dp, 10 * dp, p);
+                p.setStyle(Paint.Style.FILL);
+                drawHandle(cv, r.left, r.top, r.bottom, true);
+                drawHandle(cv, r.right, r.top, r.bottom, false);
+            }
+            if (c == dragClip && dragKind == 1) {
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(2.5f * dp);
+                p.setColor(0xFFFFFFFF);
+                cv.drawRoundRect(r, 10 * dp, 10 * dp, p);
+                p.setStyle(Paint.Style.FILL);
+            }
+            tp.setColor(0xFFFFFFFF);
+            tp.setFakeBoldText(true);
+            String tag = (c.hasCrop() ? " ▣" : "") + (Math.abs(c.speed - 1f) > 0.01f ? " " + speedLabel(c.speed) : "") + (c.filter != 0 ? " ◐" : "");
+            cv.drawText(String.valueOf(n) + "  " + Ui.fmtClock(c.durationUs) + tag, Math.max(r.left, 0) + 6 * dp, r.bottom - 6 * dp, tp);
+            tp.setFakeBoldText(false);
+        }
+        // кнопка «+» в конце дорожки
+        if (!Project.clips.isEmpty()) {
+            r.set(lastEnd + 6 * dp, clipY(), lastEnd + 6 * dp + clipH(), clipY() + clipH());
+            p.setColor(Ui.SURFACE2);
+            cv.drawRoundRect(r, 6 * dp, 6 * dp, p);
+            p.setColor(Ui.TEXT);
+            float cx = r.centerX(), cy = r.centerY(), a = 9 * dp, t = 1.5f * dp;
+            cv.drawRect(cx - a, cy - t, cx + a, cy + t, p);
+            cv.drawRect(cx - t, cy - a, cx + t, cy + a, p);
+        }
+
+        // дорожка субтитров
+        off = 0;
+        for (Clip c : dragKind == 1 ? new ArrayList<Clip>() : Project.clips) {
+            for (Cue q : c.cues) {
+                float x0 = xOf(off + q.startUs), x1 = xOf(off + Math.min(q.endUs, c.durationUs));
+                if (x1 < 0 || x0 > w) continue;
+                r.set(x0 + 1 * dp, subY(), Math.max(x0 + 3 * dp, x1 - 1 * dp), subY() + subH());
+                boolean sel = q == active;
+                boolean over = Project.subOverride(Project.audios, off + (q.startUs + q.endUs) / 2) != null;   // перекрыт субтитрами дорожки
+                p.setColor(over ? 0x33FFFFFF : (sel ? Ui.ACCENT : Ui.CUE));
+                cv.drawRoundRect(r, 5 * dp, 5 * dp, p);
+                cv.save();
+                cv.clipRect(r);
+                tp.setColor(sel ? Ui.ON_ACCENT : 0xFFFFFFFF);
+                cv.drawText(q.text.replace('\n', ' '), r.left + 5 * dp, r.centerY() + 4 * dp, tp);
+                cv.restore();
+            }
+            off += c.durationUs;
+        }
+        for (AudioItem a : Project.audios) {   // субтитры звуковых дорожек — на той же дорожке, другим цветом
+            if (!a.subs) continue;
+            for (Cue q : a.cues) {
+                float x0 = xOf(a.startUs + q.startUs), x1 = xOf(a.startUs + q.endUs);
+                if (x1 < 0 || x0 > w) continue;
+                r.set(x0 + 1 * dp, subY(), Math.max(x0 + 3 * dp, x1 - 1 * dp), subY() + subH());
+                boolean sel = q == active;
+                p.setColor(sel ? Ui.ACCENT : VOICE);
+                cv.drawRoundRect(r, 5 * dp, 5 * dp, p);
+                cv.save();
+                cv.clipRect(r);
+                tp.setColor(0xFFFFFFFF);
+                cv.drawText(q.text.replace('\n', ' '), r.left + 5 * dp, r.centerY() + 4 * dp, tp);
+                cv.restore();
+            }
+        }
+        if (active != null && dragKind != 1 && findActiveCtx()) {
+            float x0 = xOf(cueOff + active.startUs), x1 = xOf(cueOff + active.endUs);
+            if (x1 > 0 && x0 < w) {
+                drawHandle(cv, x0 + dp, subY(), subY() + subH(), true);
+                drawHandle(cv, x1 - dp, subY(), subY() + subH(), false);
+            }
+        }
+        if (total > 0 && countCues() == 0 && dragKind != 1) {
+            tp.setColor(Ui.TEXT2);
+            cv.drawText("Субтитров нет — откройте «Субтитры»", Math.max(xOf(0), 0) + 8 * dp, subY() + subH() / 2 + 4 * dp, tp);
+        }
+
+        // дорожка видео поверх: широкая, с кадрами, как основная
+        int[] ol = ovLane();
+        for (int i = 0; i < Project.audios.size(); i++) {
+            AudioItem a = Project.audios.get(i);
+            if (!a.video || ol[i] < 0) continue;
+            float x0 = xOf(a.startUs), x1 = xOf(a.endUs(total));
+            if (x1 < 0 || x0 > w) continue;
+            float y = ovY() + Math.min(1, ol[i]) * (ovH() + 3 * dp);
+            r.set(x0 + dp, y, Math.max(x0 + 10 * dp, x1 - dp), y + ovH());
+            p.setColor(Ui.SURFACE2);
+            cv.drawRoundRect(r, 9 * dp, 9 * dp, p);
+            if (a.thumb != null && r.width() > 2) {
+                cv.save();
+                clipPath.reset();
+                clipPath.addRoundRect(r, 9 * dp, 9 * dp, Path.Direction.CW);
+                cv.clipPath(clipPath);
+                Bitmap t = a.thumb;
+                float tw = ovH() * t.getWidth() / t.getHeight();
+                float x = r.left;
+                if (x < -tw) x += (float) Math.floor((-tw - x) / tw) * tw;
+                for (; x < Math.min(r.right, w + tw); x += tw) cv.drawBitmap(t, null, new RectF(x, r.top, x + tw, r.bottom), null);
+                p.setColor(0x66000000);
+                cv.drawRect(r, p);
+                cv.restore();
+            }
+            if (a == selAudio) {
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(2.5f * dp);
+                p.setColor(Ui.ACCENT);
+                cv.drawRoundRect(r, 9 * dp, 9 * dp, p);
+                p.setStyle(Paint.Style.FILL);
+                drawHandle(cv, r.left, r.top, r.bottom, true);
+                drawHandle(cv, r.right, r.top, r.bottom, false);
+            }
+            cv.save();
+            cv.clipRect(r);
+            tp.setColor(0xFFFFFFFF);
+            tp.setFakeBoldText(true);
+            String tag = (a.hasCrop() ? " ▣" : "") + (Math.abs(a.speed - 1f) > 0.01f ? " " + speedLabel(a.speed) : "") + (a.filter != 0 ? " ◐" : "");
+            cv.drawText("▶ " + Ui.fmtClock(a.durUs) + tag, Math.max(r.left, 0) + 16 * dp, r.bottom - 6 * dp, tp);
+            tp.setFakeBoldText(false);
+            cv.restore();
+        }
+
+        // дорожка стикеров
+        if (!hasRealStickers() && total > 0) {
+            tp.setColor(Ui.TEXT2);
+            cv.drawText("Стикеры: вкладка «Стикеры»", Math.max(xOf(0), 0) + 8 * dp, stickerY() + laneH() / 2 + 4 * dp, tp);
+        }
+        int[] sl = stickerLane();
+        for (int i = 0; i < Project.stickers.size(); i++) {
+            Sticker st = Project.stickers.get(i);
+            if (sl[i] < 0) continue;
+            float x0 = xOf(st.startUs), x1 = xOf(st.endUs);
+            if (x1 < 0 || x0 > w) continue;
+            float y = stickerY() + Math.min(2, sl[i]) * (laneH() + 3 * dp);
+            r.set(x0, y, Math.max(x0 + 6 * dp, x1), y + laneH());
+            p.setColor(STICKER_COL);
+            cv.drawRoundRect(r, 6 * dp, 6 * dp, p);
+            if (st == selSticker) {
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(2f * dp);
+                p.setColor(0xFFFFFFFF);
+                cv.drawRoundRect(r, 6 * dp, 6 * dp, p);
+                p.setStyle(Paint.Style.FILL);
+            }
+            cv.save();
+            cv.clipRect(r);
+            tp.setColor(0xFFFFFFFF);
+            String lab = st.key.startsWith("e:") ? st.key.substring(2) : "▣";
+            cv.drawText(lab, r.left + 5 * dp, r.centerY() + 4 * dp, tp);
+            cv.restore();
+        }
+
+        // дорожки звука — параллельно видео
+        if (maxOf(audioLane()) < 0 && total > 0) {
+            tp.setColor(Ui.TEXT2);
+            cv.drawText("Звук: вкладка «Звук»", Math.max(xOf(0), 0) + 8 * dp, audioY() + laneH() / 2 + 4 * dp, tp);
+        }
+        int[] al = audioLane();
+        for (int i = 0; i < Project.audios.size(); i++) {
+            AudioItem a = Project.audios.get(i);
+            if (al[i] < 0) continue;
+            float x0 = xOf(a.startUs), x1 = xOf(a.endUs(total));
+            if (x1 < 0 || x0 > w) continue;
+            float y = audioY() + Math.min(3, al[i]) * (laneH() + 3 * dp);
+            r.set(x0, y, Math.max(x0 + 8 * dp, x1), y + laneH());
+            p.setColor(a.voice ? VOICE : Ui.MUSIC);
+            cv.drawRoundRect(r, 6 * dp, 6 * dp, p);
+            if (a.loop) {   // повтор: тонкие деления на местах стыка
+                p.setColor(0x55FFFFFF);
+                float seg = a.durUs * pxPerSec / 1e6f;
+                if (seg > 8 * dp) for (float x = x0 + seg; x < r.right - 2 * dp; x += seg) cv.drawRect(x - dp * 0.75f, r.top + 3 * dp, x + dp * 0.75f, r.bottom - 3 * dp, p);
+            }
+            if (a == selAudio) {
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(2f * dp);
+                p.setColor(0xFFFFFFFF);
+                cv.drawRoundRect(r, 6 * dp, 6 * dp, p);
+                p.setStyle(Paint.Style.FILL);
+            }
+            cv.save();
+            cv.clipRect(r);
+            tp.setColor(0xFFFFFFFF);
+            cv.drawText((a.voice ? "● " : "♪ ") + a.name + (a.muteVideo ? "  ✕видео" : "") + (a.loop ? "  ⟳" : ""),
+                    Math.max(r.left, 0) + 6 * dp, r.centerY() + 4 * dp, tp);
+            cv.restore();
+        }
+
+        // линия воспроизведения
+        float cx = w / 2f;
+        p.setColor(0xFFFFFFFF);
+        cv.drawRect(cx - 1 * dp, 0, cx + 1 * dp, getHeight(), p);
+        cv.drawCircle(cx, 4 * dp, 4 * dp, p);
+    }
+
+    /** Ручка обрезки: акцентная планка по краю части с двумя белыми штрихами. */
+    private void drawHandle(Canvas cv, float edge, float top, float bottom, boolean left) {
+        float hw = 14 * dp;
+        float l = left ? edge - 1 * dp : edge - hw + 1 * dp;
+        RectF h = new RectF(l, top - 3 * dp, l + hw, bottom + 3 * dp);
+        p.setColor(Ui.ACCENT);
+        cv.drawRoundRect(h, 6 * dp, 6 * dp, p);
+        p.setColor(0xFFFFFFFF);
+        float cx = h.centerX(), cy = h.centerY();
+        cv.drawRoundRect(cx - 3 * dp, cy - 9 * dp, cx - 1.2f * dp, cy + 9 * dp, dp, dp, p);
+        cv.drawRoundRect(cx + 1.2f * dp, cy - 9 * dp, cx + 3 * dp, cy + 9 * dp, dp, dp, p);
+    }
+
+    static String speedLabel(float sp) {
+        return (Math.abs(sp - Math.round(sp)) < 0.01f ? String.valueOf(Math.round(sp)) : String.valueOf(sp)) + "×";
+    }
+
+    private int countCues() {
+        int n = 0;
+        for (Clip c : Project.clips) n += c.cues.size();
+        return n;
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent e) {
+        if (cueTrimTouch(e)) return true;
+        if (trimTouch(e)) return true;
+        sgd.onTouchEvent(e);
+        if (sgd.isInProgress() || e.getPointerCount() > 1) {
+            scaling = true;
+            return true;
+        }
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                scaling = false;
+                moved = false;
+                dragKind = 0;
+                downX = lastX = e.getX();
+                downY = e.getY();
+                removeCallbacks(longPress);
+                if (hitDraggable(downX, downY)) postDelayed(longPress, ViewConfiguration.getLongPressTimeout());
+                return true;
+            case MotionEvent.ACTION_MOVE:
+                if (dragKind != 0) {
+                    dragMove(e.getX());
+                    return true;
+                }
+                if (Math.abs(e.getX() - downX) > slop || Math.abs(e.getY() - downY) > slop) removeCallbacks(longPress);
+                if (scaling) {
+                    lastX = e.getX();
+                    return true;
+                }
+                if (!moved && Math.abs(e.getX() - downX) > slop) {
+                    moved = true;
+                    if (listener != null) listener.onScrubStart();
+                }
+                if (moved) {
+                    posUs -= (long) ((e.getX() - lastX) / pxPerSec * 1e6f);
+                    posUs = Math.max(0, Math.min(total(), posUs));
+                    invalidate();
+                    if (listener != null) listener.onScrub(posUs);
+                }
+                lastX = e.getX();
+                return true;
+            case MotionEvent.ACTION_CANCEL:
+                removeCallbacks(longPress);
+                if (dragKind != 0) endDrag(true);
+                return true;
+            case MotionEvent.ACTION_UP:
+                removeCallbacks(longPress);
+                if (dragKind != 0) {
+                    endDrag(false);
+                    return true;
+                }
+                if (scaling) {
+                    scaling = false;
+                    return true;
+                }
+                if (moved) {
+                    if (listener != null) listener.onScrubEnd();
+                } else {
+                    tap(e.getX(), e.getY());
+                }
+                return true;
+            default:
+                return true;
+        }
+    }
+
+    /** Перетаскивание краёв выбранной части. @return true, если событие обработано как обрезка */
+    private long cueOff, cueLen;
+    private int cueEdge;   // 0 нет, 1 левый край, 2 правый
+    private long dragCue0;
+
+    /** Где лежит выбранный субтитр: смещение и длина его владельца (части или звуковой дорожки). */
+    private boolean findActiveCtx() {
+        if (active == null) return false;
+        long off = 0;
+        for (Clip c : Project.clips) {
+            if (c.cues.contains(active)) {
+                cueOff = off;
+                cueLen = c.durationUs;
+                return true;
+            }
+            off += c.durationUs;
+        }
+        for (AudioItem a : Project.audios) {
+            if (a.cues.contains(active)) {
+                cueOff = a.startUs;
+                cueLen = a.durUs;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean cueTrimTouch(MotionEvent e) {
+        int a = e.getActionMasked();
+        if (a == MotionEvent.ACTION_DOWN) {
+            cueEdge = 0;
+            if (active == null || listener == null || !findActiveCtx()) return false;
+            float x = e.getX(), y = e.getY();
+            if (y < subY() - 8 * dp || y > subY() + subH() + 8 * dp) return false;
+            float x0 = xOf(cueOff + active.startUs), x1 = xOf(cueOff + active.endUs);
+            boolean nearL = x >= x0 - 14 * dp && x <= x0 + 22 * dp;
+            boolean nearR = x >= x1 - 22 * dp && x <= x1 + 14 * dp;
+            if (!nearL && !nearR) return false;
+            cueEdge = nearL && (!nearR || Math.abs(x - x0) <= Math.abs(x - x1)) ? 1 : 2;
+            lastX = x;
+            getParent().requestDisallowInterceptTouchEvent(true);
+            listener.onItemDragStart();
+            return true;
+        }
+        if (cueEdge == 0) return false;
+        Cue q = active;
+        if (q == null) {
+            cueEdge = 0;
+            return false;
+        }
+        if (a == MotionEvent.ACTION_MOVE) {
+            float x = e.getX();
+            long d = (long) ((x - lastX) / pxPerSec * 1e6f);
+            lastX = x;
+            if (cueEdge == 1) q.startUs = Math.max(0, Math.min(q.startUs + d, q.endUs - 200000));
+            else q.endUs = Math.min(cueLen, Math.max(q.endUs + d, q.startUs + 200000));
+            listener.onCueEdited(q);
+            invalidate();
+            return true;
+        }
+        if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
+            cueEdge = 0;
+            listener.onItemDragEnd();
+            invalidate();
+            return true;
+        }
+        return true;
+    }
+
+    private boolean activeCueAt(float x, float y) {
+        if (active == null || !findActiveCtx()) return false;
+        if (y < subY() || y > subY() + subH()) return false;
+        return x >= xOf(cueOff + active.startUs) && x <= xOf(cueOff + active.endUs);
+    }
+
+    private AudioItem trimOv;
+
+    private boolean overlayTrimTouch(MotionEvent e) {
+        int a = e.getActionMasked();
+        if (a == MotionEvent.ACTION_DOWN) {
+            AudioItem o = selAudio;
+            if (o == null || !o.video || listener == null || ovBlock() <= 0) return false;
+            int[] ol = ovLane();
+            int idx = Project.audios.indexOf(o);
+            if (idx < 0 || ol[idx] < 0) return false;
+            float yy = ovY() + Math.min(1, ol[idx]) * (ovH() + 3 * dp);
+            float x = e.getX(), y = e.getY();
+            if (y < yy - 10 * dp || y > yy + ovH() + 10 * dp) return false;
+            float x0 = xOf(o.startUs), x1 = xOf(o.endUs(total()));
+            boolean nearL = x >= x0 - 10 * dp && x <= x0 + 28 * dp;
+            boolean nearR = x >= x1 - 28 * dp && x <= x1 + 10 * dp;
+            if (!nearL && !nearR) return false;
+            trimLeft = nearL && (!nearR || Math.abs(x - x0) <= Math.abs(x - x1));
+            trimOv = o;
+            lastX = x;
+            getParent().requestDisallowInterceptTouchEvent(true);
+            listener.onItemDragStart();
+            return true;
+        }
+        if (trimOv == null) return false;
+        AudioItem o = trimOv;
+        if (a == MotionEvent.ACTION_MOVE) {
+            float x = e.getX();
+            long dUs = (long) ((x - lastX) / pxPerSec * 1e6f);
+            lastX = x;
+            final long MIN = 300000;
+            if (trimLeft) {
+                long span = o.srcSpanUs();
+                long dSrc = Math.round(dUs * (double) o.speed);
+                long ni = Math.max(0, Math.min(o.inUs + dSrc, o.inUs + span - Math.round(MIN * (double) o.speed)));
+                long shift = Math.round((ni - o.inUs) / (double) o.speed);
+                listener.onOverlayTrim(o, ni, o.startUs + shift, o.durUs - shift);
+            } else {
+                long nd = Math.max(MIN, Math.min(o.durUs + dUs, Math.round((o.srcDurUs - o.inUs) / (double) o.speed)));
+                listener.onOverlayTrim(o, o.inUs, o.startUs, nd);
+            }
+            invalidate();
+            return true;
+        }
+        if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
+            trimOv = null;
+            listener.onOverlayTrimEnd(o);
+            invalidate();
+            return true;
+        }
+        return true;
+    }
+
+    private boolean trimTouch(MotionEvent e) {
+        if (overlayTrimTouch(e)) return true;
+        int a = e.getActionMasked();
+        if (a == MotionEvent.ACTION_DOWN) {
+            Clip sc = selectedClip();
+            if (sc == null || listener == null) return false;
+            float x = e.getX(), y = e.getY();
+            if (y < clipY() - 10 * dp || y > clipY() + clipH() + 10 * dp) return false;
+            long off = offsetOf(sc);
+            float x0 = xOf(off), x1 = xOf(off + sc.durationUs);
+            boolean nearL = x >= x0 - 10 * dp && x <= x0 + 28 * dp;
+            boolean nearR = x >= x1 - 28 * dp && x <= x1 + 10 * dp;
+            if (!nearL && !nearR) return false;
+            trimLeft = nearL && (!nearR || Math.abs(x - x0) <= Math.abs(x - x1));
+            trimClip = sc;
+            lastX = x;
+            getParent().requestDisallowInterceptTouchEvent(true);
+            listener.onTrimStart(sc);
+            invalidate();
+            return true;
+        }
+        if (trimClip == null) return false;
+        Clip c = trimClip;
+        if (a == MotionEvent.ACTION_MOVE) {
+            float x = e.getX();
+            long dUs = (long) ((x - lastX) / pxPerSec * 1e6f);
+            lastX = x;
+            final long MIN = 300000;
+            if (trimLeft) {
+                long dSrc = Math.round(dUs * (double) c.speed);
+                long ns = Math.max(0, Math.min(c.srcStartUs + dSrc, c.srcStartUs + c.srcSpanUs() - Math.round(MIN * (double) c.speed)));
+                long nd = c.durationUs - Math.round((ns - c.srcStartUs) / (double) c.speed);
+                listener.onTrim(c, ns, nd, true);
+                // край остаётся под пальцем: прокручиваем таймлайн
+                posUs = Math.min(total(), (long) (offsetOf(c) - (x - getWidth() / 2f) / pxPerSec * 1e6f));
+            } else {
+                long nd = Math.max(MIN, Math.min(c.durationUs + dUs, Math.round((c.srcDurUs - c.srcStartUs) / (double) c.speed)));
+                listener.onTrim(c, c.srcStartUs, nd, false);
+            }
+            invalidate();
+            return true;
+        }
+        if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
+            trimClip = null;
+            listener.onTrimEnd(c, trimLeft);
+            invalidate();
+            return true;
+        }
+        return true;
+    }
+
+    private void tap(float x, float y) {
+        if (listener == null) return;
+        if (ovBlock() > 0 && y >= ovY() - 2 * dp && y < stickerY() - 2 * dp) {
+            AudioItem o = overlayAtPoint(x, y);
+            if (o != null) listener.onOverlaySelect(o);
+            return;
+        }
+        if (y >= stickerY() - 2 * dp && y < audioY() - 2 * dp) {
+            Sticker st = stickerAtPoint(x, y);
+            if (st != null) listener.onStickerSelect(st);
+            return;
+        }
+        if (y >= audioY() - 2 * dp) {
+            AudioItem a = audioAtPoint(x, y);
+            if (a != null) listener.onAudioSelect(a);
+            return;
+        }
+        if (y >= subY() && y <= subY() + subH()) {
+            for (AudioItem a : Project.audios) {
+                if (!a.subs) continue;
+                for (Cue q : a.cues) {
+                    if (x >= xOf(a.startUs + q.startUs) && x <= xOf(a.startUs + q.endUs)) {
+                        listener.onAudioCueTap(a, q);
+                        return;
+                    }
+                }
+            }
+            long off = 0;
+            for (Clip c : Project.clips) {
+                for (Cue q : c.cues) {
+                    if (x >= xOf(off + q.startUs) && x <= xOf(off + q.endUs)) {
+                        listener.onCueTap(c, q);
+                        return;
+                    }
+                }
+                off += c.durationUs;
+            }
+            if (countCues() == 0 && !Project.clips.isEmpty()) listener.onEmptyCuesTap();
+        } else if (y >= clipY() && y <= clipY() + clipH() && !Project.clips.isEmpty()) {
+            float end = xOf(total());
+            if (x >= end + 6 * dp && x <= end + 6 * dp + clipH()) listener.onAddClip();
+            else if (x < end) listener.onSeekTap(posUs + (long) ((x - getWidth() / 2f) / pxPerSec * 1e6f));
+        }
+    }
+
+    // ---------- попадание в элементы и перетаскивание
+    private AudioItem audioAtPoint(float x, float y) {
+        int[] al = audioLane();
+        long total = total();
+        for (int i = Project.audios.size() - 1; i >= 0; i--) {
+            AudioItem a = Project.audios.get(i);
+            if (al[i] < 0) continue;
+            float yy = audioY() + Math.min(3, al[i]) * (laneH() + 3 * dp);
+            if (y >= yy - 2 * dp && y <= yy + laneH() + 2 * dp && x >= xOf(a.startUs) - 4 * dp && x <= Math.max(xOf(a.startUs) + 8 * dp, xOf(a.endUs(total))) + 4 * dp) return a;
+        }
+        return null;
+    }
+
+    private AudioItem overlayAtPoint(float x, float y) {
+        if (ovBlock() <= 0) return null;
+        int[] ol = ovLane();
+        long total = total();
+        for (int i = Project.audios.size() - 1; i >= 0; i--) {
+            AudioItem a = Project.audios.get(i);
+            if (!a.video || ol[i] < 0) continue;
+            float yy = ovY() + Math.min(1, ol[i]) * (ovH() + 3 * dp);
+            if (y >= yy - 2 * dp && y <= yy + ovH() + 2 * dp && x >= xOf(a.startUs) - 4 * dp && x <= xOf(a.endUs(total)) + 4 * dp) return a;
+        }
+        return null;
+    }
+
+    private Sticker stickerAtPoint(float x, float y) {
+        int[] sl = stickerLane();
+        for (int i = Project.stickers.size() - 1; i >= 0; i--) {
+            Sticker st = Project.stickers.get(i);
+            if (sl[i] < 0) continue;
+            float yy = stickerY() + Math.min(2, sl[i]) * (laneH() + 3 * dp);
+            if (y >= yy - 2 * dp && y <= yy + laneH() + 2 * dp && x >= xOf(st.startUs) - 4 * dp && x <= Math.max(xOf(st.startUs) + 6 * dp, xOf(st.endUs)) + 4 * dp) return st;
+        }
+        return null;
+    }
+
+    private Clip clipAtPoint(float x, float y) {
+        if (y < clipY() || y > clipY() + clipH()) return null;
+        long off = 0;
+        for (Clip c : Project.clips) {
+            if (x >= xOf(off) && x <= xOf(off + c.durationUs)) return c;
+            off += c.durationUs;
+        }
+        return null;
+    }
+
+    private boolean hitDraggable(float x, float y) {
+        if (listener == null) return false;
+        if (clipAtPoint(x, y) != null && Project.clips.size() > 1) return true;
+        return activeCueAt(x, y) || overlayAtPoint(x, y) != null || audioAtPoint(x, y) != null || stickerAtPoint(x, y) != null;
+    }
+
+    private void beginLongPress() {
+        if (listener == null || moved || scaling) return;
+        float x = downX, y = downY;
+        if (activeCueAt(x, y)) {   // удержание на выбранном субтитре — перенести целиком
+            performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+            getParent().requestDisallowInterceptTouchEvent(true);
+            listener.onItemDragStart();
+            dragKind = 5;
+            dragDownX = x;
+            dragCue0 = active.startUs;
+            invalidate();
+            return;
+        }
+        AudioItem ov = ovBlock() > 0 && y >= ovY() - 2 * dp && y < stickerY() - 2 * dp ? overlayAtPoint(x, y) : null;
+        AudioItem a = ov != null ? ov : (y >= audioY() - 2 * dp ? audioAtPoint(x, y) : null);
+        Sticker st = a == null && y >= stickerY() - 2 * dp && y < audioY() - 2 * dp ? stickerAtPoint(x, y) : null;
+        Clip c = a == null && st == null ? clipAtPoint(x, y) : null;
+        if (a == null && st == null && (c == null || Project.clips.size() < 2)) return;
+        performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+        getParent().requestDisallowInterceptTouchEvent(true);
+        listener.onItemDragStart();
+        dragDownX = x;
+        if (a != null) {
+            dragKind = 2;
+            dragAudio = a;
+            dragItemStart0 = a.startUs;
+            if (a.video) listener.onOverlaySelect(a); else listener.onAudioSelect(a);
+        } else if (st != null) {
+            dragKind = 3;
+            dragSticker = st;
+            dragItemStart0 = st.startUs;
+            listener.onStickerSelect(st);
+        } else {
+            dragKind = 1;
+            dragClip = c;
+            dragFrom = Project.clips.indexOf(c);
+            dragTo = dragFrom;
+            dragGrab = x - xOf(offsetOf(c));
+            dragX = x;
+        }
+        invalidate();
+    }
+
+    private void dragMove(float x) {
+        if (dragKind == 1) {
+            dragX = x;
+            // целевая позиция: по центру поднятой части относительно середин остальных
+            float center = x - dragGrab + xOf(0) * 0f + (xOf(dragClip.durationUs) - xOf(0)) / 2f;
+            int to = 0;
+            long off = 0;
+            for (Clip c : Project.clips) {
+                if (c == dragClip) continue;
+                float mid = xOf(off + c.durationUs / 2);
+                if (center > mid) to++;
+                off += c.durationUs;
+            }
+            dragTo = to;
+        } else if (dragKind == 5 && active != null) {
+            long dur = active.endUs - active.startUs;
+            long ns = Math.max(0, Math.min(dragCue0 + (long) ((x - dragDownX) / pxPerSec * 1e6f), Math.max(0, cueLen - dur)));
+            long d = ns - active.startUs;
+            active.startUs = ns;
+            active.endUs = ns + dur;
+            if (active.wordStartUs != null) for (int i = 0; i < active.wordStartUs.length; i++) active.wordStartUs[i] += d;
+            listener.onCueEdited(active);
+        } else if (dragKind == 2 && dragAudio != null) {
+            long ns = dragItemStart0 + (long) ((x - dragDownX) / pxPerSec * 1e6f);
+            dragAudio.startUs = Math.max(0, Math.min(ns, Math.max(0, total() - 200000)));
+            listener.onAudioMoved(dragAudio);
+        } else if (dragKind == 3 && dragSticker != null) {
+            long len = dragSticker.endUs - dragSticker.startUs;
+            long ns = Math.max(0, Math.min(dragItemStart0 + (long) ((x - dragDownX) / pxPerSec * 1e6f), Math.max(0, total() - 200000)));
+            dragSticker.startUs = ns;
+            dragSticker.endUs = ns + len;
+            listener.onStickerMoved(dragSticker);
+        }
+        invalidate();
+    }
+
+    private void endDrag(boolean cancel) {
+        int kind = dragKind;
+        Clip c = dragClip;
+        int from = dragFrom, to = dragTo;
+        dragKind = 0;
+        dragClip = null;
+        dragAudio = null;
+        dragSticker = null;
+        invalidate();
+        if (listener == null) return;
+        if (kind == 1 && c != null && !cancel && from != to) listener.onReorder(from, to);
+        listener.onItemDragEnd();
+    }
+}

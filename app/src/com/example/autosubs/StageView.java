@@ -1,0 +1,516 @@
+package com.example.autosubs;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.DashPathEffect;
+import android.graphics.Paint;
+import android.graphics.Rect;
+import android.graphics.RectF;
+import android.view.MotionEvent;
+import android.view.TextureView;
+import android.view.View;
+import android.view.ViewConfiguration;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+
+/** Окно предпросмотра: видео + субтитры, которые рисуются тем же кодом, что и при экспорте. */
+public class StageView extends ViewGroup {
+    public interface Callback {
+        void onTap();
+        void onSubtitleTap();
+        /** Субтитр двигают/масштабируют/вращают пальцами: значения уже записаны в style. */
+        void onTransforming();
+        void onDragEnd();
+        default void onStickerTap(Sticker s) { }
+        default void onStickerStart(Sticker s) { }
+        default void onStickerChanged(Sticker s) { }
+        default void onStickerDragEnd(Sticker s) { }
+    }
+
+    public final TextureView tv;
+    public final SubtitleOverlay ov;
+    private final ImageView badge;
+    private float canvasAspect = 16f / 9f;
+    private int vidW = 16, vidH = 9;
+    private float cropL = 0f, cropT = 0f, cropR = 1f, cropB = 1f;
+    private int cl, ct, cw, ch, vl, vt, vw, vh, fullW, fullH;
+
+    public StageView(Context c) {
+        super(c);
+        setBackgroundColor(0xFF000000);
+        tv = new TextureView(c);
+        ov = new SubtitleOverlay(c);
+        badge = new ImageView(c);
+        badge.setImageResource(R.drawable.ic_play);
+        badge.setImageTintList(android.content.res.ColorStateList.valueOf(0xFFFFFFFF));
+        int p = Ui.dp(c, 16);
+        badge.setPadding(p, p, p, p);
+        badge.setBackground(Ui.round(c, 0x88000000, 32));
+        addView(tv);
+        addView(ov);
+        addView(badge);
+    }
+
+    public void setCallback(Callback cb) { ov.cb = cb; }
+
+    public void setCanvasAspect(float a) {
+        if (a > 0 && Math.abs(a - canvasAspect) > 0.001f) {
+            canvasAspect = a;
+            requestLayout();
+        }
+    }
+
+    public void setVideoDims(int w, int h) {
+        if (w > 0 && h > 0 && (w != vidW || h != vidH)) {
+            vidW = w;
+            vidH = h;
+            requestLayout();
+        }
+    }
+
+    /** Кадрирование (доли исходного кадра): в предпросмотре показывается только выбранная область. */
+    public void setCrop(float l, float t, float r, float b) {
+        if (l != cropL || t != cropT || r != cropR || b != cropB) {
+            cropL = l; cropT = t; cropR = r; cropB = b;
+            requestLayout();
+        }
+    }
+
+    public void setPlayBadge(boolean visible) {
+        badge.setVisibility(visible ? VISIBLE : GONE);
+    }
+
+    @Override
+    protected void onMeasure(int wSpec, int hSpec) {
+        int w = MeasureSpec.getSize(wSpec), h = MeasureSpec.getSize(hSpec);
+        setMeasuredDimension(w, h);
+        cw = w;
+        ch = Math.round(w / canvasAspect);
+        if (ch > h) {
+            ch = h;
+            cw = Math.round(h * canvasAspect);
+        }
+        cl = (w - cw) / 2;
+        ct = (h - ch) / 2;
+        float cwf = Math.max(0.02f, cropR - cropL), chf = Math.max(0.02f, cropB - cropT);
+        float va = (vidW * cwf) / (vidH * chf);
+        vw = cw;
+        vh = Math.round(cw / va);
+        if (vh > ch) {
+            vh = ch;
+            vw = Math.round(ch * va);
+        }
+        vl = cl + (cw - vw) / 2;
+        vt = ct + (ch - vh) / 2;
+        fullW = Math.max(1, Math.round(vw / cwf));
+        fullH = Math.max(1, Math.round(vh / chf));
+        tv.measure(MeasureSpec.makeMeasureSpec(fullW, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(fullH, MeasureSpec.EXACTLY));
+        ov.measure(MeasureSpec.makeMeasureSpec(Math.max(1, cw), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(Math.max(1, ch), MeasureSpec.EXACTLY));
+        badge.measure(MeasureSpec.makeMeasureSpec(Ui.dp(getContext(), 64), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(Ui.dp(getContext(), 64), MeasureSpec.EXACTLY));
+    }
+
+    @Override
+    protected void onLayout(boolean changed, int l, int t, int r, int b) {
+        int fx = vl - Math.round(cropL * fullW), fy = vt - Math.round(cropT * fullH);
+        tv.layout(fx, fy, fx + fullW, fy + fullH);
+        tv.setClipBounds(new Rect(Math.round(cropL * fullW), Math.round(cropT * fullH),
+                Math.round(cropL * fullW) + vw, Math.round(cropT * fullH) + vh));
+        ov.layout(cl, ct, cl + cw, ct + ch);
+        int bs = badge.getMeasuredWidth();
+        badge.layout(cl + (cw - bs) / 2, ct + (ch - bs) / 2, cl + (cw + bs) / 2, ct + (ch + bs) / 2);
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent e) {
+        // касания за пределами кадра тоже переключают воспроизведение
+        if (e.getAction() == MotionEvent.ACTION_UP && ov.cb != null) ov.cb.onTap();
+        return true;
+    }
+
+    // ==================================================================================
+    /** Субтитры поверх видео. Жесты как в сторис: тянуть — двигать, щипок — размер и поворот. */
+    public static class SubtitleOverlay extends View {
+        public StyleSettings style = new StyleSettings();
+        Callback cb;
+        private String text = "";
+        private boolean frame;
+        private Bitmap bmp;
+        private int bx, by;
+        private String key = "";
+        private int ver;
+        private final Rect rect = new Rect();
+        private final Paint framePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint guidePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final float slop, hitPad;
+        // состояние жеста
+        private float downX, downY, startCx, startCy;
+        private boolean dragging, downOnText, pinching;
+        private float startDist, startAngle, startSize, startRot, startMidX, startMidY;
+        private boolean snapX, snapY, snapRot;
+
+        public SubtitleOverlay(Context c) {
+            super(c);
+            slop = ViewConfiguration.get(c).getScaledTouchSlop();
+            hitPad = Ui.dp(c, 24);
+            framePaint.setStyle(Paint.Style.STROKE);
+            framePaint.setColor(0xFFFFFFFF);
+            framePaint.setStrokeWidth(Ui.dp(c, 1.5f));
+            framePaint.setPathEffect(new DashPathEffect(new float[]{Ui.dp(c, 6), Ui.dp(c, 4)}, 0));
+            guidePaint.setColor(0xFF35D0BA);
+            guidePaint.setStrokeWidth(Ui.dp(c, 1.5f));
+        }
+
+        private int activeWord = -1;
+        // стикеры, видимые в этот момент
+        public final java.util.List<Sticker> stickers = new java.util.ArrayList<>();
+        public Sticker selSticker;
+        public long timeUs;
+        private final float[] an = new float[4];
+        private long lastT = -1, lastChangeNs;
+        private boolean liveDrawn;
+        public void setTime(long t) {
+            if (t != lastT) { lastT = t; lastChangeNs = System.nanoTime(); }
+            timeUs = t;
+            for (Sticker st : stickers) {
+                if (!st.keys.isEmpty() && st != dragSticker) st.applyEval(t - st.startUs);
+                if (st.anim != 0 || st.key.startsWith("g:") || st.key.startsWith("a:") || !st.keys.isEmpty()) invalidate();
+            }
+        }
+        private Sticker dragSticker;
+        private float sDownX, sDownY, sStartCx, sStartCy, sStartScale, sStartRot, sStartDist, sStartAng;
+        private boolean sMoved, sPinch, sStarted;
+        private final Paint stickerPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+
+        public void setStickers(java.util.List<Sticker> list, Sticker sel) {
+            boolean same = list.size() == stickers.size() && sel == selSticker;
+            if (same) for (int i = 0; i < list.size(); i++) if (list.get(i) != stickers.get(i)) same = false;
+            if (same) return;
+            stickers.clear();
+            stickers.addAll(list);
+            selSticker = sel;
+            invalidate();
+        }
+
+        private float stickerH(Sticker st, float w) {
+            Bitmap b = StickerStore.bitmap(st.key, 128);
+            return w * b.getHeight() / Math.max(1f, b.getWidth());
+        }
+
+        private Sticker stickerAt(float x, float y) {
+            for (int i = stickers.size() - 1; i >= 0; i--) {
+                Sticker st = stickers.get(i);
+                float w = st.scale * getWidth(), hh = stickerH(st, w);
+                float dx = x - st.cx * getWidth(), dy = y - st.cy * getHeight();
+                double a = Math.toRadians(-st.rot);
+                float lx = (float) (dx * Math.cos(a) - dy * Math.sin(a)), ly = (float) (dx * Math.sin(a) + dy * Math.cos(a));
+                float pad = hitPad / 3f;
+                if (Math.abs(lx) <= w / 2 + pad && Math.abs(ly) <= hh / 2 + pad) return st;
+            }
+            return null;
+        }
+
+        private void drawStickers(Canvas cv) {
+            int w = getWidth(), h = getHeight();
+            boolean live = false;
+            for (Sticker st : stickers) {
+                float sw = st.scale * w;
+                int px = Math.max(64, Math.min(512, Math.round(sw)));
+                long extra = 0;
+                if (st.key.startsWith("a:")) {
+                    live = true;
+                    long idle = (System.nanoTime() - lastChangeNs) / 1000;
+                    if (idle > 150000) extra = idle;   // видео стоит: анимация идёт по часам
+                }
+                Bitmap b = StickerStore.frame(st.key, px, timeUs - st.startUs + extra);
+                float sh = sw * b.getHeight() / Math.max(1f, b.getWidth());
+                StickerStore.anim(st.anim, timeUs - st.startUs, an);
+                cv.save();
+                cv.translate(st.cx * w + an[0] * sh, st.cy * h + an[1] * sh);
+                cv.rotate(st.rot + an[3]);
+                cv.scale(an[2], an[2]);
+                RectF dst = new RectF(-sw / 2, -sh / 2, sw / 2, sh / 2);
+                stickerPaint.setAlpha(Math.round(255 * Math.max(0f, Math.min(1f, st.alpha))));
+                cv.drawBitmap(b, null, dst, stickerPaint);
+                stickerPaint.setAlpha(255);
+                if (st == selSticker) {
+                    float pad = Ui.dp(getContext(), 3);
+                    dst.inset(-pad, -pad);
+                    cv.drawRoundRect(dst, pad * 2, pad * 2, framePaint);
+                }
+                cv.restore();
+            }
+            if (live) postInvalidateOnAnimation();
+        }
+
+        public void setContent(String t, boolean showFrame, int word) {
+            if (t == null) t = "";
+            if (!t.equals(text) || showFrame != frame || word != activeWord) {
+                text = t;
+                frame = showFrame;
+                activeWord = word;
+                invalidate();
+            }
+        }
+
+        public void styleChanged() {
+            ver++;
+            invalidate();
+        }
+
+        private float trMode, trAmt;
+        private final Paint trPaint = new Paint();
+
+        /** Предпросмотр перехода: затемнение или вспышка поверх кадра (слайд и зум в предпросмотре показываются затемнением). */
+        public void setTransition(float mode, float amt) {
+            if (mode != trMode || Math.abs(amt - trAmt) > 0.01f) {
+                trMode = mode;
+                trAmt = amt;
+                invalidate();
+            }
+        }
+
+        @Override
+        protected void onDraw(Canvas cv) {
+            drawMain(cv);
+            if (trMode > 0f && trAmt > 0f) {
+                float a = trMode == 2f ? trAmt : trMode == 4f ? trAmt * 0.85f : trMode == 3f ? trAmt * 0.6f : trAmt;
+                trPaint.setColor(trMode == 2f ? 0xFFFFFFFF : 0xFF000000);
+                trPaint.setAlpha(Math.round(255 * Math.min(1f, a)));
+                cv.drawRect(0, 0, getWidth(), getHeight(), trPaint);
+            }
+        }
+
+        private void drawMain(Canvas cv) {
+            int w = getWidth(), h = getHeight();
+            if (dragging) {   // направляющие по центру
+                if (snapX) cv.drawLine(w / 2f, 0, w / 2f, h, guidePaint);
+                if (snapY) cv.drawLine(0, h / 2f, w, h / 2f, guidePaint);
+            }
+            if (text.trim().isEmpty() || w < 2 || h < 2) {
+                rect.setEmpty();
+                drawStickers(cv);
+                return;
+            }
+            String k = text + "|" + ver + "|" + w + "x" + h + "|" + activeWord;
+            if (bmp == null || !k.equals(key)) {
+                SubtitleRenderer.Result r = SubtitleRenderer.render(text, style, w, h, activeWord);
+                if (bmp != null) bmp.recycle();
+                if (r == null) {
+                    bmp = null;
+                    rect.setEmpty();
+                    return;
+                }
+                bmp = r.bmp;
+                bx = r.x;
+                by = r.y;
+                key = k;
+            }
+            cv.drawBitmap(bmp, bx, by, null);
+            drawStickers(cv);
+            rect.set(bx, by, bx + bmp.getWidth(), by + bmp.getHeight());
+            if (frame || dragging) {   // рамка видна только пока субтитр трогают
+                float pad = Ui.dp(getContext(), 3);
+                cv.drawRoundRect(new RectF(rect.left - pad, rect.top - pad, rect.right + pad, rect.bottom + pad), pad * 2, pad * 2, framePaint);
+            }
+        }
+
+        /** Жесты над стикером: двигать, щипок — размер и поворот. Возвращает true, если событие съедено. */
+        private boolean stickerTouch(MotionEvent e) {
+            int act = e.getActionMasked();
+            if (act == MotionEvent.ACTION_DOWN) {
+                dragSticker = stickerAt(e.getX(), e.getY());
+                sMoved = false;
+                sPinch = false;
+                sStarted = false;
+                if (dragSticker != null) {
+                    sDownX = e.getX();
+                    sDownY = e.getY();
+                    sStartCx = dragSticker.cx;
+                    sStartCy = dragSticker.cy;
+                    return true;
+                }
+                return false;
+            }
+            if (dragSticker == null) return false;
+            Sticker st = dragSticker;
+            switch (act) {
+                case MotionEvent.ACTION_POINTER_DOWN:
+                    if (e.getPointerCount() == 2) {
+                        sPinch = true;
+                        sMoved = true;
+                        sStartDist = Math.max(1f, dist(e));
+                        sStartAng = angle(e);
+                        sStartScale = st.scale;
+                        sStartRot = st.rot;
+                    }
+                    return true;
+                case MotionEvent.ACTION_MOVE:
+                    if (sPinch && e.getPointerCount() >= 2) {
+                        if (!sStarted) { sStarted = true; if (cb != null) cb.onStickerStart(st); }
+                        st.scale = Math.max(0.04f, Math.min(1.5f, sStartScale * dist(e) / sStartDist));
+                        float rot = sStartRot + (angle(e) - sStartAng);
+                        while (rot > 180f) rot -= 360f;
+                        while (rot < -180f) rot += 360f;
+                        for (int a : new int[]{-90, 0, 90}) if (Math.abs(rot - a) < 4f) rot = a;
+                        st.rot = rot;
+                    } else if (!sPinch && e.getPointerCount() == 1) {
+                        float dx = e.getX() - sDownX, dy = e.getY() - sDownY;
+                        if (sMoved || Math.hypot(dx, dy) > slop) {
+                            sMoved = true;
+                            if (!sStarted) { sStarted = true; if (cb != null) cb.onStickerStart(st); }
+                            float cx = sStartCx + dx / Math.max(1, getWidth()), cy = sStartCy + dy / Math.max(1, getHeight());
+                            if (Math.abs(cx - 0.5f) < 0.02f) cx = 0.5f;
+                            if (Math.abs(cy - 0.5f) < 0.02f) cy = 0.5f;
+                            st.cx = Math.max(0f, Math.min(1f, cx));
+                            st.cy = Math.max(0f, Math.min(1f, cy));
+                        }
+                    }
+                    if (sMoved) {
+                        invalidate();
+                        if (cb != null) cb.onStickerChanged(st);
+                    }
+                    return true;
+                case MotionEvent.ACTION_POINTER_UP:
+                    if (sPinch && e.getPointerCount() == 2) {
+                        sPinch = false;
+                        int rest = e.getActionIndex() == 0 ? 1 : 0;
+                        sDownX = e.getX(rest);
+                        sDownY = e.getY(rest);
+                        sStartCx = st.cx;
+                        sStartCy = st.cy;
+                    }
+                    return true;
+                case MotionEvent.ACTION_UP:
+                    dragSticker = null;
+                    if (cb != null) {
+                        if (sMoved) cb.onStickerDragEnd(st);
+                        else cb.onStickerTap(st);
+                    }
+                    return true;
+                case MotionEvent.ACTION_CANCEL:
+                    dragSticker = null;
+                    if (sMoved && cb != null) cb.onStickerDragEnd(st);
+                    return true;
+                default:
+                    return true;
+            }
+        }
+
+        private void beginDrag(float x, float y) {
+            downX = x;
+            downY = y;
+            startCx = getWidth() * style.posXPct / 100f;
+            startCy = getHeight() * style.posPct / 100f;
+        }
+
+        private static float dist(MotionEvent e) {
+            return (float) Math.hypot(e.getX(1) - e.getX(0), e.getY(1) - e.getY(0));
+        }
+
+        private static float angle(MotionEvent e) {
+            return (float) Math.toDegrees(Math.atan2(e.getY(1) - e.getY(0), e.getX(1) - e.getX(0)));
+        }
+
+        private void applyCenter(float cx, float cy) {
+            float w = Math.max(1, getWidth()), h = Math.max(1, getHeight());
+            float px = 100f * cx / w, py = 100f * cy / h;
+            snapX = Math.abs(px - 50f) < 2.5f;
+            snapY = Math.abs(py - 50f) < 2.5f;
+            if (snapX) px = 50f;
+            if (snapY) py = 50f;
+            style.posXPct = Math.max(0, Math.min(100, Math.round(px)));
+            style.posPct = Math.max(0, Math.min(100, Math.round(py)));
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent e) {
+            if (stickerTouch(e)) return true;
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    dragging = false;
+                    pinching = false;
+                    downOnText = !rect.isEmpty() && rect.left - hitPad <= e.getX() && e.getX() <= rect.right + hitPad
+                            && rect.top - hitPad <= e.getY() && e.getY() <= rect.bottom + hitPad;
+                    beginDrag(e.getX(), e.getY());
+                    return true;
+                case MotionEvent.ACTION_POINTER_DOWN:
+                    if (!rect.isEmpty() && e.getPointerCount() == 2) {
+                        pinching = true;
+                        dragging = true;
+                        downOnText = true;
+                        startDist = Math.max(1f, dist(e));
+                        startAngle = angle(e);
+                        startSize = style.sizePct;
+                        startRot = style.rotDeg;
+                        startMidX = (e.getX(0) + e.getX(1)) / 2f;
+                        startMidY = (e.getY(0) + e.getY(1)) / 2f;
+                        startCx = getWidth() * style.posXPct / 100f;
+                        startCy = getHeight() * style.posPct / 100f;
+                        invalidate();
+                    }
+                    return true;
+                case MotionEvent.ACTION_MOVE:
+                    if (pinching && e.getPointerCount() >= 2) {
+                        float size = startSize * dist(e) / startDist;
+                        style.sizePct = Math.max(2f, Math.min(16f, size));
+                        float rot = startRot + (angle(e) - startAngle);
+                        while (rot > 180f) rot -= 360f;
+                        while (rot < -180f) rot += 360f;
+                        snapRot = false;
+                        for (int a : new int[]{-180, -90, 0, 90, 180}) {
+                            if (Math.abs(rot - a) < 4f) {
+                                rot = a == 180 || a == -180 ? 180 : a;
+                                snapRot = true;
+                            }
+                        }
+                        style.rotDeg = Math.round(rot);
+                        float mx = (e.getX(0) + e.getX(1)) / 2f, my = (e.getY(0) + e.getY(1)) / 2f;
+                        applyCenter(startCx + (mx - startMidX), startCy + (my - startMidY));
+                        ver++;
+                        invalidate();
+                        if (cb != null) cb.onTransforming();
+                    } else if (!pinching && downOnText && e.getPointerCount() == 1
+                            && (dragging || Math.hypot(e.getX() - downX, e.getY() - downY) > slop)) {
+                        dragging = true;
+                        applyCenter(startCx + (e.getX() - downX), startCy + (e.getY() - downY));
+                        ver++;
+                        invalidate();
+                        if (cb != null) cb.onTransforming();
+                    }
+                    return true;
+                case MotionEvent.ACTION_POINTER_UP:
+                    if (pinching && e.getPointerCount() == 2) {
+                        // остался один палец: продолжаем перетаскивание от текущего положения
+                        pinching = false;
+                        int rest = e.getActionIndex() == 0 ? 1 : 0;
+                        beginDrag(e.getX(rest), e.getY(rest));
+                    }
+                    return true;
+                case MotionEvent.ACTION_UP:
+                    boolean was = dragging;
+                    dragging = false;
+                    pinching = false;
+                    snapX = snapY = false;
+                    if (was) {
+                        invalidate();
+                        if (cb != null) cb.onDragEnd();
+                    } else if (cb != null) {
+                        if (downOnText) cb.onSubtitleTap();
+                        else cb.onTap();
+                    }
+                    return true;
+                case MotionEvent.ACTION_CANCEL:
+                    if (dragging && cb != null) cb.onDragEnd();
+                    dragging = false;
+                    pinching = false;
+                    snapX = snapY = false;
+                    invalidate();
+                    return true;
+                default:
+                    return true;
+            }
+        }
+    }
+}

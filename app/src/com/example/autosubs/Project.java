@@ -1,0 +1,180 @@
+package com.example.autosubs;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
+
+public final class Project {
+    public static final List<Clip> clips = new ArrayList<>();
+    public static final List<AudioItem> audios = new ArrayList<>();
+    public static final List<Sticker> stickers = new ArrayList<>();
+    public static int origVolPct = 100;
+    public static boolean burn = true;
+    public static int aspectIdx = 0;     // см. OutputSpec.ASPECT_LABELS
+    public static int quality = 1080;
+    public static int fps = 30;
+
+    /** Флаги для редактора: после экрана настроек нужно обновиться. */
+    public static boolean cleared = false;
+    public static boolean styleReset = false;
+    public static boolean prefsApplied = false;
+
+    /** Где сейчас субтитры: у клипа или у звуковой дорожки, которая их перекрывает. */
+    public static final class Ctx {
+        public Cue cue;
+        public List<Cue> list;
+        public long off, len;
+        public AudioItem audio;
+        public Clip clip;
+    }
+
+    /** Дорожка, чьи субтитры показываются в момент t вместо субтитров видео (или null). */
+    public static AudioItem subOverride(List<AudioItem> auds, long t) {
+        AudioItem r = null;
+        for (AudioItem a : auds) if (a.subs && !a.cues.isEmpty() && t >= a.startUs && t < a.startUs + a.durUs) r = a;
+        return r;
+    }
+
+    public static Cue findCue(List<Cue> list, long local) {
+        for (Cue q : list) if (local >= q.startUs && local < q.endUs) return q;
+        return null;
+    }
+
+    public static Ctx ctxAt(long t) {
+        Ctx c = new Ctx();
+        AudioItem ov = subOverride(audios, t);
+        if (ov != null) {
+            c.audio = ov;
+            c.list = ov.cues;
+            c.off = ov.startUs;
+            c.len = ov.durUs;
+            c.cue = findCue(ov.cues, t - ov.startUs);
+            return c;
+        }
+        long o = 0;
+        for (Clip k : clips) {
+            if (t < o + k.durationUs || k == clips.get(clips.size() - 1)) {
+                c.clip = k;
+                c.list = k.cues;
+                c.off = o;
+                c.len = k.durationUs;
+                c.cue = findCue(k.cues, t - o);
+                return c;
+            }
+            o += k.durationUs;
+        }
+        return null;
+    }
+
+    public static long total() {
+        long t = 0;
+        for (Clip c : clips) t += c.durationUs;
+        return t;
+    }
+
+    /** Связывает окошки с видео и их звук: время стикера = время дорожки, сирот удаляет. Возвращает true, если что-то изменилось. */
+    public static boolean syncOverlays() {
+        boolean ch = false;
+        long tot = total();
+        for (int i = stickers.size() - 1; i >= 0; i--) {
+            Sticker s = stickers.get(i);
+            if (!StickerStore.isOverlay(s.key)) continue;
+            int id = StickerStore.overlayId(s.key);
+            AudioItem a = null;
+            for (AudioItem x : audios) if (x.id == id) a = x;
+            if (a == null) { stickers.remove(i); ch = true; continue; }
+            long e = a.loop ? Math.max(tot, a.startUs + 100000L) : a.startUs + a.durUs;
+            if (s.startUs != a.startUs || s.endUs != e) { s.startUs = a.startUs; s.endUs = e; ch = true; }
+        }
+        return ch;
+    }
+
+    public static void clearAll() {
+        clips.clear();
+        audios.clear();
+        stickers.clear();
+        cleared = true;
+        undo.clear();
+    }
+
+    // ---------- отмена действий
+    private static final class State {
+        Clip c;
+        long srcStart, dur;
+        float l, t, r, b, speed;
+        int filter, filterPct, trans, fx;
+        long transUs;
+        List<Cue> cues;
+    }
+
+    private static final class Snap {
+        final List<State> states = new ArrayList<>();
+        final List<AudioItem> audios = new ArrayList<>();
+        final List<Sticker> stickers = new ArrayList<>();
+        final List<AudioItem> audioRefs = new ArrayList<>();
+        final List<Sticker> stickerRefs = new ArrayList<>();
+    }
+
+    private static final ArrayDeque<Snap> undo = new ArrayDeque<>();
+
+    public static boolean canUndo() { return !undo.isEmpty(); }
+
+    /** Запоминает состояние проекта перед изменением. */
+    /** Вызывается после каждого изменения проекта (для автосохранения черновика). */
+    public static volatile Runnable onChange;
+
+    public static void push() {
+        Runnable oc = onChange;
+        if (oc != null) oc.run();
+        Snap sn = new Snap();
+        for (Clip c : clips) {
+            State st = new State();
+            st.c = c;
+            st.srcStart = c.srcStartUs;
+            st.dur = c.durationUs;
+            st.l = c.cropL; st.t = c.cropT; st.r = c.cropR; st.b = c.cropB;
+            st.speed = c.speed; st.filter = c.filter; st.filterPct = c.filterPct; st.trans = c.trans; st.transUs = c.transUs; st.fx = c.fx;
+            st.cues = new ArrayList<>();
+            for (Cue q : c.cues) st.cues.add(q.copy());
+            sn.states.add(st);
+        }
+        for (AudioItem a : audios) { sn.audioRefs.add(a); sn.audios.add(a.copy()); }
+        for (Sticker s : stickers) { sn.stickerRefs.add(s); sn.stickers.add(s.copy()); }
+        undo.push(sn);
+        while (undo.size() > 25) undo.removeLast();
+    }
+
+    public static boolean pop() {
+        if (undo.isEmpty()) return false;
+        Snap sn = undo.pop();
+        clips.clear();
+        for (State st : sn.states) {
+            Clip c = st.c;
+            if (c.srcStartUs != st.srcStart || c.durationUs != st.dur || c.speed != st.speed) c.dropPcm();
+            c.srcStartUs = st.srcStart;
+            c.durationUs = st.dur;
+            c.speed = st.speed; c.filter = st.filter; c.filterPct = st.filterPct; c.trans = st.trans; c.transUs = st.transUs; c.fx = st.fx;
+            c.setCrop(st.l, st.t, st.r, st.b);
+            c.cues = st.cues;
+            clips.add(c);
+        }
+        audios.clear();
+        for (int i = 0; i < sn.audioRefs.size(); i++) {
+            AudioItem a = sn.audioRefs.get(i);
+            a.restore(sn.audios.get(i));
+            audios.add(a);
+        }
+        stickers.clear();
+        for (int i = 0; i < sn.stickerRefs.size(); i++) {
+            Sticker s = sn.stickerRefs.get(i), o = sn.stickers.get(i);
+            s.startUs = o.startUs; s.endUs = o.endUs; s.cx = o.cx; s.cy = o.cy; s.scale = o.scale; s.rot = o.rot; s.anim = o.anim; s.alpha = o.alpha;
+            s.keys.clear(); s.keys.addAll(o.keys);
+            stickers.add(s);
+        }
+        return true;
+    }
+
+    public static void clearUndo() { undo.clear(); }
+
+    private Project() {}
+}

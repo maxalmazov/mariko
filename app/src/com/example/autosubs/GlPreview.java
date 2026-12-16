@@ -1,0 +1,225 @@
+package com.example.autosubs;
+
+import android.graphics.SurfaceTexture;
+import android.opengl.EGL14;
+import android.opengl.EGLConfig;
+import android.opengl.EGLContext;
+import android.opengl.EGLDisplay;
+import android.opengl.EGLSurface;
+import android.opengl.GLES11Ext;
+import android.opengl.GLES20;
+import android.os.Handler;
+import android.os.HandlerThread;
+import android.view.Surface;
+
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.FloatBuffer;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * Предпросмотр со стилизованными фильтрами: кадры плеера идут в OES-текстуру, шейдер рисует их
+ * в SurfaceTexture окна предпросмотра. Тот же шейдер (Filters.FRAG), что и при экспорте.
+ */
+public final class GlPreview {
+    private final SurfaceTexture target;
+    private final HandlerThread ht = new HandlerThread("glpreview");
+    private Handler h;
+    private EGLDisplay dpy = EGL14.EGL_NO_DISPLAY;
+    private EGLContext ctx = EGL14.EGL_NO_CONTEXT;
+    private EGLSurface surf = EGL14.EGL_NO_SURFACE;
+    private Surface targetSurface;
+    private SurfaceTexture in;
+    private Surface inSurface;
+    private int prog, tex, aPos, aTex, uMvp, uTexM, uCm, uOff, uStr, uStyle, uTexel, uAspect, uBlur, uSamp;
+    private final FloatBuffer pos = buf(new float[]{-1, -1, 1, -1, -1, 1, 1, 1});
+    private final FloatBuffer tc = buf(new float[]{0, 0, 1, 0, 0, 1, 1, 1});
+    private final float[] texM = new float[16];
+    private final float[] mvp = new float[16];
+    private volatile boolean released;
+    private boolean haveFrame;
+    private int width = 1, height = 1;
+    // параметры (читаются в потоке GL)
+    private volatile int style, strengthPct = 100, dispW = 1080, dispH = 1920;
+
+    private static FloatBuffer buf(float[] a) {
+        FloatBuffer fb = ByteBuffer.allocateDirect(a.length * 4).order(ByteOrder.nativeOrder()).asFloatBuffer();
+        fb.put(a).position(0);
+        return fb;
+    }
+
+    public GlPreview(SurfaceTexture target, int w, int h) {
+        this.target = target;
+        this.width = Math.max(1, w);
+        this.height = Math.max(1, h);
+    }
+
+    /** Запускает GL-поток. Возвращает Surface для плеера или бросает исключение. */
+    public Surface start() throws Exception {
+        ht.start();
+        h = new Handler(ht.getLooper());
+        final Exception[] err = new Exception[1];
+        final CountDownLatch latch = new CountDownLatch(1);
+        h.post(() -> {
+            try {
+                init();
+            } catch (Exception e) {
+                err[0] = e;
+            }
+            latch.countDown();
+        });
+        if (!latch.await(4, TimeUnit.SECONDS)) throw new Exception("GL не ответил");
+        if (err[0] != null) {
+            release();
+            throw err[0];
+        }
+        return inSurface;
+    }
+
+    private void init() throws Exception {
+        dpy = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY);
+        int[] v = new int[2];
+        if (!EGL14.eglInitialize(dpy, v, 0, v, 1)) throw new Exception("EGL");
+        int[] attribs = {EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_ALPHA_SIZE, 8,
+                EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT, EGL14.EGL_NONE};
+        EGLConfig[] cfg = new EGLConfig[1];
+        int[] n = new int[1];
+        EGL14.eglChooseConfig(dpy, attribs, 0, cfg, 0, 1, n, 0);
+        if (n[0] <= 0) throw new Exception("EGL config");
+        ctx = EGL14.eglCreateContext(dpy, cfg[0], EGL14.EGL_NO_CONTEXT, new int[]{EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE}, 0);
+        targetSurface = new Surface(target);
+        surf = EGL14.eglCreateWindowSurface(dpy, cfg[0], targetSurface, new int[]{EGL14.EGL_NONE}, 0);
+        if (surf == null || surf == EGL14.EGL_NO_SURFACE) throw new Exception("EGL surface");
+        if (!EGL14.eglMakeCurrent(dpy, surf, surf, ctx)) throw new Exception("eglMakeCurrent");
+
+        prog = link(Filters.VERT, Filters.FRAG);
+        aPos = GLES20.glGetAttribLocation(prog, "aPos");
+        aTex = GLES20.glGetAttribLocation(prog, "aTex");
+        uMvp = GLES20.glGetUniformLocation(prog, "uMVP");
+        uTexM = GLES20.glGetUniformLocation(prog, "uTexM");
+        uCm = GLES20.glGetUniformLocation(prog, "uCM");
+        uOff = GLES20.glGetUniformLocation(prog, "uOff");
+        uStr = GLES20.glGetUniformLocation(prog, "uStrength");
+        uStyle = GLES20.glGetUniformLocation(prog, "uStyle");
+        uTexel = GLES20.glGetUniformLocation(prog, "uTexel");
+        uAspect = GLES20.glGetUniformLocation(prog, "uAspect");
+        uBlur = GLES20.glGetUniformLocation(prog, "uBlur");
+        uSamp = GLES20.glGetUniformLocation(prog, "sTex");
+        int[] t = new int[1];
+        GLES20.glGenTextures(1, t, 0);
+        tex = t[0];
+        GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, tex);
+        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR);
+        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR);
+        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE);
+        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE);
+        in = new SurfaceTexture(tex);
+        in.setOnFrameAvailableListener(st -> {
+            if (released) return;
+            h.post(() -> {
+                if (released) return;
+                try {
+                    in.updateTexImage();
+                    in.getTransformMatrix(texM);
+                    haveFrame = true;
+                    draw();
+                } catch (Throwable ignored) { }
+            });
+        }, h);
+        inSurface = new Surface(in);
+        android.opengl.Matrix.setIdentityM(mvp, 0);
+    }
+
+    public void setSize(int w, int hh) {
+        width = Math.max(1, w);
+        height = Math.max(1, hh);
+        redraw();
+    }
+
+    public void setParams(int filterId, int pct, int dw, int dh) {
+        style = Filters.isStyle(filterId) ? Filters.styleIndex(filterId) : 0;
+        strengthPct = filterId == 0 ? 0 : pct;
+        dispW = Math.max(1, dw);
+        dispH = Math.max(1, dh);
+        redraw();
+    }
+
+    public void redraw() {
+        if (h == null || released) return;
+        h.post(() -> {
+            if (!released && haveFrame) draw();
+        });
+    }
+
+    private void draw() {
+        if (released || surf == EGL14.EGL_NO_SURFACE) return;
+        GLES20.glViewport(0, 0, width, height);
+        GLES20.glUseProgram(prog);
+        GLES20.glUniformMatrix4fv(uMvp, 1, false, mvp, 0);
+        GLES20.glUniformMatrix4fv(uTexM, 1, false, texM, 0);
+        float[] cm = Filters.matrix(0);
+        GLES20.glUniformMatrix4fv(uCm, 1, false, Filters.glMat4(cm), 0);
+        GLES20.glUniform4fv(uOff, 1, Filters.glOffset(cm), 0);
+        GLES20.glUniform1f(uStr, strengthPct / 100f);
+        GLES20.glUniform1i(uStyle, style);
+        GLES20.glUniform2f(uTexel, 1f / dispW, 1f / dispH);
+        GLES20.glUniform1f(uAspect, width / (float) height);
+        GLES20.glUniform1f(uBlur, Filters.blurPx(style, Math.max(dispW, dispH)));
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
+        GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, tex);
+        GLES20.glUniform1i(uSamp, 0);
+        GLES20.glEnableVertexAttribArray(aPos);
+        GLES20.glVertexAttribPointer(aPos, 2, GLES20.GL_FLOAT, false, 8, pos);
+        GLES20.glEnableVertexAttribArray(aTex);
+        GLES20.glVertexAttribPointer(aTex, 2, GLES20.GL_FLOAT, false, 8, tc);
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4);
+        GLES20.glDisableVertexAttribArray(aPos);
+        GLES20.glDisableVertexAttribArray(aTex);
+        EGL14.eglSwapBuffers(dpy, surf);
+    }
+
+    public void release() {
+        released = true;
+        if (h == null) return;
+        final CountDownLatch latch = new CountDownLatch(1);
+        h.post(() -> {
+            try {
+                if (inSurface != null) inSurface.release();
+                if (in != null) in.release();
+                if (dpy != EGL14.EGL_NO_DISPLAY) {
+                    EGL14.eglMakeCurrent(dpy, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT);
+                    if (surf != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(dpy, surf);
+                    if (ctx != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(dpy, ctx);
+                    EGL14.eglReleaseThread();
+                    EGL14.eglTerminate(dpy);
+                }
+                if (targetSurface != null) targetSurface.release();
+            } catch (Throwable ignored) { }
+            latch.countDown();
+        });
+        try { latch.await(2, TimeUnit.SECONDS); } catch (InterruptedException ignored) { }
+        ht.quitSafely();
+    }
+
+    private static int link(String vs, String fs) throws Exception {
+        int p = GLES20.glCreateProgram();
+        GLES20.glAttachShader(p, sh(GLES20.GL_VERTEX_SHADER, vs));
+        GLES20.glAttachShader(p, sh(GLES20.GL_FRAGMENT_SHADER, fs));
+        GLES20.glLinkProgram(p);
+        int[] ok = new int[1];
+        GLES20.glGetProgramiv(p, GLES20.GL_LINK_STATUS, ok, 0);
+        if (ok[0] == 0) throw new Exception("shader: " + GLES20.glGetProgramInfoLog(p));
+        return p;
+    }
+
+    private static int sh(int type, String src) throws Exception {
+        int s = GLES20.glCreateShader(type);
+        GLES20.glShaderSource(s, src);
+        GLES20.glCompileShader(s);
+        int[] ok = new int[1];
+        GLES20.glGetShaderiv(s, GLES20.GL_COMPILE_STATUS, ok, 0);
+        if (ok[0] == 0) throw new Exception("shader: " + GLES20.glGetShaderInfoLog(s));
+        return s;
+    }
+}
