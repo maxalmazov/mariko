@@ -2386,7 +2386,16 @@ public class EditorActivity extends Activity {
             Media.Info pi = Media.probe(this, u);
             if (dur <= 0) dur = pi.durUs;
         } catch (Throwable t) {
-            Toast.makeText(this, "Не удалось открыть видео: " + t.getMessage(), Toast.LENGTH_LONG).show();
+            if (Convert.available() && !"file".equals(u.getScheme())) {
+                final List<Uri> one = new ArrayList<>();
+                one.add(u);
+                Ui.dialog(this).setTitle("Телефон не открывает «" + name + "»")
+                        .setMessage("Причина: " + t.getMessage() + "\n\nМожно перевести в обычный MP4 встроенным FFmpeg. Оригинал не меняется.")
+                        .setPositiveButton("Перевести в MP4", (d, w) -> convertAndImport(one, true))
+                        .setNegativeButton("Отмена", null).show();
+            } else {
+                Toast.makeText(this, "Не удалось открыть видео: " + t.getMessage(), Toast.LENGTH_LONG).show();
+            }
             return;
         }
         if (dur <= 0) {
@@ -3415,42 +3424,135 @@ public class EditorActivity extends Activity {
     // ====================================================================================
     // Файлы и импорт
     // ====================================================================================
-    /** Видео для окошка: тоже из галереи, одно. */
-    private void pickOverlay() {
+    /** Выбор источника: галерея (фото и видео телефона) или файлы (любые форматы, в том числе MOV с iPhone, AVI, MKV). */
+    private void pickSource(final boolean overlay) {
+        Ui.sheet(this, overlay ? "Видео для окошка" : "Добавить видео",
+                new int[]{R.drawable.ic_video, R.drawable.ic_folder},
+                new String[]{"Галерея", "Файлы"},
+                new String[]{"Видео с телефона", "Любые форматы: MOV с iPhone, AVI, MKV, WMV… Если файла нет в галерее — ищите здесь"},
+                null, -1, k -> {
+                    if (k == 0) openGallery(overlay);
+                    else openFiles(overlay);
+                });
+    }
+
+    private void openGallery(boolean overlay) {
         Intent i;
         if (android.os.Build.VERSION.SDK_INT >= 33) {
             i = new Intent(android.provider.MediaStore.ACTION_PICK_IMAGES);
             i.setType("video/*");
+            if (!overlay) i.putExtra(android.provider.MediaStore.EXTRA_PICK_IMAGES_MAX, android.provider.MediaStore.getPickImagesMaxLimit());
         } else {
             i = new Intent(Intent.ACTION_GET_CONTENT);
             i.setType("video/*");
-            i = Intent.createChooser(i, "Выберите видео из галереи");
+            if (!overlay) i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+            i = Intent.createChooser(i, "Выберите видео");
         }
         try {
-            startActivityForResult(i, REQ_OVERLAY);
+            startActivityForResult(i, overlay ? REQ_OVERLAY : REQ_VIDEO);
         } catch (Throwable t) {
-            Toast.makeText(this, "Не удалось открыть галерею", Toast.LENGTH_LONG).show();
+            openFiles(overlay);
         }
     }
 
-    /** Открывает галерею (системный выбор фото и видео), без файлового менеджера. */
-    private void pickVideo() {
-        Intent i;
-        if (android.os.Build.VERSION.SDK_INT >= 33) {
-            i = new Intent(android.provider.MediaStore.ACTION_PICK_IMAGES);
-            i.setType("video/*");
-            i.putExtra(android.provider.MediaStore.EXTRA_PICK_IMAGES_MAX, android.provider.MediaStore.getPickImagesMaxLimit());
-        } else {
-            i = new Intent(Intent.ACTION_GET_CONTENT);
-            i.setType("video/*");
-            i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
-            i = Intent.createChooser(i, "Выберите видео из галереи");
-        }
+    /** Файловый выбор без фильтра по типу: файлы с iPhone часто приходят с неизвестным типом и иначе были бы серыми. */
+    private void openFiles(boolean overlay) {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+        if (!overlay) i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
         try {
-            startActivityForResult(i, REQ_VIDEO);
+            startActivityForResult(i, overlay ? REQ_OVERLAY : REQ_VIDEO);
         } catch (Throwable t) {
-            Toast.makeText(this, "Не удалось открыть галерею", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "Не удалось открыть выбор файлов", Toast.LENGTH_LONG).show();
         }
+    }
+
+    private void pickOverlay() { pickSource(true); }
+
+    private void pickVideo() { pickSource(false); }
+
+    /** Открывает выбранные видео; те, что телефон не читает, предлагает перевести в MP4 через FFmpeg. */
+    private void importVideos(final List<Uri> uris) {
+        if (uris.isEmpty()) {
+            Toast.makeText(this, "Файл не выбран", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Toast.makeText(this, uris.size() == 1 ? "Открываю видео…" : "Открываю видео: " + uris.size(), Toast.LENGTH_SHORT).show();
+        pool.submit(() -> {
+            final List<Clip> loaded = new ArrayList<>();
+            final List<Uri> bad = new ArrayList<>();
+            final StringBuilder why = new StringBuilder();
+            for (Uri u : uris) {
+                try {
+                    loaded.add(loadClip(u));
+                } catch (Throwable t) {
+                    PerfMon.event("Не открылось: " + t);
+                    bad.add(u);
+                    if (why.length() == 0) why.append(t.getMessage());
+                }
+            }
+            ui.post(() -> {
+                if (!loaded.isEmpty()) addLoaded(loaded);
+                if (bad.isEmpty()) return;
+                String names = nameOf(bad.get(0)) + (bad.size() > 1 ? " и ещё " + (bad.size() - 1) : "");
+                if (!Convert.available()) {
+                    Toast.makeText(this, "Не удалось открыть «" + names + "»: " + why, Toast.LENGTH_LONG).show();
+                    return;
+                }
+                Ui.dialog(this).setTitle("Телефон не открывает «" + names + "»")
+                        .setMessage("Причина: " + why + "\n\nМожно перевести в обычный MP4 встроенным FFmpeg. Это займёт время (примерно как длина видео или меньше), оригинал не меняется.")
+                        .setPositiveButton("Перевести в MP4", (d, w) -> convertAndImport(bad, false))
+                        .setNegativeButton("Отмена", null).show();
+            });
+        });
+    }
+
+    private void addLoaded(List<Clip> loaded) {
+        Project.push();
+        boolean wasEmpty = Project.clips.isEmpty();
+        Project.clips.addAll(loaded);
+        if (wasEmpty) posUs = 0;
+        onClipsChanged();
+        if (app.autoRecognize) recognize(false);
+        else hint("hintAuto", "Нажмите «Авто» внизу — субтитры создадутся сами");
+    }
+
+    private void convertAndImport(final List<Uri> uris, final boolean overlay) {
+        showProgress("Создание MP4 из видео");
+        final Cancel cn = cancel;
+        pool.submit(() -> {
+            final List<Clip> loaded = new ArrayList<>();
+            String err = null;
+            for (int i = 0; i < uris.size(); i++) {
+                Uri u = uris.get(i);
+                final String tag = uris.size() > 1 ? (i + 1) + "/" + uris.size() + ": " : "";
+                try {
+                    long pt = PerfMon.begin("FFmpeg: " + nameOf(u));
+                    File f = Convert.convert(this, u, cn, (m, fr) -> progress(tag + m, fr));
+                    PerfMon.end(pt, "FFmpeg, файл " + (f.length() >> 20) + " МБ");
+                    final Uri fu = Uri.fromFile(f);
+                    final String nm = nameOf(u);
+                    if (overlay) {
+                        ui.post(() -> addOverlay(fu, nm));
+                    } else {
+                        Clip c = loadClip(fu);
+                        c.name = nm;
+                        loaded.add(c);
+                    }
+                } catch (java.util.concurrent.CancellationException ce) {
+                    err = null;
+                    break;
+                } catch (Throwable t) {
+                    err = t.getMessage();
+                    PerfMon.event("FFmpeg ошибка: " + t);
+                }
+            }
+            hideProgress();
+            final String e = err;
+            ui.post(() -> {
+                if (!loaded.isEmpty()) addLoaded(loaded);
+                if (e != null) Ui.dialog(this).setTitle("Не получилось перевести видео").setMessage(e).setPositiveButton("Понятно", null).show();
+            });
+        });
     }
 
     @Override
@@ -3468,28 +3570,7 @@ public class EditorActivity extends Activity {
                 } catch (Throwable ignored) {
                 }
             }
-            pool.submit(() -> {
-                final List<Clip> loaded = new ArrayList<>();
-                for (Uri u : uris) {
-                    try {
-                        loaded.add(loadClip(u));
-                    } catch (Throwable t) {
-                        final String m = t.getMessage();
-                        ui.post(() -> Toast.makeText(this, "Не удалось открыть видео: " + m, Toast.LENGTH_LONG).show());
-                    }
-                }
-                if (loaded.isEmpty()) return;
-                ui.post(() -> {
-                    Project.push();
-                    boolean wasEmpty = Project.clips.isEmpty();
-                    int from = Project.clips.size();
-                    Project.clips.addAll(loaded);
-                    if (wasEmpty) posUs = 0;
-                    onClipsChanged();
-                    if (app.autoRecognize) recognize(false);
-                    else hint("hintAuto", "Нажмите «Авто» внизу — субтитры создадутся сами");
-                });
-            });
+            importVideos(uris);
         } else if (req == REQ_MUSIC && data.getData() != null) {
             try {
                 getContentResolver().takePersistableUriPermission(data.getData(), Intent.FLAG_GRANT_READ_URI_PERMISSION);

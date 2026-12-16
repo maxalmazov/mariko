@@ -443,6 +443,7 @@ public class SettingsActivity extends Activity {
             }
         });
         bt.addView(verTv);
+        bt.addView(Ui.text(this, "Конвертация редких форматов: FFmpeg (ffmpeg.org) через FFmpegKit, лицензия LGPL 3.0.", 11, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 6, 0, 0));
         brandRow.addView(bt);
         c7.addView(brandRow);
         c7.addView(Ui.text(this, "Субтитры по голосу, монтаж и музыка. Всё работает на телефоне, без интернета.", 13, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 10, 0, 0));

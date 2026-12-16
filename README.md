@@ -19,6 +19,7 @@ aapt2, javac, d8, zipalign and apksigner.
 Expected layout next to `build.sh` (not stored in this repo):
 - `sdk/` with build-tools (`sdk/bt/android-15`) and platform (`sdk/pl/android-35/android.jar`)
 - `libs/` with `vosk`, `jna`, `sherpa` (sherpa-onnx) and `kotlin` jars and native libraries
+- `libs/ffmpeg/x/` — the unpacked `ffmpeg-kit-min-8.1.7.aar` from `dev.ffmpegkit-maintained` (LGPL-3.0, arm64-v8a only); used to convert formats the phone cannot decode
 - `app/assets/model/` with a Vosk model
 - an `autosubs.keystore` signing keystore (create your own with `keytool`)
 
