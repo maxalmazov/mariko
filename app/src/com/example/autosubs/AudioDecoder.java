@@ -143,8 +143,11 @@ public final class AudioDecoder {
             if (track < 0) return -1;
             ex.selectTrack(track);
             if (startUs > 0) ex.seekTo(startUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
-            dec = MediaCodec.createDecoderByType(fmt.getString(MediaFormat.KEY_MIME));
-            dec.configure(fmt, null, null, 0);
+            try {
+                dec = Media.openDecoder(fmt, null);
+            } catch (Throwable t) {
+                return -1;   // звук в формате, который телефон не декодирует: считаем, что звука нет
+            }
             dec.start();
 
             int ch = fmt.containsKey(MediaFormat.KEY_CHANNEL_COUNT) ? fmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT) : 2;

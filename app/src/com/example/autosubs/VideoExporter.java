@@ -276,8 +276,7 @@ public final class VideoExporter {
             }, new Handler(ht.getLooper()));
             decSurface = new Surface(st);
 
-            dec = MediaCodec.createDecoderByType(fmt.getString(MediaFormat.KEY_MIME));
-            dec.configure(fmt, decSurface, null, 0);
+            dec = Media.openDecoder(fmt, decSurface);
             dec.start();
 
             // матрица: единичный квадрат -> размер клипа, поворот, сдвиг области кадрирования в центр, вписывание в кадр
@@ -704,8 +703,7 @@ public final class VideoExporter {
                 }
             }, new Handler(ht.getLooper()));
             surf = new Surface(stex);
-            dec = MediaCodec.createDecoderByType(fmt.getString(MediaFormat.KEY_MIME));
-            dec.configure(fmt, surf, null, 0);
+            dec = Media.openDecoder(fmt, surf);
             dec.start();
         }
 

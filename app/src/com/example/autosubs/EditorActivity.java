@@ -2381,6 +2381,14 @@ public class EditorActivity extends Activity {
         } finally {
             try { r.release(); } catch (Throwable ignored) { }
         }
+        // проверка декодера и запасной способ узнать длину (MOV, MKV, WebM, Dolby Vision)
+        try {
+            Media.Info pi = Media.probe(this, u);
+            if (dur <= 0) dur = pi.durUs;
+        } catch (Throwable t) {
+            Toast.makeText(this, "Не удалось открыть видео: " + t.getMessage(), Toast.LENGTH_LONG).show();
+            return;
+        }
         if (dur <= 0) {
             Toast.makeText(this, "Не удалось прочитать видео", Toast.LENGTH_LONG).show();
             return;
@@ -3529,23 +3537,47 @@ public class EditorActivity extends Activity {
         return p == null ? "файл" : p;
     }
 
+    private static long num(String s, long def) {
+        try { return s == null ? def : Long.parseLong(s.trim()); } catch (Throwable t) { return def; }
+    }
+
+    /**
+     * Открывает видео. Сначала проверяем через MediaExtractor, что телефон сможет его декодировать
+     * (MOV, MKV, WebM, Dolby Vision, HDR…), затем берём сведения и превью. Если какое-то поле
+     * MediaMetadataRetriever не отдаёт (бывает у MOV), подставляем данные из MediaExtractor.
+     */
     private Clip loadClip(Uri u) throws Exception {
+        Media.Info pi = Media.probe(this, u);
         MediaMetadataRetriever r = new MediaMetadataRetriever();
+        boolean rok = true;
         try {
-            r.setDataSource(this, u);
-            if (!"yes".equals(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO)))
-                throw new Exception("в файле нет видео");
+            try {
+                r.setDataSource(this, u);
+            } catch (Throwable t) {
+                rok = false;
+            }
             Clip c = new Clip();
             c.uri = u;
             c.name = nameOf(u);
-            c.durationUs = Long.parseLong(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)) * 1000L;
+            long dms = rok ? num(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION), 0) : 0;
+            c.durationUs = dms > 0 ? dms * 1000L : pi.durUs;
+            if (c.durationUs <= 0) throw new Exception("не удалось узнать длину видео");
             c.srcDurUs = c.durationUs;
-            c.rawW = Integer.parseInt(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH));
-            c.rawH = Integer.parseInt(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT));
-            String rot = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION);
-            c.rot = rot == null ? 0 : ((Integer.parseInt(rot) % 360) + 360) % 360;
-            c.hasAudio = "yes".equals(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO));
-            c.thumb = OverlayFrames.frameAt(r, Math.min(500000L, c.durationUs / 2), MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 200);
+            c.rawW = (int) (rok ? num(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH), pi.w) : pi.w);
+            c.rawH = (int) (rok ? num(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT), pi.h) : pi.h);
+            long rot = rok ? num(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION), pi.rot) : pi.rot;
+            c.rot = (int) (((rot % 360) + 360) % 360);
+            c.hasAudio = pi.audio;
+            if (rok) {
+                try {
+                    c.thumb = OverlayFrames.frameAt(r, Math.min(500000L, c.durationUs / 2), MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 200);
+                } catch (Throwable ignored) {
+                }
+            }
+            if (c.thumb == null) {
+                c.thumb = Bitmap.createBitmap(32, 18, Bitmap.Config.ARGB_8888);
+                c.thumb.eraseColor(0xFF333344);
+            }
             PerfMon.event("Видео " + c.rawW + "×" + c.rawH + ", " + Ui.fmtClock(c.durationUs));
             return c;
         } finally {
