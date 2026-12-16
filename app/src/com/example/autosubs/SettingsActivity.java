@@ -31,6 +31,7 @@ public class SettingsActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        PerfMon.resume(this);
         section = keepOnce ? keepSection : 0;
         keepOnce = false;
         getWindow().setStatusBarColor(Ui.BG);
@@ -112,7 +113,7 @@ public class SettingsActivity extends Activity {
     private static boolean keepOnce = false;
     private int section = 0;
     private TextView titleView;
-    private static final String[] SECTION_TITLES = {"Настройки", "Распознавание речи", "Модели и диагностика", "Экспорт видео", "Оформление приложения", "Подсказки и стиль субтитров", "Память и проект", "О приложении", "Как пользоваться"};
+    private static final String[] SECTION_TITLES = {"Настройки", "Распознавание речи", "Модели и диагностика", "Экспорт видео", "Оформление приложения", "Подсказки и стиль субтитров", "Память и проект", "О приложении", "Как пользоваться", "Диагностика производительности"};
 
     private void open(int sec) {
         section = sec;
@@ -153,6 +154,7 @@ public class SettingsActivity extends Activity {
         menuRow(5, "Подсказки и стиль субтитров", prefs.hints ? "Подсказки включены" : "Подсказки выключены");
         menuRow(6, "Память и проект", "Временные файлы: " + mb(size(getCacheDir())));
         menuRow(7, "О приложении", "Версия, лицензия");
+        if (PerfMon.unlocked(this)) menuRow(9, "Диагностика производительности", PerfMon.running() ? "Идёт запись" : "Для разработчика");
     }
 
     private void render() {
@@ -358,6 +360,56 @@ public class SettingsActivity extends Activity {
             for (String[] it : g) guideItem(it[0], it[1]);
         }
 
+        if (section == 9) {
+            LinearLayout c9 = card("Запись");
+            c9.addView(Ui.switchRow(this, "Записывать производительность", "Память, процессор, плавность, время операций", PerfMon.enabled(this), v -> {
+                PerfMon.setEnabled(this, v);
+                render();
+            }));
+            final TextView live = Ui.text(this, PerfMon.live(), 13, Ui.TEXT, false);
+            c9.addView(live, Ui.lp(this, -2, -2, 0, 10, 0, 0));
+            final Runnable upd = new Runnable() {
+                @Override public void run() {
+                    if (section != 9 || isFinishing()) return;
+                    live.setText(PerfMon.live());
+                    live.postDelayed(this, 1000);
+                }
+            };
+            live.post(upd);
+            c9.addView(Ui.text(this, "Как пользоваться: включите запись, вернитесь в редактор и сделайте обычный сценарий: загрузите длинное видео, распознайте речь, поиграйте предпросмотр, сделайте экспорт. Затем вернитесь сюда и скопируйте отчёт.", 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 10, 0, 0));
+            LinearLayout c9b = card("Отчёт");
+            c9b.addView(Ui.primaryButton(this, "Скопировать отчёт", v -> {
+                android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("Mariko perf", PerfMon.report(this)));
+                Toast.makeText(this, "Отчёт скопирован", Toast.LENGTH_SHORT).show();
+            }));
+            c9b.addView(Ui.actionChip(this, R.drawable.ic_export, "Поделиться отчётом", false, v -> {
+                android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_SEND);
+                i.setType("text/plain");
+                i.putExtra(android.content.Intent.EXTRA_TEXT, PerfMon.report(this));
+                startActivity(android.content.Intent.createChooser(i, "Отчёт Mariko"));
+            }), Ui.lp(this, -1, -2, 0, 8, 0, 0));
+            c9b.addView(Ui.actionChip(this, R.drawable.ic_list, "Показать отчёт", false, v -> {
+                ScrollView sv = new ScrollView(this);
+                TextView tv = Ui.text(this, PerfMon.report(this), 11, Ui.TEXT, false);
+                tv.setTypeface(android.graphics.Typeface.MONOSPACE);
+                tv.setTextIsSelectable(true);
+                int p = Ui.dp(this, 16);
+                tv.setPadding(p, p / 2, p, 0);
+                sv.addView(tv);
+                Ui.dialog(this).setTitle("Отчёт").setView(sv).setPositiveButton("Закрыть", null).show();
+            }), Ui.lp(this, -1, -2, 0, 8, 0, 0));
+            c9b.addView(Ui.actionChip(this, R.drawable.ic_delete, "Очистить данные", true, v -> {
+                PerfMon.clear();
+                render();
+            }), Ui.lp(this, -1, -2, 0, 8, 0, 0));
+            c9b.addView(Ui.actionChip(this, R.drawable.ic_close, "Спрятать раздел", false, v -> {
+                PerfMon.setEnabled(this, false);
+                PerfMon.setUnlocked(this, false);
+                open(0);
+            }), Ui.lp(this, -1, -2, 0, 8, 0, 0));
+        }
+
         if (section == 7) {
         LinearLayout c7 = card("О приложении");
         LinearLayout brandRow = new LinearLayout(this);
@@ -375,7 +427,22 @@ public class SettingsActivity extends Activity {
             android.content.pm.PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
             ver = pi.versionName + " (сборка " + pi.versionCode + ")";
         } catch (Throwable ignored) { }
-        bt.addView(Ui.text(this, "Версия " + ver, 13, Ui.TEXT2, false));
+        TextView verTv = Ui.text(this, "Версия " + ver, 13, Ui.TEXT2, false);
+        final int[] taps = {0};
+        verTv.setOnClickListener(v -> {
+            if (PerfMon.unlocked(this)) {
+                open(9);
+                return;
+            }
+            if (++taps[0] >= 7) {
+                PerfMon.setUnlocked(this, true);
+                Toast.makeText(this, "Открыт раздел «Диагностика производительности»", Toast.LENGTH_SHORT).show();
+                open(9);
+            } else if (taps[0] >= 4) {
+                Toast.makeText(this, "Ещё " + (7 - taps[0]), Toast.LENGTH_SHORT).show();
+            }
+        });
+        bt.addView(verTv);
         brandRow.addView(bt);
         c7.addView(brandRow);
         c7.addView(Ui.text(this, "Субтитры по голосу, монтаж и музыка. Всё работает на телефоне, без интернета.", 13, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 10, 0, 0));

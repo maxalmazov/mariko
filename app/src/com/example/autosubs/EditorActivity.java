@@ -149,6 +149,8 @@ public class EditorActivity extends Activity {
         Ui.initFonts(this);
         themeAtCreate = Ui.themeIdx;
         OverlayFrames.init(this);
+        FilmStrip.init(this);
+        FilmStrip.onUpdate = () -> runOnUiThread(() -> { if (timeline != null) timeline.postInvalidate(); });
         cleanAudioCache();
         OverlayFrames.onFrame = () -> runOnUiThread(() -> { if (stage != null) stage.ov.invalidate(); });
         getWindow().setStatusBarColor(Ui.BG);
@@ -466,6 +468,7 @@ public class EditorActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        PerfMon.resume(this);
         Ui.applyTheme(this);
         if (getSharedPreferences("ui", MODE_PRIVATE).getBoolean("tourPending", false)) {
             getSharedPreferences("ui", MODE_PRIVATE).edit().putBoolean("tourPending", false).apply();
@@ -685,6 +688,16 @@ public class EditorActivity extends Activity {
         ui.removeCallbacks(tick);
     }
 
+    @Override public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        PerfMon.event("Система просит освободить память, уровень " + level);
+    }
+
+    @Override public void onLowMemory() {
+        super.onLowMemory();
+        PerfMon.event("МАЛО ПАМЯТИ (onLowMemory)");
+    }
+
     /**
      * Звук для экспорта хранится в кэше как несжатый PCM (≈10 МБ на минуту). Файлы старых частей и обрезок окошек
      * раньше копились до ручной очистки: на длинных видео это гигабайты. Удаляем всё, на что проект уже не ссылается.
@@ -712,6 +725,7 @@ public class EditorActivity extends Activity {
         pool.shutdown();
         Project.onChange = null;
         OverlayFrames.onFrame = null;
+        FilmStrip.onUpdate = null;
         OverlayFrames.release();
         ui.removeCallbacks(tick);
         abortRecording();
@@ -806,8 +820,11 @@ public class EditorActivity extends Activity {
             pickVideo();
             return;
         }
-        if (player.isPlaying()) player.pause();
-        else {
+        if (player.isPlaying()) {
+            player.pause();
+            PerfMon.event("Пауза");
+        } else {
+            PerfMon.event("Пуск с " + Ui.fmtHund(posUs));
             hideKeyboard();
             player.play();
             ui.removeCallbacks(tick);
@@ -1071,7 +1088,7 @@ public class EditorActivity extends Activity {
             Toast.makeText(this, "Сначала создайте субтитры: слова-паразиты ищутся по ним", Toast.LENGTH_LONG).show();
             return;
         }
-        final java.util.Set<String> all = new java.util.HashSet<>(java.util.Arrays.asList(SmartCut.FILLERS));
+        final java.util.Set<String> all = SmartCut.allFillers();
         final java.util.Map<String, Integer> counts = new java.util.LinkedHashMap<>();
         for (Clip c : Project.clips) for (SmartCut.Hit h : SmartCut.findFillers(c.cues, all)) {
             Integer n = counts.get(h.word);
@@ -1081,14 +1098,24 @@ public class EditorActivity extends Activity {
             Toast.makeText(this, "Слов-паразитов в субтитрах не нашла", Toast.LENGTH_LONG).show();
             return;
         }
-        final String[] words = counts.keySet().toArray(new String[0]);
+        // сначала явные паразиты (включены), потом слова, которые часто нужны по смыслу (выключены)
+        List<String> order = new ArrayList<>(counts.keySet());
+        java.util.Collections.sort(order, (x, y) -> {
+            boolean wx = SmartCut.isWeak(x), wy = SmartCut.isWeak(y);
+            if (wx != wy) return wx ? 1 : -1;
+            return counts.get(y) - counts.get(x);
+        });
+        final String[] words = order.toArray(new String[0]);
         final String[] labels = new String[words.length];
         final boolean[] on = new boolean[words.length];
+        boolean anyWeak = false;
         for (int i = 0; i < words.length; i++) {
-            labels[i] = "«" + words[i] + "» — " + counts.get(words[i]) + " раз";
-            on[i] = true;
+            boolean weak = SmartCut.isWeak(words[i]);
+            anyWeak |= weak;
+            labels[i] = (words[i].equals(SmartCut.HESITATION) ? words[i] : "«" + words[i] + "»") + " — " + counts.get(words[i]) + " раз" + (weak ? " (часто по смыслу)" : "");
+            on[i] = !weak;
         }
-        Ui.dialog(this).setTitle("Какие слова убрать?")
+        Ui.dialog(this).setTitle(anyWeak ? "Какие слова убрать? Помеченные «по смыслу» проверьте сами" : "Какие слова убрать?")
                 .setMultiChoiceItems(labels, on, (d, i, c) -> on[i] = c)
                 .setPositiveButton("Дальше", (d, w) -> {
                     java.util.Set<String> en = new java.util.HashSet<>();
@@ -1524,7 +1551,9 @@ public class EditorActivity extends Activity {
             try {
                 progress("извлекаю звук…", 0f);
                 AudioDecoder.ensureAudioPcm(this, a, cn);
+                long pt = PerfMon.begin("Распознавание дорожки");
                 final List<Cue> cues = SpeechEngine.transcribe(this, a.pcm, cn, maxChars, this::progress);
+                PerfMon.end(pt, "Распознавание дорожки: " + cues.size() + " субтитров" + PerfMon.speed(a.durUs, pt));
                 hideProgress();
                 ui.post(() -> {
                     Project.push();
@@ -3517,6 +3546,7 @@ public class EditorActivity extends Activity {
             c.rot = rot == null ? 0 : ((Integer.parseInt(rot) % 360) + 360) % 360;
             c.hasAudio = "yes".equals(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO));
             c.thumb = OverlayFrames.frameAt(r, Math.min(500000L, c.durationUs / 2), MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 200);
+            PerfMon.event("Видео " + c.rawW + "×" + c.rawH + ", " + Ui.fmtClock(c.durationUs));
             return c;
         } finally {
             r.release();
@@ -3691,8 +3721,12 @@ public class EditorActivity extends Activity {
                     final Clip cl = todo.get(i);
                     final String tag = todo.size() > 1 ? "Часть " + (i + 1) + "/" + todo.size() + ": " : "";
                     progress(tag + "извлекаю звук…", 0f);
+                    long pt0 = PerfMon.begin("Извлечение звука, часть " + (i + 1));
                     AudioDecoder.ensureClipPcm(this, cl, cn);
+                    PerfMon.end(pt0, "Извлечение звука" + PerfMon.speed(cl.durationUs, pt0));
+                    long pt = PerfMon.begin("Распознавание (" + SpeechEngine.modelTitle(this) + ")");
                     final List<Cue> cues = SpeechEngine.transcribe(this, cl.pcm, cn, maxChars, (msg, f) -> progress(tag + msg, f));
+                    PerfMon.end(pt, "Распознавание: " + cues.size() + " субтитров" + PerfMon.speed(cl.durationUs, pt));
                     ui.post(() -> cl.cues = cues);
                 }
                 hideProgress();
@@ -3836,7 +3870,9 @@ public class EditorActivity extends Activity {
                 VideoExporter ex = new VideoExporter(this, clips, st, burn, auds, stks, ov, asp, 480, cn);
                 ex.setBitrateLevel(0);
                 ex.setFps(24);
+                long pt = PerfMon.begin("Проверка 480p");
                 final File out = ex.export(this::progress);
+                PerfMon.end(pt, "Проверка 480p" + PerfMon.speed(total(), pt));
                 hideProgress();
                 ui.post(() -> showCheckPlayer(out));
             } catch (Throwable t) {
@@ -3893,7 +3929,9 @@ public class EditorActivity extends Activity {
                 VideoExporter ex = new VideoExporter(this, clips, st, burn, auds, stks, ov, asp, qual, cn);
                 ex.setBitrateLevel(app.bitrateLevel);
                 ex.setFps(fpsv);
+                long pt = PerfMon.begin("Экспорт " + qual + "p " + fpsv + " к/с");
                 tmp = ex.export(this::progress);
+                PerfMon.end(pt, "Экспорт " + qual + "p, файл " + (tmp.length() >> 20) + " МБ" + PerfMon.speed(total(), pt));
                 progress("Сохранение файла…", 0.99f);
                 try (InputStream in = new FileInputStream(tmp);
                      OutputStream out = getContentResolver().openOutputStream(target, "w")) {

@@ -15,7 +15,39 @@ public final class SmartCut {
     private SmartCut() {}
 
     /** Слова, которые чаще всего мешают. Список короткий и осторожный: «ну», «вот» и «значит» в него не входят, они бывают нужными. */
-    public static final String[] FILLERS = {"э", "эм", "ээ", "эээ", "мм", "ммм", "эмм", "типа", "короче", "как бы", "в общем-то", "так сказать"};
+    /** Все запинки (э-э, м-м, а-а, ну-у…) собираются под одним названием. */
+    public static final String HESITATION = "э-э / м-м / а-а (запинки)";
+
+    /** Почти всегда паразиты: по умолчанию включены. */
+    public static final String[] FILLERS = {HESITATION,
+            "типа", "тип", "короче", "короче говоря", "как бы", "как бы так", "в общем", "в общем-то", "вообщем", "так сказать",
+            "это самое", "как его", "как ее", "ну типа", "ну короче", "ну вот", "ну как бы", "ну это",
+            "собственно", "собственно говоря", "по сути", "по сути дела", "грубо говоря", "скажем так", "честно говоря",
+            "в принципе", "вроде как", "как бы вот", "блин", "походу", "прикинь", "слышь", "ваще", "типо", "короч"};
+
+    /** Часто нужны по смыслу: показываются, но по умолчанию выключены. */
+    public static final String[] WEAK = {"ну", "вот", "это", "значит", "вообще", "на самом деле", "то есть", "получается",
+            "просто", "реально", "буквально", "кстати", "слушай", "смотри", "понимаешь", "знаешь", "видишь", "ладно", "ага",
+            "угу", "допустим", "так", "вроде", "в целом", "конкретно", "чисто", "щас", "как это", "как бы сказать", "что называется"};
+
+    /** Все фразы для поиска. */
+    public static java.util.Set<String> allFillers() {
+        java.util.Set<String> s = new java.util.LinkedHashSet<>(java.util.Arrays.asList(FILLERS));
+        s.addAll(java.util.Arrays.asList(WEAK));
+        return s;
+    }
+
+    public static boolean isWeak(String name) {
+        for (String w : WEAK) if (w.equals(name)) return true;
+        return false;
+    }
+
+    /** «эээ», «э-э-э», «ммм», «хм», «а-а-а», «ну-у», «ыы»: звуки-запинки любой длины. */
+    static boolean isHesitation(String w) {
+        String t = w.replace("-", "");
+        if (t.isEmpty()) return false;
+        return t.matches("э+м*|м+|ы+|х+м+|г+м+|кх+м*|а{2,}м*|у{2,}|о{2,}|ну{2,}|э+х*|ам{2,}|мх+");
+    }
 
     /** Диапазон внутри клипа, мкс. */
     public static final class Range {
@@ -95,7 +127,10 @@ public final class SmartCut {
     }
 
     private static String norm(String w) {
-        return w.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\-]", "");
+        String n = w.toLowerCase(Locale.ROOT).replace('ё', 'е').replaceAll("[^\\p{L}\\-]", "");
+        while (n.startsWith("-")) n = n.substring(1);
+        while (n.endsWith("-")) n = n.substring(0, n.length() - 1);
+        return n;
     }
 
     /** Ищет слова-паразиты в субтитрах клипа. Двухсловные («как бы») тоже. */
@@ -107,15 +142,22 @@ public final class SmartCut {
             if (st.length != w.length) continue;
             for (int i = 0; i < w.length; i++) {
                 String one = norm(w[i]);
+                if (one.isEmpty()) continue;
                 String two = i + 1 < w.length ? one + " " + norm(w[i + 1]) : null;
+                String three = i + 2 < w.length ? two + " " + norm(w[i + 2]) : null;
                 int take = 0;
                 String name = null;
-                if (two != null && enabled.contains(two)) { take = 2; name = two; }
+                // сначала самая длинная фраза: «ну как бы» раньше, чем «ну»
+                if (three != null && enabled.contains(three)) { take = 3; name = three; }
+                else if (two != null && enabled.contains(two)) { take = 2; name = two; }
+                else if (isHesitation(one) && enabled.contains(HESITATION)) { take = 1; name = HESITATION; }
                 else if (enabled.contains(one)) { take = 1; name = one; }
                 if (take == 0) continue;
                 long s = st[i];
                 long nextStart = i + take < w.length ? st[i + take] : c.endUs;
-                long e = Math.min(nextStart, s + wordLenUs(take == 2 ? w[i] + w[i + 1] : w[i]));
+                StringBuilder joined = new StringBuilder();
+                for (int q = 0; q < take; q++) joined.append(w[i + q]);
+                long e = Math.min(nextStart, s + wordLenUs(joined.toString()));
                 hits.add(new Hit(c, i, name, s, e));
                 i += take - 1;
             }

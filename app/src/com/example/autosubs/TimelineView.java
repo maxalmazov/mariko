@@ -66,6 +66,7 @@ public class TimelineView extends View {
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint tp = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF r = new RectF();
+    private final RectF tile = new RectF();
     private final Path clipPath = new Path();
     private final ScaleGestureDetector sgd;
     private final float slop, dp;
@@ -295,7 +296,12 @@ public class TimelineView extends View {
                 float x = r.left;
                 if (x < -tw) x += (float) Math.floor((-tw - x) / tw) * tw;
                 for (; x < Math.min(r.right, w + tw); x += tw) {
-                    cv.drawBitmap(t, null, new RectF(x, r.top, x + tw, r.bottom), null);
+                    // кадр из того места исходного файла, которое попадает в середину плитки
+                    long local = (long) ((x + tw / 2 - x0) / pxPerSec * 1e6);
+                    long src = c.srcStartUs + (long) (Math.max(0, Math.min(c.durationUs, local)) * (double) c.speed);
+                    Bitmap f = FilmStrip.frame(c.uri, src);
+                    tile.set(x, r.top, x + tw, r.bottom);
+                    cv.drawBitmap(f != null ? f : t, null, tile, null);
                 }
                 p.setColor(0x55000000);
                 cv.drawRect(r, p);
@@ -401,7 +407,14 @@ public class TimelineView extends View {
                 float tw = ovH() * t.getWidth() / t.getHeight();
                 float x = r.left;
                 if (x < -tw) x += (float) Math.floor((-tw - x) / tw) * tw;
-                for (; x < Math.min(r.right, w + tw); x += tw) cv.drawBitmap(t, null, new RectF(x, r.top, x + tw, r.bottom), null);
+                for (; x < Math.min(r.right, w + tw); x += tw) {
+                    long local = (long) ((x + tw / 2 - x0) / pxPerSec * 1e6);
+                    if (a.loop && a.durUs > 0) local %= a.durUs;
+                    long src = a.inUs + (long) (Math.max(0, Math.min(a.durUs, local)) * (double) a.speed);
+                    Bitmap f = FilmStrip.frame(a.uri, src);
+                    tile.set(x, r.top, x + tw, r.bottom);
+                    cv.drawBitmap(f != null ? f : t, null, tile, null);
+                }
                 p.setColor(0x66000000);
                 cv.drawRect(r, p);
                 cv.restore();
