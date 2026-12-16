@@ -141,7 +141,11 @@ public final class Project {
         for (AudioItem a : audios) { sn.audioRefs.add(a); sn.audios.add(a.copy()); }
         for (Sticker s : stickers) { sn.stickerRefs.add(s); sn.stickers.add(s.copy()); }
         undo.push(sn);
-        while (undo.size() > 25) undo.removeLast();
+        // в длинном проекте каждый снимок тяжёлый (все субтитры со словами): храним меньше шагов
+        int cues = 0;
+        for (Clip c : clips) cues += c.cues.size();
+        int max = cues > 3000 ? 8 : cues > 1200 ? 15 : 25;
+        while (undo.size() > max) undo.removeLast();
     }
 
     public static boolean pop() {

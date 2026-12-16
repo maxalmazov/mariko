@@ -42,8 +42,32 @@ final class OverlayFrames {
         MAP.clear();
     }
 
+    /**
+     * Кадр видео не больше maxSide по большей стороне. На Android 8.1+ телефон сразу декодирует уменьшенный кадр,
+     * иначе кадр 4K (≈33 МБ) создавался бы целиком ради превью в пару сотен пикселей.
+     */
+    static Bitmap frameAt(MediaMetadataRetriever r, long tUs, int option, int maxSide) {
+        Bitmap f;
+        if (android.os.Build.VERSION.SDK_INT >= 27) {
+            f = r.getScaledFrameAtTime(tUs, option, maxSide, maxSide);
+            if (f != null) return f;
+        }
+        f = r.getFrameAtTime(tUs, option);
+        if (f == null) return null;
+        float k = Math.min(1f, maxSide / (float) Math.max(f.getWidth(), f.getHeight()));
+        if (k >= 1f) return f;
+        Bitmap s = Bitmap.createScaledBitmap(f, Math.max(1, Math.round(f.getWidth() * k)), Math.max(1, Math.round(f.getHeight() * k)), true);
+        if (s != f) f.recycle();
+        return s;
+    }
+
+    private static final Bitmap[] PLACEHOLDER = new Bitmap[3];
+
     private static Bitmap placeholder(int shape) {
+        int k = Math.max(0, Math.min(2, shape));
+        if (PLACEHOLDER[k] != null) return PLACEHOLDER[k];
         Bitmap b = Bitmap.createBitmap(160, 90, Bitmap.Config.ARGB_8888);
+        PLACEHOLDER[k] = b;
         Canvas cv = new Canvas(b);
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         p.setColor(0xFF2A2D38);
@@ -93,9 +117,12 @@ final class OverlayFrames {
                     long t = want;
                     if (a.loop && a.durUs > 0) t = want % a.durUs;
                     t = Math.round(Math.min(t, Math.max(0, a.durUs - 1)) * (double) a.speed) + a.inUs;
-                    Bitmap f = fs.r.getFrameAtTime(t, MediaMetadataRetriever.OPTION_CLOSEST);
+                    // окошко на экране не больше ~360 px: берём кадр с запасом на обрезку, а не в полном размере
+                    Bitmap f = frameAt(fs.r, t, MediaMetadataRetriever.OPTION_CLOSEST, 720);
                     if (f != null) {
-                        fs.last = shaped(f, fs.shape, a.filter, a.filterPct, a.cropL, a.cropT, a.cropR, a.cropB);
+                        Bitmap sh = shaped(f, fs.shape, a.filter, a.filterPct, a.cropL, a.cropT, a.cropR, a.cropB);
+                        if (sh != f) f.recycle();
+                        fs.last = sh;
                         fs.lastT = want;
                         Runnable r = onFrame;
                         if (r != null) r.run();

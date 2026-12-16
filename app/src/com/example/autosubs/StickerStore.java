@@ -59,7 +59,16 @@ public final class StickerStore {
 
     public static final String[] ANIM_NAMES = {"Без анимации", "Прыжок", "Качание", "Пульс", "Вращение", "Парение", "Появление", "Дрожь"};
 
-    private static final LruCache<String, Bitmap> CACHE = new LruCache<>(64);
+    /** Кэш картинок по объёму памяти (КБ), а не по штукам: 64 картинки по 512 px — это уже 64 МБ. */
+    private static final LruCache<String, Bitmap> CACHE = new LruCache<String, Bitmap>(
+            (int) Math.min(32 * 1024, Runtime.getRuntime().maxMemory() / 1024 / 10)) {
+        @Override protected int sizeOf(String k, Bitmap b) { return Math.max(1, b.getByteCount() / 1024); }
+    };
+
+    /** Размер картинки с шагом 32 px: при щипке не плодим десятки почти одинаковых копий. */
+    public static int bucket(int px) {
+        return Math.max(64, Math.min(512, (px + 31) / 32 * 32));
+    }
 
     public static String emojiKey(String e) { return "e:" + e; }
 
@@ -156,7 +165,10 @@ public final class StickerStore {
         long total;
     }
 
-    private static final Map<String, Gif> GIFS = new HashMap<>();
+    /** Держим в памяти не больше 4 GIF: каждый — это все его кадры. */
+    private static final Map<String, Gif> GIFS = new java.util.LinkedHashMap<String, Gif>(8, 0.75f, true) {
+        @Override protected boolean removeEldestEntry(Map.Entry<String, Gif> e) { return size() > 4; }
+    };
 
     private static synchronized Gif gif(String key) throws Exception {
         Gif g = GIFS.get(key);

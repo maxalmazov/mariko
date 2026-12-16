@@ -506,12 +506,13 @@ public final class VideoExporter {
                 }
                 continue;
             }
-            int px = Math.max(64, Math.min(512, Math.round(ev[2] * W)));
+            int px = StickerStore.bucket(Math.round(ev[2] * W));
             long tl = globalUs - st.startUs;
             int fi = StickerStore.frameIndex(st.key, tl);
-            String ck = st.id + "@" + px;
+            // одна текстура на стикер: раньше при изменении размера по ключам на каждый кадр создавалась новая
+            String ck = String.valueOf(st.id);
             int[] t = stkTex.get(ck);
-            if (t == null || t[3] != fi) {
+            if (t == null || t[3] != fi || t[4] != px) {
                 Bitmap bm = StickerStore.frame(st.key, px, tl);
                 if (t == null) {
                     int[] id = new int[1];
@@ -521,7 +522,7 @@ public final class VideoExporter {
                     GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR);
                     GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE);
                     GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE);
-                    t = new int[]{id[0], 0, 0, -1};
+                    t = new int[]{id[0], 0, 0, -1, -1};
                     stkTex.put(ck, t);
                 }
                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, t[0]);
@@ -529,6 +530,7 @@ public final class VideoExporter {
                 t[1] = bm.getWidth();
                 t[2] = bm.getHeight();
                 t[3] = fi;
+                t[4] = px;
             }
             StickerStore.anim(st.anim, tl, anim4);
             float w = ev[2] * W * anim4[2], h = w * t[2] / t[1];

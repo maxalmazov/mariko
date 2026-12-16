@@ -74,6 +74,7 @@ public final class Drafts {
     }
 
     public static void remove(Context c, String id) {
+        flush();
         fileOf(c, id).delete();
         thumbOf(c, id).delete();
         if (id.equals(sp(c).getString("cur", null))) setCur(c, null);
@@ -87,6 +88,7 @@ public final class Drafts {
 
     /** Все проекты, новые сверху. */
     public static java.util.List<Info> list(Context c) {
+        flush();
         curId(c);
         java.util.List<Info> out = new java.util.ArrayList<>();
         File[] fs = dir(c).listFiles((d, n) -> n.endsWith(".json"));
@@ -119,6 +121,7 @@ public final class Drafts {
     }
 
     public static void rename(Context c, String id, String name) {
+        flush();
         try {
             File f = fileOf(c, id);
             JSONObject r;
@@ -217,6 +220,17 @@ public final class Drafts {
     }
 
     /** Сохраняет черновик, если в проекте что-то есть. Пустой проект черновик не затирает. */
+    /** Запись на диск идёт в фоне: в длинном проекте JSON большой, и запись на главном потоке давала бы подтормаживания. */
+    private static final java.util.concurrent.ExecutorService IO = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private static volatile java.util.concurrent.Future<?> pending;
+
+    /** Дождаться фоновой записи (перед чтением списка, переименованием, открытием). */
+    public static void flush() {
+        java.util.concurrent.Future<?> f = pending;
+        if (f == null) return;
+        try { f.get(3, java.util.concurrent.TimeUnit.SECONDS); } catch (Throwable ignored) { }
+    }
+
     public static void save(Context c, long posUs) {
         if (Project.clips.isEmpty()) return;
         try {
@@ -225,19 +239,24 @@ public final class Drafts {
                 id = "p" + System.currentTimeMillis();
                 sp(c).edit().putString("cur", id).apply();
             }
-            byte[] b = toJson(posUs).getBytes("UTF-8");
-            File tmp = new File(c.getFilesDir(), "draft.tmp");
-            try (FileOutputStream os = new FileOutputStream(tmp)) {
-                os.write(b);
-            }
-            tmp.renameTo(fileOf(c, id));
-            File th = thumbOf(c, id);
-            Clip first = Project.clips.get(0);
-            if (!th.exists() && first.thumb != null) {
-                try (FileOutputStream os = new FileOutputStream(th)) {
-                    first.thumb.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, os);
+            final byte[] b = toJson(posUs).getBytes("UTF-8");   // снимок состояния — сразу, на текущем потоке
+            final File dst = fileOf(c, id), th = thumbOf(c, id);
+            final File tmp = new File(c.getFilesDir(), "draft.tmp");
+            final android.graphics.Bitmap thumb = th.exists() ? null : Project.clips.get(0).thumb;
+            pending = IO.submit(() -> {
+                try {
+                    try (FileOutputStream os = new FileOutputStream(tmp)) {
+                        os.write(b);
+                    }
+                    tmp.renameTo(dst);
+                    if (thumb != null && !thumb.isRecycled() && !th.exists()) {
+                        try (FileOutputStream os = new FileOutputStream(th)) {
+                            thumb.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, os);
+                        }
+                    }
+                } catch (Throwable ignored) {
                 }
-            }
+            });
         } catch (Throwable ignored) {
         }
     }
@@ -271,6 +290,7 @@ public final class Drafts {
      * @return позиция на таймлайне
      */
     public static long restore(Context c, ClipLoader loader, StringBuilder problems) throws Exception {
+        flush();
         JSONObject r = new JSONObject(read(c));
         curName = r.optString("name", "");
         if (curName.isEmpty()) curName = null;

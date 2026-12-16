@@ -415,9 +415,26 @@ public final class StickerArt {
     private static final int[] CONF = {0xFFFF3B5C, 0xFFFFD43B, 0xFF2EC27E, 0xFF7B4DFF, 0xFFFF5FB5, 0xFF38BDF8};
 
     /** Кадр анимированного стикера в момент tUs. Зациклен, фон прозрачный. */
+    /** Холст для кадров анимации: один на поток и размер, чтобы не создавать новую картинку 60 раз в секунду. */
+    private static final ThreadLocal<java.util.HashMap<String, Bitmap>> ANIM_BUF = new ThreadLocal<java.util.HashMap<String, Bitmap>>() {
+        @Override protected java.util.HashMap<String, Bitmap> initialValue() { return new java.util.HashMap<>(); }
+    };
+
+    /** Кадр анимированного стикера. Возвращаемая картинка переиспользуется следующим вызовом с тем же размером. */
     public static Bitmap animated(String name, int px, long tUs) {
         int S = Math.max(64, px);
-        Bitmap out = Bitmap.createBitmap(S, S, Bitmap.Config.ARGB_8888);
+        java.util.HashMap<String, Bitmap> buf = ANIM_BUF.get();
+        String bk = name + "@" + S;
+        Bitmap out = buf.get(bk);
+        if (out == null || out.isRecycled()) {
+            if (buf.size() > 12) {   // размеров накопилось много (щипок): старые не нужны
+                buf.clear();
+            }
+            out = Bitmap.createBitmap(S, S, Bitmap.Config.ARGB_8888);
+            buf.put(bk, out);
+        } else {
+            out.eraseColor(0);
+        }
         Canvas c = new Canvas(out);
         double t = tUs / 1e6;
         float u = S / 100f;

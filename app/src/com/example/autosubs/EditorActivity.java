@@ -134,8 +134,9 @@ public class EditorActivity extends Activity {
 
     private final Runnable tick = new Runnable() {
         @Override public void run() {
-            if (player.isPlaying()) setPos(player.positionUs(), true);
-            ui.postDelayed(this, 33);
+            boolean on = player.isPlaying();
+            if (on) setPos(player.positionUs(), true);
+            ui.postDelayed(this, on ? 33 : 300);   // на паузе не будим процессор 30 раз в секунду
         }
     };
 
@@ -148,6 +149,7 @@ public class EditorActivity extends Activity {
         Ui.initFonts(this);
         themeAtCreate = Ui.themeIdx;
         OverlayFrames.init(this);
+        cleanAudioCache();
         OverlayFrames.onFrame = () -> runOnUiThread(() -> { if (stage != null) stage.ov.invalidate(); });
         getWindow().setStatusBarColor(Ui.BG);
         getWindow().setNavigationBarColor(Ui.BG);
@@ -683,8 +685,31 @@ public class EditorActivity extends Activity {
         ui.removeCallbacks(tick);
     }
 
+    /**
+     * Звук для экспорта хранится в кэше как несжатый PCM (≈10 МБ на минуту). Файлы старых частей и обрезок окошек
+     * раньше копились до ручной очистки: на длинных видео это гигабайты. Удаляем всё, на что проект уже не ссылается.
+     */
+    private void cleanAudioCache() {
+        final java.util.HashSet<String> keep = new java.util.HashSet<>();
+        for (Clip c : Project.clips) if (c.pcm != null) keep.add(c.pcm.getName());
+        for (AudioItem a : Project.audios) if (a.pcm != null) keep.add(a.pcm.getName());
+        final File dir = getCacheDir();
+        pool.submit(() -> {
+            File[] fs = dir.listFiles();
+            if (fs == null) return;
+            for (File f : fs) {
+                String n = f.getName();
+                boolean audio = (n.startsWith("clip_") || n.startsWith("audio_")) && (n.endsWith(".pcm") || n.endsWith(".src"));
+                if (audio && !keep.contains(n)) f.delete();
+            }
+        });
+    }
+
     @Override protected void onDestroy() {
         super.onDestroy();
+        // все отложенные задачи держат ссылку на экран: без этого после смены темы старый экран оставался в памяти
+        ui.removeCallbacksAndMessages(null);
+        pool.shutdown();
         Project.onChange = null;
         OverlayFrames.onFrame = null;
         OverlayFrames.release();
@@ -785,6 +810,8 @@ public class EditorActivity extends Activity {
         else {
             hideKeyboard();
             player.play();
+            ui.removeCallbacks(tick);
+            ui.post(tick);
         }
         updatePlayUi();
     }
@@ -1286,10 +1313,8 @@ public class EditorActivity extends Activity {
             MediaMetadataRetriever r = new MediaMetadataRetriever();
             try {
                 r.setDataSource(this, c.uri);
-                Bitmap f = r.getFrameAtTime(srcTime, MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
-                if (f != null) {
-                    float k = Math.min(1f, 1280f / Math.max(f.getWidth(), f.getHeight()));
-                    final Bitmap bm = k < 1f ? Bitmap.createScaledBitmap(f, Math.round(f.getWidth() * k), Math.round(f.getHeight() * k), true) : f;
+                final Bitmap bm = OverlayFrames.frameAt(r, srcTime, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 1280);
+                if (bm != null) {
                     ui.post(() -> cv.setFrame(bm));
                 }
             } catch (Throwable ignored) {
@@ -1612,6 +1637,8 @@ public class EditorActivity extends Activity {
             player.pause();
             player.setForceMute(true);
             player.play();
+            ui.removeCallbacks(tick);
+            ui.post(tick);
             updatePlayUi();
             showPanel("sound");
         } catch (Throwable t) {
@@ -1639,6 +1666,8 @@ public class EditorActivity extends Activity {
             recSegStart = android.os.SystemClock.elapsedRealtime();
             recPaused = false;
             player.play();
+            ui.removeCallbacks(tick);
+            ui.post(tick);
             updatePlayUi();
         } catch (Throwable t) {
             Toast.makeText(this, "Не удалось продолжить запись", Toast.LENGTH_SHORT).show();
@@ -1705,13 +1734,13 @@ public class EditorActivity extends Activity {
     /** Картинка стикера; анимированные («a:») крутятся прямо в списке. */
     private ImageView liveImage(final String key) {
         final ImageView iv = new ImageView(this);
-        iv.setImageBitmap(StickerStore.frame(key, 128, key.startsWith("a:") ? 300000 : 0));
+        iv.setImageBitmap(StickerStore.frame(key, 120, key.startsWith("a:") ? 300000 : 0));
         if (key.startsWith("a:")) {
             final long t0 = android.os.SystemClock.uptimeMillis();
             final Runnable r = new Runnable() {
                 @Override public void run() {
                     if (!iv.isAttachedToWindow()) return;
-                    iv.setImageBitmap(StickerStore.frame(key, 128, (android.os.SystemClock.uptimeMillis() - t0) * 1000L));
+                    iv.setImageBitmap(StickerStore.frame(key, 120, (android.os.SystemClock.uptimeMillis() - t0) * 1000L));
                     iv.postDelayed(this, 70);
                 }
             };
@@ -2118,10 +2147,11 @@ public class EditorActivity extends Activity {
                 MediaMetadataRetriever r = new MediaMetadataRetriever();
                 try {
                     r.setDataSource(this, a.uri);
-                    Bitmap f = r.getFrameAtTime(at, MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+                    Bitmap f = OverlayFrames.frameAt(r, at, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 360);
                     if (f != null) {
                         float k = 120f / Math.max(1, f.getHeight());
                         final Bitmap t = Bitmap.createScaledBitmap(f, Math.max(2, Math.round(f.getWidth() * k)), 120, true);
+                        if (t != f) f.recycle();
                         a.thumb = t;
                         a.thumbIn = at;
                     }
@@ -2239,10 +2269,8 @@ public class EditorActivity extends Activity {
             MediaMetadataRetriever r = new MediaMetadataRetriever();
             try {
                 r.setDataSource(this, a.uri);
-                Bitmap f = r.getFrameAtTime(a.inUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
-                if (f != null) {
-                    float k = Math.min(1f, 1280f / Math.max(f.getWidth(), f.getHeight()));
-                    final Bitmap bm = k < 1f ? Bitmap.createScaledBitmap(f, Math.round(f.getWidth() * k), Math.round(f.getHeight() * k), true) : f;
+                final Bitmap bm = OverlayFrames.frameAt(r, a.inUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 1280);
+                if (bm != null) {
                     asp[0] = bm.getWidth() / (float) bm.getHeight();
                     ui.post(() -> {
                         cv.setFrameAspect(asp[0]);
@@ -3488,11 +3516,7 @@ public class EditorActivity extends Activity {
             String rot = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION);
             c.rot = rot == null ? 0 : ((Integer.parseInt(rot) % 360) + 360) % 360;
             c.hasAudio = "yes".equals(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO));
-            Bitmap f = r.getFrameAtTime(Math.min(500000L, c.durationUs / 2), MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
-            if (f != null) {
-                float s = 200f / Math.max(f.getWidth(), f.getHeight());
-                c.thumb = Bitmap.createScaledBitmap(f, Math.max(1, Math.round(f.getWidth() * s)), Math.max(1, Math.round(f.getHeight() * s)), true);
-            }
+            c.thumb = OverlayFrames.frameAt(r, Math.min(500000L, c.durationUs / 2), MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 200);
             return c;
         } finally {
             r.release();
