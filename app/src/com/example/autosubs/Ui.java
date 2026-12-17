@@ -171,6 +171,7 @@ final class Ui {
     /** Подпись для кнопки-значка без текста (TalkBack). */
     static String describeIcon(int res) {
         if (res == R.drawable.ic_undo) return "Отменить";
+        if (res == R.drawable.ic_redo) return "Повторить";
         if (res == R.drawable.ic_video) return "Проверка: быстрый черновик видео";
         if (res == R.drawable.ic_settings) return "Настройки";
         if (res == R.drawable.ic_play) return "Воспроизвести";

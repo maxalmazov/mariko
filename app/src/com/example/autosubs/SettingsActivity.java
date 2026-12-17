@@ -83,35 +83,51 @@ public class SettingsActivity extends Activity {
     }
 
     private void toggleRow(LinearLayout c, String title, String sub, boolean on, Ui.IntCb cb) {
-        LinearLayout row = new LinearLayout(this);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout tx = new LinearLayout(this);
-        tx.setOrientation(LinearLayout.VERTICAL);
-        tx.addView(Ui.text(this, title, 15, Ui.TEXT, false));
-        if (sub != null) tx.addView(Ui.text(this, sub, 12, Ui.TEXT2, false));
-        row.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
-        final TextView sw = Ui.chip(this, on ? "Вкл" : "Выкл", on, null);
-        final boolean[] state = {on};
-        sw.setOnClickListener(v -> {
-            state[0] = !state[0];
-            cb.on(state[0] ? 1 : 0);
+        c.addView(Ui.switchRow(this, title, sub, on, v -> {
+            cb.on(v ? 1 : 0);
             render();
-        });
-        row.addView(sw);
-        c.addView(row, Ui.lp(this, -1, -2, 0, 4, 0, 4));
+        }), Ui.lp(this, -1, -2, 0, 4, 0, 4));
     }
 
-    private void choiceRow(LinearLayout c, String title, String[] names, int selected, Ui.IntCb cb) {
-        c.addView(Ui.text(this, title, 15, Ui.TEXT, false), Ui.lp(this, -2, -2, 0, 8, 0, 6));
-        LinearLayout r = new LinearLayout(this);
-        for (int i = 0; i < names.length; i++) {
+    /** Значок в скруглённой плитке слева от строки. */
+    private View iconTile(int icon, boolean danger) {
+        android.widget.FrameLayout t = new android.widget.FrameLayout(this);
+        t.setBackground(Ui.round(this, danger ? 0x33E5484D : Ui.SURFACE2, 14));
+        t.addView(Ui.icon(this, icon, 22, danger ? Ui.DANGER : Ui.ACCENT),
+                new android.widget.FrameLayout.LayoutParams(Ui.dp(this, 22), Ui.dp(this, 22), Gravity.CENTER));
+        return t;
+    }
+
+    /** Строка-действие: значок, название, подпись. Как пункты в шторках редактора. */
+    private void actionRow(LinearLayout c, int icon, String title, String sub, boolean danger, View.OnClickListener l) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(Ui.dp(this, 60));
+        row.setBackground(Ui.ripple(this, Ui.SURFACE2, 16));
+        row.setPadding(Ui.dp(this, 10), Ui.dp(this, 8), Ui.dp(this, 12), Ui.dp(this, 8));
+        row.addView(iconTile(icon, danger), Ui.lp(this, Ui.dp(this, 44), Ui.dp(this, 44), 0, 0, 12, 0));
+        LinearLayout tx = new LinearLayout(this);
+        tx.setOrientation(LinearLayout.VERTICAL);
+        tx.addView(Ui.text(this, title, 15, danger ? Ui.DANGER : Ui.TEXT, true));
+        if (sub != null) tx.addView(Ui.text(this, sub, 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 2, 0, 0));
+        row.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
+        row.addView(Ui.icon(this, R.drawable.ic_forward, 18, Ui.TEXT2));
+        row.setOnClickListener(l);
+        c.addView(row, Ui.lp(this, -1, -2, 0, 6, 0, 0));
+    }
+
+    /** Выбор одного варианта плитками: крупная надпись или значок и подпись. */
+    private void choiceRow(LinearLayout c, String title, String[] glyphs, String[] labels, int[] icons, int selected, Ui.IntCb cb) {
+        c.addView(Ui.text(this, title, 14, Ui.TEXT, true), Ui.lp(this, -2, -2, 0, 10, 0, 6));
+        java.util.List<View> ts = new java.util.ArrayList<>();
+        for (int i = 0; i < labels.length; i++) {
             final int k = i;
-            r.addView(Ui.chip(this, names[i], i == selected, v -> {
+            ts.add(Ui.tile(this, icons == null ? 0 : icons[i], glyphs == null ? null : glyphs[i], labels[i], i == selected, v -> {
                 cb.on(k);
                 render();
-            }), Ui.lp(this, -2, -2, 0, 0, 6, 0));
+            }));
         }
-        c.addView(Ui.hscroll(this, r));
+        c.addView(Ui.grid(this, labels.length <= 4 ? labels.length : 3, ts));
     }
 
     private static int keepSection = 0;
@@ -133,17 +149,33 @@ public class SettingsActivity extends Activity {
         else super.onBackPressed();
     }
 
+    private static int sectionIcon(int sec) {
+        switch (sec) {
+            case 1: return R.drawable.ic_mic;
+            case 2: return R.drawable.ic_download;
+            case 3: return R.drawable.ic_video;
+            case 4: return R.drawable.ic_style;
+            case 5: return R.drawable.ic_text;
+            case 6: return R.drawable.ic_folder;
+            case 7: return R.drawable.ic_settings;
+            case 8: return R.drawable.ic_list;
+            default: return R.drawable.ic_speed;
+        }
+    }
+
     private void menuRow(int sec, String title, String sub) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setBackground(Ui.ripple(this, Ui.SURFACE, 18));
-        row.setPadding(Ui.dp(this, 16), Ui.dp(this, 14), Ui.dp(this, 12), Ui.dp(this, 14));
+        row.setPadding(Ui.dp(this, 10), Ui.dp(this, 10), Ui.dp(this, 12), Ui.dp(this, 10));
+        row.setMinimumHeight(Ui.dp(this, 64));
+        row.addView(iconTile(sectionIcon(sec), false), Ui.lp(this, Ui.dp(this, 44), Ui.dp(this, 44), 0, 0, 12, 0));
         LinearLayout tx = new LinearLayout(this);
         tx.setOrientation(LinearLayout.VERTICAL);
         tx.addView(Ui.text(this, title, 16, Ui.TEXT, true));
         if (sub != null) tx.addView(Ui.text(this, sub, 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 2, 0, 0));
         row.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
-        row.addView(Ui.text(this, "›", 24, Ui.TEXT2, false));
+        row.addView(Ui.icon(this, R.drawable.ic_forward, 18, Ui.TEXT2));
         row.setOnClickListener(v -> open(sec));
         page.addView(row, Ui.lp(this, -1, -2, 0, 8, 0, 0));
     }
@@ -186,29 +218,19 @@ public class SettingsActivity extends Activity {
                 : giga ? "Пока она не скачана, речь распознаёт Vosk. Скачать нужно один раз (≈225 МБ), дальше интернет не нужен."
                 : "Быстрее, но менее точно и без знаков препинания.", 13, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 4, 0, 10));
         if (!SpeechEngine.diag(this).isEmpty()) hero.addView(Ui.text(this, "Последнее распознавание: " + SpeechEngine.diag(this), 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 0, 0, 10));
-        LinearLayout hb = new LinearLayout(this);
-        if (!inst) hb.addView(Ui.actionChip(this, R.drawable.ic_download, "Скачать точную модель", false, v -> confirmDownload()), Ui.lp(this, -2, -2, 0, 0, 8, 0));
-        if (!inst) hb.addView(Ui.actionChip(this, R.drawable.ic_add, "У меня уже есть файлы", false, v -> {
-            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
-                    .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
-            startActivityForResult(i, REQ_GIGA);
-        }));
-        if (hb.getChildCount() > 0) hero.addView(Ui.hscroll(this, hb));
-        if (!inst) hero.addView(Ui.text(this, "«У меня уже есть файлы»: отметьте сразу три: model.int8.onnx, tokens.txt и silero_vad.onnx.", 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 6, 0, 0));
+        if (!inst) {
+            actionRow(hero, R.drawable.ic_download, "Скачать точную модель", "Около 225 МБ, один раз", false, v -> confirmDownload());
+            actionRow(hero, R.drawable.ic_add, "У меня уже есть файлы", "Отметьте сразу три: model.int8.onnx, tokens.txt, silero_vad.onnx", false, v -> {
+                Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                        .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                startActivityForResult(i, REQ_GIGA);
+            });
+        }
 
         // ---- Распознавание
         LinearLayout c1 = card("Распознавание речи");
-        c1.addView(Ui.text(this, "Движок", 14, Ui.TEXT, false), Ui.lp(this, -2, -2, 0, 4, 0, 6));
-        LinearLayout eng = new LinearLayout(this);
-        eng.addView(Ui.chip(this, "GigaAM — точнее", giga, v -> {
-            SpeechEngine.setGiga(this, true);
-            render();
-        }), Ui.lp(this, -2, -2, 0, 0, 6, 0));
-        eng.addView(Ui.chip(this, "Vosk — быстрее", !giga, v -> {
-            SpeechEngine.setGiga(this, false);
-            render();
-        }));
-        c1.addView(Ui.hscroll(this, eng), Ui.lp(this, -1, -2, 0, 0, 0, 6));
+        choiceRow(c1, "Движок", null, new String[]{"GigaAM — точнее", "Vosk — быстрее"},
+                new int[]{R.drawable.ic_mic, R.drawable.ic_speed}, giga ? 0 : 1, k -> SpeechEngine.setGiga(this, k == 0));
         toggleRow(c1, "Сразу распознавать речь", "После добавления видео субтитры создаются сами", prefs.autoRecognize, v -> {
             prefs.autoRecognize = v == 1;
             prefs.save(this);
@@ -226,33 +248,30 @@ public class SettingsActivity extends Activity {
         LinearLayout adv = card("Модели и диагностика");
         {
             adv.addView(Ui.text(this, "Точная модель (GigaAM)", 14, Ui.TEXT, true), Ui.lp(this, -2, -2, 0, 8, 0, 6));
-            LinearLayout mr = new LinearLayout(this);
-            mr.addView(Ui.actionChip(this, R.drawable.ic_add, "Выбрать файлы", false, v -> {
+            if (!inst) actionRow(adv, R.drawable.ic_download, "Скачать", "Около 225 МБ, докачивается при обрыве", false, v -> confirmDownload());
+            actionRow(adv, R.drawable.ic_add, "Выбрать файлы", "model.int8.onnx, tokens.txt, silero_vad.onnx", false, v -> {
                 Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
                         .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
                 startActivityForResult(i, REQ_GIGA);
-            }), Ui.lp(this, -2, -2, 0, 0, 8, 0));
-            mr.addView(Ui.actionChip(this, R.drawable.ic_settings, "Адрес загрузки", false, v -> editBase()), Ui.lp(this, -2, -2, 0, 0, 8, 0));
-            if (inst) mr.addView(Ui.actionChip(this, R.drawable.ic_delete, "Удалить модель", true, v ->
+            });
+            actionRow(adv, R.drawable.ic_settings, "Адрес загрузки", "Свой сервер с файлами модели", false, v -> editBase());
+            if (inst) actionRow(adv, R.drawable.ic_delete, "Удалить модель", "Освободит " + mb(ModelStore.installedBytes(this)), true, v ->
                     Ui.dialog(this).setTitle("Удалить точную модель?").setMessage("Освободится место. Потом её можно скачать снова.")
                             .setPositiveButton("Удалить", (d, w) -> {
                                 ModelStore.delete(this);
                                 render();
-                            }).setNegativeButton("Отмена", null).show()));
-            adv.addView(Ui.hscroll(this, mr));
+                            }).setNegativeButton("Отмена", null).show());
             adv.addView(Ui.text(this, "Запасная модель (Vosk)", 14, Ui.TEXT, true), Ui.lp(this, -2, -2, 0, 16, 0, 2));
             adv.addView(Ui.text(this, "Сейчас: " + SpeechEngine.modelTitle(this) + ". Для другого языка добавьте модель Vosk (ZIP).", 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 0, 0, 6));
-            LinearLayout r = new LinearLayout(this);
-            r.addView(Ui.actionChip(this, R.drawable.ic_add, "Добавить модель (ZIP)", false, v -> {
+            actionRow(adv, R.drawable.ic_folder, "Добавить модель (ZIP)", "Модель Vosk для другого языка", false, v -> {
                 Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
                 startActivityForResult(i, REQ_MODEL);
-            }));
-            r.addView(Ui.actionChip(this, R.drawable.ic_back, "Встроенная русская", false, v -> {
+            });
+            actionRow(adv, R.drawable.ic_undo, "Встроенная русская", "Вернуть модель из приложения", false, v -> {
                 SpeechEngine.useBuiltin(this);
                 Toast.makeText(this, "Включена встроенная модель", Toast.LENGTH_SHORT).show();
                 render();
-            }), Ui.lp(this, -2, -2, 8, 0, 0, 0));
-            adv.addView(Ui.hscroll(this, r));
+            });
             adv.addView(Ui.text(this, "Диагностика", 14, Ui.TEXT, true), Ui.lp(this, -2, -2, 0, 16, 0, 2));
             adv.addView(Ui.text(this, SpeechEngine.diag(this).isEmpty() ? "Появится после первого распознавания." : SpeechEngine.diag(this), 12, Ui.TEXT2, false));
         }
@@ -262,19 +281,24 @@ public class SettingsActivity extends Activity {
         if (section == 3) {
         LinearLayout c2 = card("Экспорт видео");
         final int[] QV = {720, 1080, 1440, 2160};
-        choiceRow(c2, "Качество", new String[]{"720p", "1080p", "2K", "4K"}, prefs.quality >= 2160 ? 3 : prefs.quality >= 1440 ? 2 : prefs.quality == 720 ? 0 : 1, v -> {
+        choiceRow(c2, "Качество", new String[]{"720p", "1080p", "2K", "4K"}, new String[]{"HD", "Full HD", "QHD", "Ultra HD"}, null,
+                prefs.quality >= 2160 ? 3 : prefs.quality >= 1440 ? 2 : prefs.quality == 720 ? 0 : 1, v -> {
             prefs.quality = QV[v];
             prefs.save(this);
         });
-        choiceRow(c2, "Кадров в секунду", new String[]{"24", "30", "60"}, prefs.fps >= 60 ? 2 : prefs.fps <= 24 ? 0 : 1, v -> {
+        choiceRow(c2, "Кадров в секунду", new String[]{"24", "30", "60"}, new String[]{"как в кино", "обычно", "плавно"}, null,
+                prefs.fps >= 60 ? 2 : prefs.fps <= 24 ? 0 : 1, v -> {
             prefs.fps = v == 0 ? 24 : v == 1 ? 30 : 60;
             prefs.save(this);
         });
-        choiceRow(c2, "Формат кадра", ASPECT_NAMES, prefs.aspectIdx, v -> {
+        int[] aIc = new int[ASPECT_NAMES.length];
+        java.util.Arrays.fill(aIc, R.drawable.ic_crop);
+        choiceRow(c2, "Формат кадра", null, ASPECT_NAMES, aIc, prefs.aspectIdx, v -> {
             prefs.aspectIdx = v;
             prefs.save(this);
         });
-        choiceRow(c2, "Сжатие", new String[]{"Меньше файл", "Обычное", "Лучше картинка"}, prefs.bitrateLevel, v -> {
+        choiceRow(c2, "Сжатие", null, new String[]{"Меньше файл", "Обычное", "Лучше картинка"},
+                new int[]{R.drawable.ic_download, R.drawable.ic_video, R.drawable.ic_style}, prefs.bitrateLevel, v -> {
             prefs.bitrateLevel = v;
             prefs.save(this);
         });
@@ -323,11 +347,11 @@ public class SettingsActivity extends Activity {
 
         LinearLayout c4 = card("Оформление субтитров");
         c4.addView(Ui.text(this, "Внешний вид, положение и поворот настраиваются в редакторе: вкладка «Субтитры» → «Оформление» или жестами прямо на видео.", 13, Ui.TEXT2, false));
-        c4.addView(Ui.actionChip(this, R.drawable.ic_style, "Сбросить стиль к стандартному", false, v -> {
+        actionRow(c4, R.drawable.ic_style, "Сбросить стиль к стандартному", "Шрифт, цвета, позиция субтитров", false, v -> {
             getSharedPreferences("style", MODE_PRIVATE).edit().clear().apply();
             Project.styleReset = true;
             Toast.makeText(this, "Стиль сброшен", Toast.LENGTH_SHORT).show();
-        }), Ui.lp(this, -2, -2, 0, 10, 0, 0));
+        });
 
         }
 
@@ -336,21 +360,19 @@ public class SettingsActivity extends Activity {
         long cache = size(getCacheDir());
         long fonts = size(new File(getFilesDir(), "fonts"));
         c5.addView(Ui.text(this, "Временные файлы: " + mb(cache) + "\nШрифты: " + mb(fonts), 14, Ui.TEXT, false));
-        LinearLayout r5 = new LinearLayout(this);
-        r5.addView(Ui.actionChip(this, R.drawable.ic_delete, "Очистить временные файлы", false, v -> {
+        actionRow(c5, R.drawable.ic_delete, "Очистить временные файлы", "Звук и кадры пересоздадутся при необходимости", false, v -> {
             clearCache();
             render();
-        }));
-        c5.addView(Ui.hscroll(this, r5), Ui.lp(this, -1, -2, 0, 10, 0, 0));
+        });
 
         LinearLayout c6 = card("Проект");
-        c6.addView(Ui.actionChip(this, R.drawable.ic_delete, "Начать заново (убрать всё)", true, v ->
+        actionRow(c6, R.drawable.ic_delete, "Начать заново", "Убрать видео и музыку из текущего проекта", true, v ->
                 Ui.dialog(this).setTitle("Убрать видео и музыку из проекта?")
                         .setPositiveButton("Убрать", (d, w) -> {
                             Project.clearAll();
                             Drafts.startNew(this);
                             Toast.makeText(this, "Проект очищен", Toast.LENGTH_SHORT).show();
-                        }).setNegativeButton("Отмена", null).show()));
+                        }).setNegativeButton("Отмена", null).show());
 
         }
 
@@ -388,13 +410,13 @@ public class SettingsActivity extends Activity {
                 cm.setPrimaryClip(android.content.ClipData.newPlainText("Mariko perf", PerfMon.report(this)));
                 Toast.makeText(this, "Отчёт скопирован", Toast.LENGTH_SHORT).show();
             }));
-            c9b.addView(Ui.actionChip(this, R.drawable.ic_export, "Поделиться отчётом", false, v -> {
+            actionRow(c9b, R.drawable.ic_export, "Поделиться отчётом", null, false, v -> {
                 android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_SEND);
                 i.setType("text/plain");
                 i.putExtra(android.content.Intent.EXTRA_TEXT, PerfMon.report(this));
                 startActivity(android.content.Intent.createChooser(i, "Отчёт Mariko"));
-            }), Ui.lp(this, -1, -2, 0, 8, 0, 0));
-            c9b.addView(Ui.actionChip(this, R.drawable.ic_list, "Показать отчёт", false, v -> {
+            });
+            actionRow(c9b, R.drawable.ic_list, "Показать отчёт", null, false, v -> {
                 ScrollView sv = new ScrollView(this);
                 TextView tv = Ui.text(this, PerfMon.report(this), 11, Ui.TEXT, false);
                 tv.setTypeface(android.graphics.Typeface.MONOSPACE);
@@ -403,16 +425,16 @@ public class SettingsActivity extends Activity {
                 tv.setPadding(p, p / 2, p, 0);
                 sv.addView(tv);
                 Ui.dialog(this).setTitle("Отчёт").setView(sv).setPositiveButton("Закрыть", null).show();
-            }), Ui.lp(this, -1, -2, 0, 8, 0, 0));
-            c9b.addView(Ui.actionChip(this, R.drawable.ic_delete, "Очистить данные", true, v -> {
+            });
+            actionRow(c9b, R.drawable.ic_delete, "Очистить данные", null, true, v -> {
                 PerfMon.clear();
                 render();
-            }), Ui.lp(this, -1, -2, 0, 8, 0, 0));
-            c9b.addView(Ui.actionChip(this, R.drawable.ic_close, "Спрятать раздел", false, v -> {
+            });
+            actionRow(c9b, R.drawable.ic_close, "Спрятать раздел", "Снова откроется 7 нажатиями на версию", false, v -> {
                 PerfMon.setEnabled(this, false);
                 PerfMon.setUnlocked(this, false);
                 open(0);
-            }), Ui.lp(this, -1, -2, 0, 8, 0, 0));
+            });
         }
 
         if (section == 7) {
@@ -454,14 +476,14 @@ public class SettingsActivity extends Activity {
         c7.addView(Ui.text(this, "Субтитры по голосу, монтаж и музыка. Всё работает на телефоне, без интернета.", 13, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 10, 0, 0));
         int year = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR);
         c7.addView(Ui.text(this, "© 1917–" + year + " Mariko. Собственность автора.\nЧто хочу, то ворочу.", 14, Ui.TEXT, false), Ui.lp(this, -2, -2, 0, 10, 0, 8));
-        c7.addView(Ui.actionChip(this, R.drawable.ic_list, "Лицензия", false, v -> showLicense()));
+        actionRow(c7, R.drawable.ic_list, "Лицензия", "Условия использования", false, v -> showLicense());
         }
     }
 
     private static final String[][] GUIDE = {
-        {"1. С чего начать", "• Нажмите «Выбрать из галереи» (или «Добавить видео» на вкладке «Видео») и выберите ролик. Можно добавить несколько: они встанут подряд.\n• Для субтитров по голосу скачайте точную модель: Настройки → Модели и диагностика. Без неё работает быстрая модель Vosk.\n• Нажмите «Создать субтитры» на вкладке «Субтитры»: речь распознаётся прямо на телефоне, интернет не нужен.\n• Проверьте результат в предпросмотре, при необходимости поправьте текст и время, затем «Экспорт»."},
+        {"1. С чего начать", "• Нажмите «Выбрать из галереи» (или «Добавить видео» на вкладке «Видео») и выберите ролик. Можно добавить несколько: они встанут подряд.\n• Для субтитров по голосу скачайте точную модель: Настройки → Модели и диагностика. Без неё работает быстрая модель Vosk.\n• Нажмите «Создать субтитры» на вкладке «Субтитры»: речь распознаётся прямо на телефоне, интернет не нужен.\n• Проверьте результат в предпросмотре, при необходимости поправьте текст и время, затем экспорт — яркая кнопка со стрелкой вниз в верхней панели."},
         {"2. Предпросмотр", "• Касание — пуск и пауза.\n• Субтитр, стикеры и окошко «Поверх» двигаются пальцем по кадру. Двумя пальцами меняются размер и поворот.\n• Время под превью показывается с сотыми долями секунды, чтобы точно ставить границы.\n• Часть эффектов (комикс, эскиз и другие стили, переходы) в предпросмотре упрощены, а в готовом видео будут настоящими."},
-        {"3. Таймлайн", "• Тяните линию времени для перемотки, касание по полосе ставит линию в это место.\n• Края выбранной части видео (розовые) тяните пальцем: так обрезаются начало и конец. Время обновляется под превью.\n• Удерживайте часть и тяните, чтобы поменять порядок частей.\n• Ниже основной дорожки идут субтитры, звук, стикеры и окошки «Поверх». Нажмите на элемент, чтобы выбрать, удерживайте и тяните, чтобы сдвинуть. Края тянутся для обрезки по времени.\n• Любое действие отменяется стрелкой в верхней панели."},
+        {"3. Таймлайн", "• Тяните линию времени для перемотки, касание по полосе ставит линию в это место.\n• Края выбранной части видео (розовые) тяните пальцем: так обрезаются начало и конец. Время обновляется под превью.\n• Удерживайте часть и тяните, чтобы поменять порядок частей.\n• Ниже основной дорожки идут субтитры, звук, стикеры и окошки «Поверх». Нажмите на элемент, чтобы выбрать, удерживайте и тяните, чтобы сдвинуть. Края тянутся для обрезки по времени.\n• Любое действие отменяется стрелкой в верхней панели, а соседняя стрелка повторяет отменённое."},
         {"4. Вкладка «Видео»", "• Разрезать — делит часть там, где стоит линия. Удалить часть — убирает выбранную. Добавить видео — ещё ролик из галереи.\n• Скорость — от 0,25× до 4× для части.\n• Убрать слова-паразиты — находит «э-э», «типа», «короче» по субтитрам и показывает, сколько будет вырезано.\n• Ещё: обрезка кадра, переход перед частью (затемнение, вспышка, слайд, зум) и длительность, вырезание пауз по звуку."},
         {"5. Субтитры", "• Добавить, Разбить и Удалить — крупные кнопки. Выберите субтитр на таймлайне: появится блок с точным временем и кнопками −0,1 / +0,1 с. Края выбранного субтитра можно тянуть пальцем, удержание двигает его целиком.\n• Переключатель «Показывать субтитры на видео» включает и выключает показ.\n• Ещё: список всех субтитров, правка всего текста, сдвиг подсветки слов, сохранить или загрузить .srt, распознать заново, очистить.\n• Вкладка «Оформление»: шаблоны, подсветка говорящего слова, шрифт (есть свой), цвет, фон и обводка (перечёркнутый кружок выключает), позиция и размер."},
         {"6. Звук", "• Музыка из файла или запись голоса с микрофоном: запись можно ставить на паузу и продолжать.\n• Громкость и «Обработка звука» (чистый голос, выровнять громкость, больше баса, ярче) есть и для звука видео, и для каждой дорожки. Обработка применяется при сохранении видео.\n• Дорожки идут списком, выбранная подсвечена рамкой и галочкой.\n• «Выключать звук видео» приглушает видео, пока играет дорожка. «Повторять» зацикливает дорожку до конца видео.\n• Субтитры дорожки: создайте по речи и выберите, что показывать там, где она звучит: субтитры дорожки или видео."},

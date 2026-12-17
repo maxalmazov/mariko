@@ -200,9 +200,6 @@ public class EditorActivity extends Activity {
         topBar = top;
         top.setGravity(Gravity.CENTER_VERTICAL);
         top.setPadding(Ui.dp(this, 14), Ui.dp(this, 4), Ui.dp(this, 8), Ui.dp(this, 4));
-        ImageView logo = new ImageView(this);
-        logo.setImageResource(R.drawable.ic_launcher);
-        top.addView(logo, Ui.lp(this, Ui.dp(this, 34), Ui.dp(this, 34), 0, 0, 8, 0));
         brand = Ui.text(this, Drafts.title(this) + " ▾", 17, Ui.TEXT, true);
         brand.setTypeface(Ui.brandFont());
         brand.setSingleLine();
@@ -212,9 +209,25 @@ public class EditorActivity extends Activity {
         top.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
         undoBtn = Ui.iconButton(this, R.drawable.ic_undo, Ui.TEXT, v -> undo());
         top.addView(undoBtn);
+        redoBtn = Ui.iconButton(this, R.drawable.ic_redo, Ui.TEXT, v -> redo());
+        top.addView(redoBtn);
         top.addView(Ui.iconButton(this, R.drawable.ic_video, Ui.ACCENT, v -> checkResult()));
         top.addView(Ui.iconButton(this, R.drawable.ic_settings, Ui.TEXT, v -> startActivity(new Intent(this, SettingsActivity.class))));
-        top.addView(Ui.primaryButton(this, "Экспорт", v -> startExport()), Ui.lp(this, -2, -2, 4, 0, 0, 0));
+        // Экспорт — компактная акцентная кнопка со значком «скачать»
+        ImageView exp = new ImageView(this);
+        exp.setImageResource(R.drawable.ic_download);
+        exp.setImageTintList(android.content.res.ColorStateList.valueOf(Ui.ON_ACCENT));
+        exp.setBackground(Ui.ripple(this, Ui.ACCENT, 14));
+        int ep = Ui.dp(this, 10);
+        exp.setPadding(ep, ep, ep, ep);
+        exp.setContentDescription("Экспорт видео");
+        exp.setOnClickListener(v -> startExport());
+        top.addView(exp, Ui.lp(this, Ui.dp(this, 44), Ui.dp(this, 44), 4, 0, 0, 0));
+        // в верхней панели значки уже: иначе на узком экране не остаётся места для названия проекта
+        for (int i = 0; i < top.getChildCount(); i++) {
+            View ch = top.getChildAt(i);
+            if (ch instanceof ImageView && ch != exp) ch.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 42), Ui.dp(this, 48)));
+        }
         root.addView(top, new LinearLayout.LayoutParams(-1, Ui.dp(this, 56)));
 
         // --- предпросмотр
@@ -489,7 +502,7 @@ public class EditorActivity extends Activity {
         st.add(new TourOverlay.Step("Поверх", "Второе видео маленьким окошком поверх основного: реакция, лицо в углу, вставка. Двигайте его по кадру, меняйте форму и размер, обрезайте и разрезайте на таймлайне. В «Ещё»: фильтры, скорость, кадр и движение.", () -> bottomHost, () -> showPanel("overlay")));
         st.add(new TourOverlay.Step("Стикеры", "Библиотека: наборы по темам и анимированные стикеры, они двигаются сами. Свои картинки и GIF добавляются во вкладке «Мои / GIF». После выбора открывается «Настройка»: время показа, анимация, размер, прозрачность и движение по ключевым точкам.", () -> bottomHost, () -> showPanel("stickers")));
         st.add(new TourOverlay.Step("Фильтры", "Цветовые фильтры и «Стилизация» (комикс, эскиз, неон и другие). Ползунок регулирует силу. Переключатель «Для всех частей» применяет фильтр ко всему видео.", () -> bottomHost, () -> showPanel("filters")));
-        st.add(new TourOverlay.Step("Верхняя панель", "Название проекта открывает список проектов: можно вести несколько, создавать новые и сохранять черновики. Стрелка отменяет последнее действие. Кнопка с видео делает «Проверку»: быстрый черновик в низком качестве. Шестерёнка — настройки и это руководство. «Экспорт» сохраняет готовое видео.", () -> topBar, () -> showToolbar()));
+        st.add(new TourOverlay.Step("Верхняя панель", "Название проекта открывает список проектов: можно вести несколько, создавать новые и сохранять черновики. Стрелки отменяют и повторяют действия. Кнопка с видео делает «Проверку»: быстрый черновик в низком качестве. Шестерёнка — настройки и это руководство. Яркая кнопка со стрелкой вниз — экспорт: сохраняет готовое видео.", () -> topBar, () -> showToolbar()));
         st.add(new TourOverlay.Step("Готово!", "Руководство всегда доступно в «Настройки → Как пользоваться»: там то же самое подробнее, а тур можно пройти снова. Приятного монтажа!", null, () -> showToolbar()));
         tour = new TourOverlay(this, st, () -> showToolbar());
         ((ViewGroup) findViewById(android.R.id.content)).addView(tour, new FrameLayout.LayoutParams(-1, -1));
@@ -1312,18 +1325,36 @@ public class EditorActivity extends Activity {
         Toast.makeText(this, text, Toast.LENGTH_LONG).show();
     }
 
+    private ImageView redoBtn;
+
     private void updateUndoUi() {
         if (undoBtn == null) return;
         undoBtn.setAlpha(Project.canUndo() ? 1f : 0.3f);
         undoBtn.setEnabled(Project.canUndo());
+        if (redoBtn != null) {
+            redoBtn.setAlpha(Project.canRedo() ? 1f : 0.3f);
+            redoBtn.setEnabled(Project.canRedo());
+        }
     }
 
     private void undo() {
         player.pause();
         if (!Project.pop()) return;
+        afterHistory();
+        Toast.makeText(this, "Отменено", Toast.LENGTH_SHORT).show();
+    }
+
+    private void redo() {
+        player.pause();
+        if (!Project.redo()) return;
+        afterHistory();
+        Toast.makeText(this, "Повторено", Toast.LENGTH_SHORT).show();
+    }
+
+    private void afterHistory() {
         onClipsChanged();
         syncActive(true);
-        Toast.makeText(this, "Отменено", Toast.LENGTH_SHORT).show();
+        updateUndoUi();
     }
 
     private void setSpeed(float v) {

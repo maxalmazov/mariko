@@ -95,6 +95,7 @@ public final class Project {
         stickers.clear();
         cleared = true;
         undo.clear();
+        redo.clear();
     }
 
     // ---------- отмена действий
@@ -123,9 +124,12 @@ public final class Project {
     /** Вызывается после каждого изменения проекта (для автосохранения черновика). */
     public static volatile Runnable onChange;
 
-    public static void push() {
-        Runnable oc = onChange;
-        if (oc != null) oc.run();
+    private static final ArrayDeque<Snap> redo = new ArrayDeque<>();
+
+    public static boolean canRedo() { return !redo.isEmpty(); }
+
+    /** Снимок текущего состояния проекта (клипы, субтитры, звук, стикеры). */
+    private static Snap capture() {
         Snap sn = new Snap();
         for (Clip c : clips) {
             State st = new State();
@@ -140,17 +144,26 @@ public final class Project {
         }
         for (AudioItem a : audios) { sn.audioRefs.add(a); sn.audios.add(a.copy()); }
         for (Sticker s : stickers) { sn.stickerRefs.add(s); sn.stickers.add(s.copy()); }
-        undo.push(sn);
-        // в длинном проекте каждый снимок тяжёлый (все субтитры со словами): храним меньше шагов
+        return sn;
+    }
+
+    /** Предел шагов: в длинном проекте каждый снимок тяжёлый (все субтитры со словами). */
+    private static int maxSteps() {
         int cues = 0;
         for (Clip c : clips) cues += c.cues.size();
-        int max = cues > 3000 ? 8 : cues > 1200 ? 15 : 25;
+        return cues > 3000 ? 8 : cues > 1200 ? 15 : 25;
+    }
+
+    public static void push() {
+        Runnable oc = onChange;
+        if (oc != null) oc.run();
+        undo.push(capture());
+        redo.clear();   // новое действие отменяет возможность «повторить»
+        int max = maxSteps();
         while (undo.size() > max) undo.removeLast();
     }
 
-    public static boolean pop() {
-        if (undo.isEmpty()) return false;
-        Snap sn = undo.pop();
+    private static void apply(Snap sn) {
         clips.clear();
         for (State st : sn.states) {
             Clip c = st.c;
@@ -175,10 +188,29 @@ public final class Project {
             s.keys.clear(); s.keys.addAll(o.keys);
             stickers.add(s);
         }
+    }
+
+    /** Отменить: текущее состояние уходит в «повторить». */
+    public static boolean pop() {
+        if (undo.isEmpty()) return false;
+        redo.push(capture());
+        apply(undo.pop());
+        Runnable oc = onChange;
+        if (oc != null) oc.run();
         return true;
     }
 
-    public static void clearUndo() { undo.clear(); }
+    /** Повторить отменённое: текущее состояние уходит обратно в «отменить». */
+    public static boolean redo() {
+        if (redo.isEmpty()) return false;
+        undo.push(capture());
+        apply(redo.pop());
+        Runnable oc = onChange;
+        if (oc != null) oc.run();
+        return true;
+    }
+
+    public static void clearUndo() { undo.clear(); redo.clear(); }
 
     private Project() {}
 }
