@@ -482,6 +482,7 @@ public final class VideoExporter {
     }
 
     private final java.util.HashMap<String, int[]> stkTex = new java.util.HashMap<>();
+    private final java.util.HashMap<String, StickerStore.GifAnim> heldGifs = new java.util.HashMap<>();
     private final FloatBuffer stkPos = buf(new float[8]);
     private final float[] anim4 = new float[4];
 
@@ -500,12 +501,25 @@ public final class VideoExporter {
             }
             int px = StickerStore.bucket(Math.round(ev[2] * W));
             long tl = globalUs - st.startUs;
-            int fi = StickerStore.frameIndex(st.key, tl);
+            // GIF держим сами на всё время экспорта: его не вытеснит кэш и не будет пустой заглушки
+            StickerStore.GifAnim ga = null;
+            if (st.key.startsWith("g:")) {
+                ga = heldGifs.get(st.key);
+                if (ga == null) {
+                    try {
+                        ga = StickerStore.gifBlocking(st.key);
+                        heldGifs.put(st.key, ga);
+                    } catch (Exception e) {
+                        continue;   // файл GIF пропал или испорчен: стикер пропускаем, экспорт продолжается
+                    }
+                }
+            }
+            int fi = ga != null ? ga.index(tl) : StickerStore.frameIndex(st.key, tl);
             // одна текстура на стикер: раньше при изменении размера по ключам на каждый кадр создавалась новая
             String ck = String.valueOf(st.id);
             int[] t = stkTex.get(ck);
             if (t == null || t[3] != fi || t[4] != px) {
-                Bitmap bm = StickerStore.frame(st.key, px, tl);
+                Bitmap bm = ga != null ? ga.frame(tl) : StickerStore.frame(st.key, px, tl);
                 if (t == null) {
                     int[] id = new int[1];
                     GLES20.glGenTextures(1, id, 0);

@@ -132,7 +132,7 @@ public final class StickerStore {
                     while ((n = in.read(buf)) > 0) os.write(buf, 0, n);
                 }
                 try {
-                    gif("g:" + f.getPath());   // проверка, что читается
+                    gifBlocking("g:" + f.getPath());   // проверка, что читается (импорт идёт не на главном потоке)
                 } catch (Throwable t) {
                     f.delete();
                     return null;
@@ -159,49 +159,133 @@ public final class StickerStore {
     }
 
     // ---------------------------------------------------------------- GIF
-    private static final class Gif {
-        Bitmap[] frames;
-        long[] ends;     // накопленные конец каждого кадра, мс
-        long total;
+    /** Разобранный GIF: уменьшенные кадры и время каждого. Неизменяем после создания. */
+    public static final class GifAnim {
+        final Bitmap[] frames;
+        final long[] ends;     // накопленный конец каждого кадра, мс
+        final long total;
+        final long bytes;
+
+        GifAnim(Bitmap[] frames, long[] ends) {
+            this.frames = frames;
+            this.ends = ends;
+            this.total = Math.max(1, ends.length == 0 ? 1 : ends[ends.length - 1]);
+            long b = 0;
+            for (Bitmap f : frames) b += f.getByteCount();
+            this.bytes = b;
+        }
+
+        public int index(long tUs) {
+            long ms = (tUs / 1000) % total;
+            for (int i = 0; i < ends.length; i++) if (ms < ends[i]) return i;
+            return 0;
+        }
+
+        public Bitmap frame(long tUs) { return frames[index(tUs)]; }
     }
 
-    /** Держим в памяти не больше 4 GIF: каждый — это все его кадры. */
-    private static final Map<String, Gif> GIFS = new java.util.LinkedHashMap<String, Gif>(8, 0.75f, true) {
-        @Override protected boolean removeEldestEntry(Map.Entry<String, Gif> e) { return size() > 4; }
-    };
+    private static final int GIF_MAX_FRAMES = 90;
+    private static final int GIF_SIDE = 256;
+    /** Бюджет на все разобранные GIF: не больше 24 МБ и не больше 1/12 доступной Java-памяти. */
+    private static final BudgetCache<String, GifAnim> GIFS = new BudgetCache<>(6,
+            Math.min(24L << 20, Runtime.getRuntime().maxMemory() / 12), g -> g.bytes);
+    /** Разбор идёт в одном фоновом потоке; один и тот же GIF не разбирается дважды. */
+    private static final java.util.concurrent.ExecutorService GIF_POOL = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "gif-decode");
+        t.setPriority(Thread.NORM_PRIORITY - 1);
+        return t;
+    });
+    private static final java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.Future<GifAnim>> LOADING = new java.util.concurrent.ConcurrentHashMap<>();
+    /** Вызывается (из фонового потока), когда очередной GIF готов: экран перерисовывает стикеры. */
+    public static volatile Runnable onGifReady;
+    private static Bitmap EMPTY;
 
-    private static synchronized Gif gif(String key) throws Exception {
-        Gif g = GIFS.get(key);
-        if (g != null) return g;
-        GifDecoder d = GifDecoder.decode(new File(key.substring(2)), 90);
-        g = new Gif();
-        int n = d.frames.size();
-        g.frames = new Bitmap[n];
-        g.ends = new long[n];
-        float k = Math.min(1f, 256f / Math.max(d.width, d.height));
-        int w = Math.max(1, Math.round(d.width * k)), h = Math.max(1, Math.round(d.height * k));
-        long t = 0;
-        for (int i = 0; i < n; i++) {
-            Bitmap b = Bitmap.createBitmap(d.frames.get(i), d.width, d.height, Bitmap.Config.ARGB_8888);
-            g.frames[i] = k < 1f ? Bitmap.createScaledBitmap(b, w, h, true) : b;
-            t += d.delaysMs.get(i);
-            g.ends[i] = t;
+    /** Прозрачная заглушка, пока GIF разбирается: на экране просто ничего, без ошибок. */
+    private static synchronized Bitmap empty() {
+        if (EMPTY == null) EMPTY = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888);
+        return EMPTY;
+    }
+
+    /** Разбор GIF: кадры по одному сразу уменьшаются, полноразмерный кадр живёт только на время конвертации. */
+    static GifAnim decodeGif(String key) throws Exception {
+        final List<Bitmap> out = new ArrayList<>();
+        final List<Long> ends = new ArrayList<>();
+        final long[] t = {0};
+        try {
+            GifDecoder.decode(new File(key.substring(2)), GIF_MAX_FRAMES, (argb, w, h, delay) -> {
+                float k = Math.min(1f, GIF_SIDE / (float) Math.max(w, h));
+                Bitmap full = Bitmap.createBitmap(argb, w, h, Bitmap.Config.ARGB_8888);
+                Bitmap f = full;
+                if (k < 1f) {
+                    f = Bitmap.createScaledBitmap(full, Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k)), true);
+                    if (f != full) full.recycle();
+                }
+                out.add(f);
+                t[0] += delay;
+                ends.add(t[0]);
+            });
+        } catch (Throwable e) {
+            for (Bitmap b : out) b.recycle();   // никто ещё не видел эти кадры — можно освободить сразу
+            throw e instanceof Exception ? (Exception) e : new Exception(e);
         }
-        g.total = Math.max(1, t);
-        GIFS.put(key, g);
+        long[] e = new long[ends.size()];
+        for (int i = 0; i < e.length; i++) e[i] = ends.get(i);
+        return new GifAnim(out.toArray(new Bitmap[0]), e);
+    }
+
+    private static java.util.concurrent.Future<GifAnim> request(final String key) {
+        return LOADING.computeIfAbsent(key, k -> GIF_POOL.submit(() -> {
+            try {
+                GifAnim g = decodeGif(k);
+                GIFS.put(k, g);   // вытесненные не освобождаем: их кадр может ещё рисоваться
+                Runnable r = onGifReady;
+                if (r != null) r.run();
+                return g;
+            } finally {
+                LOADING.remove(k);
+            }
+        }));
+    }
+
+    /** Готовый GIF или null; если не готов — запускает разбор в фоне. Безопасно звать из onDraw. */
+    public static GifAnim gifIfReady(String key) {
+        GifAnim g = GIFS.get(key);
+        if (g == null) request(key);
         return g;
+    }
+
+    /** Дождаться разбора (для экспорта и проверки при импорте). Не вызывать на главном потоке. */
+    public static GifAnim gifBlocking(String key) throws Exception {
+        GifAnim g = GIFS.get(key);
+        if (g != null) return g;
+        try {
+            return request(key).get(60, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (java.util.concurrent.ExecutionException e) {
+            Throwable c = e.getCause();
+            throw c instanceof Exception ? (Exception) c : new Exception(c);
+        }
     }
 
     public static int frameIndex(String key, long tUs) {
         if (key.startsWith("a:")) return (int) (tUs / 40000L);
         if (!key.startsWith("g:")) return 0;
-        try {
-            Gif g = gif(key);
-            long ms = (tUs / 1000) % g.total;
-            for (int i = 0; i < g.ends.length; i++) if (ms < g.ends[i]) return i;
-        } catch (Throwable ignored) {
+        GifAnim g = gifIfReady(key);
+        return g == null ? 0 : g.index(tUs);
+    }
+
+    /** Ответ на нехватку памяти: level как в onTrimMemory. Используемое сейчас не освобождается, только ссылки. */
+    public static void trimMemory(int level) {
+        if (level >= 60 /* TRIM_MEMORY_MODERATE */ || level == 15 /* RUNNING_CRITICAL */) {
+            GIFS.trimToFraction(0f);
+            CACHE.evictAll();
+        } else if (level >= 40 /* BACKGROUND */ || level == 10 /* RUNNING_LOW */) {
+            GIFS.trimToFraction(0.5f);
+            CACHE.trimToSize(CACHE.maxSize() / 2);
         }
-        return 0;
+    }
+
+    public static String memoryInfo() {
+        return "GIF " + GIFS.size() + " шт, " + (GIFS.bytes() >> 20) + " МБ; стикеры " + (CACHE.size() >> 10) + " МБ";
     }
 
     /** Картинка стикера в момент tUs (для анимированных GIF — нужный кадр). */
@@ -226,11 +310,8 @@ public final class StickerStore {
         if (isOverlay(key)) return OverlayFrames.frame(key, tUs, px, false);
         if (key.startsWith("a:")) return StickerArt.animated(key.substring(2), px, tUs);
         if (key.startsWith("g:")) {
-            try {
-                return gif(key).frames[frameIndex(key, tUs)];
-            } catch (Throwable t) {
-                return bitmap("v:star", px);
-            }
+            GifAnim g = gifIfReady(key);
+            return g != null ? g.frame(tUs) : empty();
         }
         return bitmap(key, px);
     }

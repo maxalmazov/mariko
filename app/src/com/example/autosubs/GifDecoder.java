@@ -16,6 +16,38 @@ public final class GifDecoder {
     private byte[] d;
     private int pos;
 
+    /** Получатель кадров по одному: кадр передаётся сразу после склейки, без накопления всех кадров в памяти. */
+    public interface Sink {
+        /** argb — общий буфер холста width×height; его нельзя хранить после возврата. */
+        void frame(int[] argb, int width, int height, int delayMs) throws IOException;
+    }
+
+    /** Самая большая картинка, которую мы готовы раскладывать (16 Мп): защита от «GIF-бомб». */
+    public static final int MAX_PIXELS = 4096 * 4096;
+
+    /** Потоковое декодирование: в памяти одновременно только холст (и копия для disposal=3). */
+    public static GifDecoder decode(File f, int maxFrames, Sink sink) throws IOException {
+        byte[] b = readAll(f);
+        GifDecoder g = new GifDecoder();
+        g.sink = sink;
+        g.run(b, maxFrames);
+        return g;
+    }
+
+    private static byte[] readAll(File f) throws IOException {
+        try (FileInputStream in = new FileInputStream(f)) {
+            ByteArrayOutputStream bo = new ByteArrayOutputStream();
+            byte[] buf = new byte[1 << 16];
+            int n;
+            while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
+            return bo.toByteArray();
+        }
+    }
+
+    private Sink sink;
+    /** Число кадров (при потоковом режиме frames остаётся пустым). */
+    public int count;
+
     public static GifDecoder decode(File f, int maxFrames) throws IOException {
         byte[] b;
         try (FileInputStream in = new FileInputStream(f)) {
@@ -39,6 +71,7 @@ public final class GifDecoder {
         pos = 6;
         width = u16();
         height = u16();
+        if (width <= 0 || height <= 0 || (long) width * height > MAX_PIXELS) throw new IOException("слишком большой GIF: " + width + "×" + height);
         int flags = u8();
         u8();   // фон
         u8();   // aspect
@@ -85,9 +118,15 @@ public final class GifDecoder {
                         canvas[dy * width + dx] = pal[ci];
                     }
                 }
-                frames.add(canvas.clone());
-                delaysMs.add(Math.max(20, delay <= 10 ? 100 : delay));
-                if (frames.size() >= maxFrames) break;
+                int dl = Math.max(20, delay <= 10 ? 100 : delay);
+                if (sink != null) {
+                    sink.frame(canvas, width, height, dl);
+                } else {
+                    frames.add(canvas.clone());
+                }
+                delaysMs.add(dl);
+                count++;
+                if (count >= maxFrames) break;
                 // подготовка к следующему кадру
                 if (disposal == 2) {
                     for (int y = 0; y < ih; y++) {
@@ -104,7 +143,7 @@ public final class GifDecoder {
                 break;
             }
         }
-        if (frames.isEmpty()) throw new IOException("в GIF нет кадров");
+        if (count == 0) throw new IOException("в GIF нет кадров");
     }
 
     private int[] palette(int n) {

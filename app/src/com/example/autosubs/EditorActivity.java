@@ -151,6 +151,7 @@ public class EditorActivity extends Activity {
         OverlayFrames.init(this);
         FilmStrip.init(this);
         FilmStrip.onUpdate = () -> runOnUiThread(() -> { if (timeline != null) timeline.postInvalidate(); });
+        StickerStore.onGifReady = () -> runOnUiThread(() -> { if (!isDestroyed()) updateStageStickers(); });
         cleanAudioCache();
         OverlayFrames.onFrame = () -> runOnUiThread(() -> { if (stage != null) stage.ov.invalidate(); });
         getWindow().setStatusBarColor(Ui.BG);
@@ -726,6 +727,7 @@ public class EditorActivity extends Activity {
         Project.onChange = null;
         OverlayFrames.onFrame = null;
         FilmStrip.onUpdate = null;
+        StickerStore.onGifReady = null;
         OverlayFrames.release();
         ui.removeCallbacks(tick);
         abortRecording();
@@ -1755,7 +1757,7 @@ public class EditorActivity extends Activity {
     private ImageView liveImage(final String key) {
         final ImageView iv = new ImageView(this);
         iv.setImageBitmap(StickerStore.frame(key, 120, key.startsWith("a:") ? 300000 : 0));
-        if (key.startsWith("a:")) {
+        if (key.startsWith("a:") || key.startsWith("g:")) {   // GIF тоже: показывается, как только разберётся
             final long t0 = android.os.SystemClock.uptimeMillis();
             final Runnable r = new Runnable() {
                 @Override public void run() {
@@ -3646,12 +3648,20 @@ public class EditorActivity extends Activity {
             }
             addOverlay(data.getData(), nameOf(data.getData()));
         } else if (req == REQ_STICKER && data.getData() != null) {
-            String key = StickerStore.importUri(this, data.getData());
-            if (key == null) Toast.makeText(this, "Не удалось открыть картинку", Toast.LENGTH_LONG).show();
-            else {
-                stickerPack = StickerStore.PACK_NAMES.length;
-                addSticker(key);
-            }
+            // копирование и проверка GIF могут занять секунды — не на главном потоке
+            final Uri su = data.getData();
+            final android.content.Context app = getApplicationContext();
+            pool.submit(() -> {
+                final String key = StickerStore.importUri(app, su);
+                ui.post(() -> {
+                    if (isDestroyed()) return;
+                    if (key == null) Toast.makeText(this, "Не удалось открыть картинку", Toast.LENGTH_LONG).show();
+                    else {
+                        stickerPack = StickerStore.PACK_NAMES.length;
+                        addSticker(key);
+                    }
+                });
+            });
         } else if (req == REQ_SAVE_VIDEO && data.getData() != null) {
             doExport(data.getData());
         } else if (req == REQ_SAVE_SRT && data.getData() != null) {
