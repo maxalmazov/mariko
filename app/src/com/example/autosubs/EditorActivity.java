@@ -715,7 +715,9 @@ public class EditorActivity extends Activity {
         for (Clip c : Project.clips) if (c.pcm != null) keep.add(c.pcm.getName());
         for (AudioItem a : Project.audios) if (a.pcm != null) keep.add(a.pcm.getName());
         final File dir = getCacheDir();
+        final android.content.Context appCtx = getApplicationContext();
         pool.submit(() -> {
+            VideoExporter.cleanStale(appCtx, 6 * 3600_000L);   // остатки экспорта после вылета
             File[] fs = dir.listFiles();
             if (fs == null) return;
             for (File f : fs) {
@@ -4110,7 +4112,7 @@ public class EditorActivity extends Activity {
         vv.setOnPreparedListener(mp -> vv.start());
         dlg.setOnDismissListener(d -> {
             try { vv.stopPlayback(); } catch (Throwable ignored) { }
-            f.delete();
+            VideoExporter.discard(f);
         });
         dlg.setContentView(root);
         dlg.show();
@@ -4162,7 +4164,7 @@ public class EditorActivity extends Activity {
                 try { getContentResolver().delete(target, null, null); } catch (Throwable ignored) { }
                 fail(t);
             } finally {
-                if (tmp != null) tmp.delete();
+                VideoExporter.discard(tmp);
             }
         });
     }

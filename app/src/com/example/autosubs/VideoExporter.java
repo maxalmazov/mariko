@@ -115,10 +115,42 @@ public final class VideoExporter {
     }
 
     // ======================================================================================
+    /** Время без единого кадра от декодера/кодера, после которого считаем, что он завис. */
+    static final long STALL_MS = 15_000;
+
+    /**
+     * Удаляет рабочую папку экспорта вместе с результатом. Вызывать, когда файл скопирован или больше не нужен.
+     * У каждого экспорта своя папка, поэтому проверка и экспорт не удаляют файлы друг друга.
+     */
+    public static void discard(File result) {
+        if (result == null) return;
+        File dir = result.getParentFile();
+        if (dir != null && "export".equals(dir.getParentFile() == null ? null : dir.getParentFile().getName())) SpeechEngine.deleteRec(dir);
+        else result.delete();
+    }
+
+    /** Старые рабочие папки экспорта (после вылета приложения). Текущие экспорты моложе maxAgeMs не трогаются. */
+    public static void cleanStale(Context c, long maxAgeMs) {
+        File[] ds = new File(c.getCacheDir(), "export").listFiles();
+        if (ds == null) return;
+        long now = System.currentTimeMillis();
+        for (File d : ds) if (now - d.lastModified() > maxAgeMs) SpeechEngine.deleteRec(d);
+    }
+
     public File export(Progress p) throws Exception {
-        File work = new File(ctx.getCacheDir(), "export");
-        SpeechEngine.deleteRec(work);
-        work.mkdirs();
+        File base = new File(ctx.getCacheDir(), "export");
+        if (base.isFile()) base.delete();
+        File work = new File(base, "e" + System.currentTimeMillis() + "_" + System.nanoTime() % 100000);
+        if (!work.mkdirs()) throw new IOException("Не удалось создать временную папку для экспорта");
+        try {
+            return exportIn(work, p);
+        } catch (Throwable t) {
+            SpeechEngine.deleteRec(work);   // незаконченный файл не остаётся в памяти телефона
+            throw t;
+        }
+    }
+
+    private File exportIn(File work, Progress p) throws Exception {
 
         offFrames = new long[clips.size()];
         totalFrames = 0;
@@ -195,9 +227,12 @@ public final class VideoExporter {
         vf.setInteger(MediaFormat.KEY_FRAME_RATE, fps);
         vf.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1);
 
-        venc = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC);
+        venc = null;
+        vmux = null;
         Surface encSurface = null;
+        boolean encStarted = false;
         try {
+            venc = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC);
             try {
                 venc.configure(vf, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
             } catch (Throwable t) {
@@ -205,6 +240,7 @@ public final class VideoExporter {
             }
             encSurface = venc.createInputSurface();
             venc.start();
+            encStarted = true;
             vmux = new MediaMuxer(out.getPath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
             vTrack = -1;
             vStarted = false;
@@ -220,14 +256,20 @@ public final class VideoExporter {
             venc.signalEndOfInputStream();
             drainVideo(true);
         } finally {
-            try { venc.stop(); } catch (Throwable ignored) { }
-            try { venc.release(); } catch (Throwable ignored) { }
-            try { if (vStarted) vmux.stop(); } catch (Throwable ignored) { }
-            try { vmux.release(); } catch (Throwable ignored) { }
-            for (Ovl o : ovls.values()) if (o != null) o.release();
+            // очистка не должна подменять исходную ошибку: каждый шаг отдельно и с проверкой на null
+            if (venc != null) {
+                if (encStarted) try { venc.stop(); } catch (Throwable ignored) { }
+                try { venc.release(); } catch (Throwable ignored) { }
+            }
+            if (vmux != null) {
+                if (vStarted) try { vmux.stop(); } catch (Throwable ignored) { }
+                try { vmux.release(); } catch (Throwable ignored) { }
+            }
+            for (Ovl o : ovls.values()) if (o != null) try { o.release(); } catch (Throwable ignored) { }
             ovls.clear();
-            releaseEgl();
-            if (encSurface != null) encSurface.release();
+            try { releaseEgl(); } catch (Throwable ignored) { }
+            if (encSurface != null) try { encSurface.release(); } catch (Throwable ignored) { }
+            heldGifs.clear();
         }
     }
 
@@ -295,8 +337,11 @@ public final class VideoExporter {
             curCue = null;
             curWord = -1;
             curHasSub = false;
+            long lastOut = System.currentTimeMillis();
             while (!outDone) {
                 cancel.check();
+                if (System.currentTimeMillis() - lastOut > STALL_MS)
+                    throw new IOException("Декодер видео завис на части «" + clip.name + "» (" + Media.describe(fmt) + ")");
                 if (!inDone) {
                     int ii = dec.dequeueInputBuffer(10000);
                     if (ii >= 0) {
@@ -313,6 +358,7 @@ public final class VideoExporter {
                 }
                 int oi = dec.dequeueOutputBuffer(info, 10000);
                 if (oi < 0) continue;
+                lastOut = System.currentTimeMillis();
                 boolean render = info.size != 0;
                 long local = Math.round((info.presentationTimeUs - clip.srcStartUs) / (double) clip.speed);
                 long global = offsetUs + local;
@@ -974,8 +1020,10 @@ public final class VideoExporter {
             long pos = 0;
             int track = -1;
             boolean inDone = false, outDone = false;
+            long lastOut = System.currentTimeMillis();
             while (!outDone) {
                 cancel.check();
+                if (System.currentTimeMillis() - lastOut > STALL_MS) throw new IOException("Кодер звука завис");
                 if (!inDone) {
                     int ii = enc.dequeueInputBuffer(10000);
                     if (ii >= 0) {
@@ -1004,6 +1052,7 @@ public final class VideoExporter {
                     }
                 }
                 int oi = enc.dequeueOutputBuffer(info, 10000);
+                if (oi >= 0 || oi == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) lastOut = System.currentTimeMillis();
                 if (oi == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                     track = mux.addTrack(enc.getOutputFormat());
                     mux.start();
