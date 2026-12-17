@@ -200,6 +200,9 @@ public class EditorActivity extends Activity {
         topBar = top;
         top.setGravity(Gravity.CENTER_VERTICAL);
         top.setPadding(Ui.dp(this, 14), Ui.dp(this, 4), Ui.dp(this, 8), Ui.dp(this, 4));
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.drawable.ic_launcher);
+        top.addView(logo, Ui.lp(this, Ui.dp(this, 30), Ui.dp(this, 30), 0, 0, 8, 0));
         brand = Ui.text(this, Drafts.title(this) + " ▾", 17, Ui.TEXT, true);
         brand.setTypeface(Ui.brandFont());
         brand.setSingleLine();
@@ -213,20 +216,14 @@ public class EditorActivity extends Activity {
         top.addView(redoBtn);
         top.addView(Ui.iconButton(this, R.drawable.ic_video, Ui.ACCENT, v -> checkResult()));
         top.addView(Ui.iconButton(this, R.drawable.ic_settings, Ui.TEXT, v -> startActivity(new Intent(this, SettingsActivity.class))));
-        // Экспорт — компактная акцентная кнопка со значком «скачать»
-        ImageView exp = new ImageView(this);
-        exp.setImageResource(R.drawable.ic_download);
-        exp.setImageTintList(android.content.res.ColorStateList.valueOf(Ui.ON_ACCENT));
-        exp.setBackground(Ui.ripple(this, Ui.ACCENT, 14));
-        int ep = Ui.dp(this, 10);
-        exp.setPadding(ep, ep, ep, ep);
+        // Экспорт — значок «скачать» розового (акцентного) цвета, такого же размера, как настройки
+        ImageView exp = Ui.iconButton(this, R.drawable.ic_download, Ui.ACCENT, v -> startExport());
         exp.setContentDescription("Экспорт видео");
-        exp.setOnClickListener(v -> startExport());
-        top.addView(exp, Ui.lp(this, Ui.dp(this, 44), Ui.dp(this, 44), 4, 0, 0, 0));
+        top.addView(exp);
         // в верхней панели значки уже: иначе на узком экране не остаётся места для названия проекта
         for (int i = 0; i < top.getChildCount(); i++) {
             View ch = top.getChildAt(i);
-            if (ch instanceof ImageView && ch != exp) ch.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 42), Ui.dp(this, 48)));
+            if (ch instanceof ImageView && ch != logo) ch.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 48)));
         }
         root.addView(top, new LinearLayout.LayoutParams(-1, Ui.dp(this, 56)));
 
@@ -496,13 +493,13 @@ public class EditorActivity extends Activity {
         st.add(new TourOverlay.Step("Управление", "Слева время с сотыми долями секунды и общая длина. Справа пуск и пауза, а также выбор формата кадра (Reels, квадрат и другие).", () -> controlsV, null));
         st.add(new TourOverlay.Step("Таймлайн", "Тяните линию времени для перемотки. Края части видео тяните пальцем, чтобы обрезать начало и конец. Удерживайте часть и тяните, чтобы поменять порядок. Ниже идут дорожки субтитров, звука, стикеров и окон «Поверх»: нажмите на элемент, чтобы выбрать его, удерживайте и тяните, чтобы сдвинуть.", () -> timeline, null));
         st.add(new TourOverlay.Step("Инструменты", "Внизу шесть вкладок: Видео, Субтитры, Звук, Поверх, Стикеры, Фильтры. Сейчас пройдёмся по каждой.", () -> bottomHost, () -> showToolbar()));
-        st.add(new TourOverlay.Step("Видео", "Разрезать часть в месте линии, удалить часть, добавить ещё видео из галереи. Ниже скорость части (от 0,25× до 4×) и «Убрать слова-паразиты». Кнопка «Ещё» открывает кадр, переходы между частями и вырезание пауз.", () -> bottomHost, () -> showPanel("video")));
-        st.add(new TourOverlay.Step("Субтитры", "Субтитры создаются по голосу без интернета. Добавить, разбить и удалить субтитр можно крупными кнопками. Выберите субтитр на таймлайне: появятся точные время и кнопки сдвига, а края можно тянуть пальцем. В «Ещё»: список всех субтитров, правка всего текста, .srt, сдвиг подсветки слов. Вторая вкладка «Оформление» задаёт шаблоны, подсветку слов, шрифт, цвет, фон, обводку и позицию.", () -> bottomHost, () -> showPanel("captions")));
+        st.add(new TourOverlay.Step("Видео", "Разрезать часть в месте линии, удалить часть, добавить ещё видео из галереи. Ниже скорость части (от 0,25× до 4×) и «Убрать слова-паразиты». Кнопка со значком списка открывает кадр, переходы между частями и вырезание пауз.", () -> bottomHost, () -> showPanel("video")));
+        st.add(new TourOverlay.Step("Субтитры", "Субтитры создаются по голосу без интернета. Добавить, разбить и удалить субтитр можно крупными кнопками. Выберите субтитр на таймлайне: появятся точные время и кнопки сдвига, а края можно тянуть пальцем. Кнопка со значком списка: список всех субтитров, правка всего текста, .srt, сдвиг подсветки слов. Вторая вкладка «Оформление» задаёт шаблоны, подсветку слов, шрифт, цвет, фон, обводку и позицию.", () -> bottomHost, () -> showPanel("captions")));
         st.add(new TourOverlay.Step("Звук", "Добавьте музыку из файла или запишите голос с микрофоном (с паузой). Дорожки идут списком, выбранная подсвечена. Для каждой настраиваются громкость, обработка звука (чистый голос, бас и другое), повтор до конца видео и приглушение звука видео. Дорожку можно двигать по таймлайну.", () -> bottomHost, () -> showPanel("sound")));
-        st.add(new TourOverlay.Step("Поверх", "Второе видео маленьким окошком поверх основного: реакция, лицо в углу, вставка. Двигайте его по кадру, меняйте форму и размер, обрезайте и разрезайте на таймлайне. В «Ещё»: фильтры, скорость, кадр и движение.", () -> bottomHost, () -> showPanel("overlay")));
+        st.add(new TourOverlay.Step("Поверх", "Второе видео маленьким окошком поверх основного: реакция, лицо в углу, вставка. Двигайте его по кадру, меняйте форму и размер, обрезайте и разрезайте на таймлайне. Кнопка со значком списка: фильтры, скорость, кадр и движение.", () -> bottomHost, () -> showPanel("overlay")));
         st.add(new TourOverlay.Step("Стикеры", "Библиотека: наборы по темам и анимированные стикеры, они двигаются сами. Свои картинки и GIF добавляются во вкладке «Мои / GIF». После выбора открывается «Настройка»: время показа, анимация, размер, прозрачность и движение по ключевым точкам.", () -> bottomHost, () -> showPanel("stickers")));
         st.add(new TourOverlay.Step("Фильтры", "Цветовые фильтры и «Стилизация» (комикс, эскиз, неон и другие). Ползунок регулирует силу. Переключатель «Для всех частей» применяет фильтр ко всему видео.", () -> bottomHost, () -> showPanel("filters")));
-        st.add(new TourOverlay.Step("Верхняя панель", "Название проекта открывает список проектов: можно вести несколько, создавать новые и сохранять черновики. Стрелки отменяют и повторяют действия. Кнопка с видео делает «Проверку»: быстрый черновик в низком качестве. Шестерёнка — настройки и это руководство. Яркая кнопка со стрелкой вниз — экспорт: сохраняет готовое видео.", () -> topBar, () -> showToolbar()));
+        st.add(new TourOverlay.Step("Верхняя панель", "Название проекта открывает список проектов: можно вести несколько, создавать новые и сохранять черновики. Стрелки отменяют и повторяют действия. Кнопка с видео делает «Проверку»: быстрый черновик в низком качестве. Шестерёнка — настройки и это руководство. Розовая стрелка вниз — экспорт: сохраняет готовое видео.", () -> topBar, () -> showToolbar()));
         st.add(new TourOverlay.Step("Готово!", "Руководство всегда доступно в «Настройки → Как пользоваться»: там то же самое подробнее, а тур можно пройти снова. Приятного монтажа!", null, () -> showToolbar()));
         tour = new TourOverlay(this, st, () -> showToolbar());
         ((ViewGroup) findViewById(android.R.id.content)).addView(tour, new FrameLayout.LayoutParams(-1, -1));
@@ -1114,7 +1111,7 @@ public class EditorActivity extends Activity {
                 bigAction(R.drawable.ic_add, "Добавить видео", false, v -> pickVideo())), Ui.lp(this, -1, -2, 0, 10, 0, 0));
         col.addView(tiles(bigAction(R.drawable.ic_speed, "Скорость " + spd(cl.speed), false, v -> showSpeedSheet(cl.speed, k -> setSpeed(SPEEDS[k]))),
                 bigAction(R.drawable.ic_text, "Убрать слова-паразиты", false, v -> smartFillers())), Ui.lp(this, -1, -2, 0, 8, 0, 0));
-        col.addView(Ui.actionChip(this, R.drawable.ic_list, "Ещё: кадр, переходы, вырезать паузы…", false, v -> showVideoMore(cl, idx)), Ui.lp(this, -1, -2, 0, 10, 0, 0));
+        col.addView(Ui.actionChip(this, R.drawable.ic_list, "Кадр, переходы, вырезать паузы…", false, v -> showVideoMore(cl, idx)), Ui.lp(this, -1, -2, 0, 10, 0, 0));
         hint("hintSplit", "Края выделенной части на таймлайне можно тянуть пальцем — так обрезаются начало и конец.");
         return col;
     }
@@ -2193,7 +2190,7 @@ public class EditorActivity extends Activity {
             showPanel("overlay");
         }), Ui.lp(this, -1, -2, 0, 8, 0, 0));
         addOverlayTools(col, a.id);
-        col.addView(Ui.actionChip(this, R.drawable.ic_list, "Ещё: фильтры, скорость, кадр, движение…", false, v -> showOverlayMore(a)), Ui.lp(this, -1, -2, 0, 12, 0, 0));
+        col.addView(Ui.actionChip(this, R.drawable.ic_list, "Фильтры, скорость, кадр, движение…", false, v -> showOverlayMore(a)), Ui.lp(this, -1, -2, 0, 12, 0, 0));
         return col;
     }
 
@@ -2768,7 +2765,7 @@ public class EditorActivity extends Activity {
             Project.burn = v;
             showPanel("captions");
         }), Ui.lp(this, -1, -2, 0, 10, 0, 0));
-        col.addView(Ui.actionChip(this, R.drawable.ic_list, "Ещё: список, весь текст, .srt, сдвиг слов…", false, v -> showCaptionMore()), Ui.lp(this, -1, -2, 0, 10, 0, 0));
+        col.addView(Ui.actionChip(this, R.drawable.ic_list, "Список, весь текст, .srt, сдвиг слов…", false, v -> showCaptionMore()), Ui.lp(this, -1, -2, 0, 10, 0, 0));
         return col;
     }
 
@@ -4099,6 +4096,17 @@ public class EditorActivity extends Activity {
                 .setType("application/x-subrip").putExtra(Intent.EXTRA_TITLE, "subtitles.srt"), REQ_SAVE_SRT);
     }
 
+    /** Плитки выбора в окне сохранения — как в настройках. */
+    private void exportTiles(LinearLayout box, String title, String[] glyphs, String[] labels, int[] icons, int sel, Ui.IntCb cb) {
+        box.addView(Ui.text(this, title, 13, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 8, 0, 6));
+        List<View> ts = new ArrayList<>();
+        for (int i = 0; i < labels.length; i++) {
+            final int k = i;
+            ts.add(Ui.tile(this, icons == null ? 0 : icons[i], glyphs == null ? null : glyphs[i], labels[i], i == sel, v -> cb.on(k)));
+        }
+        box.addView(Ui.grid(this, labels.length <= 4 ? labels.length : 3, ts));
+    }
+
     private void startExport() {
         if (Project.clips.isEmpty()) {
             Toast.makeText(this, "Сначала добавьте видео", Toast.LENGTH_SHORT).show();
@@ -4120,43 +4128,21 @@ public class EditorActivity extends Activity {
         final Runnable[] draw = new Runnable[1];
         draw[0] = () -> {
             box.removeAllViews();
-            box.addView(Ui.text(this, "Качество", 13, Ui.TEXT2, false));
-            LinearLayout r1 = new LinearLayout(this);
-            String[] qn = {"720p", "1080p", "2K", "4K"};
-            for (int i = 0; i < qn.length; i++) {
-                final int k = i;
-                r1.addView(Ui.chip(this, qn[i], q[0] == i, v -> {
-                    q[0] = k;
-                    draw[0].run();
-                }), Ui.lp(this, -2, -2, 0, 0, 8, 0));
-            }
-            box.addView(Ui.hscroll(this, r1), Ui.lp(this, -1, -2, 0, 6, 0, 10));
-            box.addView(Ui.text(this, "Кадров в секунду", 13, Ui.TEXT2, false));
-            LinearLayout r3 = new LinearLayout(this);
-            for (int i = 0; i < FV.length; i++) {
-                final int k = i;
-                r3.addView(Ui.chip(this, FV[i] + " к/с", fp[0] == i, v -> {
-                    fp[0] = k;
-                    draw[0].run();
-                }), Ui.lp(this, -2, -2, 0, 0, 8, 0));
-            }
-            box.addView(r3, Ui.lp(this, -2, -2, 0, 6, 0, 14));
-            box.addView(Ui.text(this, "Формат кадра", 13, Ui.TEXT2, false));
-            LinearLayout r2 = new LinearLayout(this);
+            String[] qn = {"720p", "1080p", "2K", "4K"}, qs = {"HD", "Full HD", "QHD", "Ultra HD"};
+            exportTiles(box, "Качество", qn, qs, null, q[0], k -> { q[0] = k; draw[0].run(); });
+            exportTiles(box, "Кадров в секунду", new String[]{"24", "30", "60"}, new String[]{"как в кино", "обычно", "плавно"}, null, fp[0],
+                    k -> { fp[0] = k; draw[0].run(); });
             String[] an = {"Авто", "9:16", "16:9", "1:1", "4:5"};
-            for (int i = 0; i < an.length; i++) {
-                final int k = i;
-                r2.addView(Ui.chip(this, an[i], asp[0] == i, v -> {
-                    asp[0] = k;
-                    draw[0].run();
-                }), Ui.lp(this, -2, -2, 0, 0, 6, 0));
-            }
-            box.addView(Ui.hscroll(this, r2), Ui.lp(this, -1, -2, 0, 6, 0, 8));
+            int[] ai = new int[an.length];
+            java.util.Arrays.fill(ai, R.drawable.ic_crop);
+            exportTiles(box, "Формат кадра", null, an, ai, asp[0], k -> { asp[0] = k; draw[0].run(); });
             int[] wh = sizeFor(asp[0], QV[q[0]]);
             box.addView(Ui.text(this, "Итог: " + wh[0] + "×" + wh[1] + ", " + FV[fp[0]] + " к/с, " + Ui.fmtClock(total()) + (q[0] >= 2 ? "\nЭто тяжело для телефона: дольше и больше файл. Не все телефоны умеют 4K." : ""), 12, Ui.TEXT2, false));
         };
         draw[0].run();
-        Ui.dialog(this).setTitle("Сохранить видео").setView(box)
+        ScrollView esv = new ScrollView(this);
+        esv.addView(box);
+        Ui.dialog(this).setTitle("Сохранить видео").setView(esv)
                 .setPositiveButton("Сохранить", (d, w) -> {
                     Project.quality = QV[q[0]];
                     Project.fps = FV[fp[0]];
