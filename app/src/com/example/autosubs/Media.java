@@ -22,12 +22,19 @@ import java.util.Locale;
 final class Media {
     private Media() {}
 
+    /**
+     * Первая дорожка нужного типа. Для видео обычная дорожка (HEVC/AVC) важнее Dolby Vision:
+     * в видео с iPhone телефон видит обе, а Dolby Vision декодер есть не у всех.
+     */
     static int track(MediaExtractor ex, String prefix) {
+        int first = -1;
         for (int i = 0; i < ex.getTrackCount(); i++) {
             String m = ex.getTrackFormat(i).getString(MediaFormat.KEY_MIME);
-            if (m != null && m.startsWith(prefix)) return i;
+            if (m == null || !m.startsWith(prefix)) continue;
+            if (first < 0) first = i;
+            if (!"video/dolby-vision".equals(m)) return i;
         }
-        return -1;
+        return first;
     }
 
     /** Список MIME, которыми можно попробовать декодировать трек. */

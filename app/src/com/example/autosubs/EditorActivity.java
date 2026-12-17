@@ -1337,17 +1337,8 @@ public class EditorActivity extends Activity {
         if (c.thumb != null) cv.setFrame(c.thumb);
         root.addView(cv, new LinearLayout.LayoutParams(-1, 0, 1));
         pool.submit(() -> {   // кадр побольше для точной обрезки
-            MediaMetadataRetriever r = new MediaMetadataRetriever();
-            try {
-                r.setDataSource(this, c.uri);
-                final Bitmap bm = OverlayFrames.frameAt(r, srcTime, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 1280);
-                if (bm != null) {
-                    ui.post(() -> cv.setFrame(bm));
-                }
-            } catch (Throwable ignored) {
-            } finally {
-                try { r.release(); } catch (Throwable ignored) { }
-            }
+            final Bitmap bm = FrameGrab.one(this, c.uri, srcTime, 1280);
+            if (bm != null) ui.post(() -> cv.setFrame(bm));
         });
         LinearLayout bottom = new LinearLayout(this);
         bottom.setOrientation(LinearLayout.VERTICAL);
@@ -2173,10 +2164,8 @@ public class EditorActivity extends Activity {
             a.thumbBusy = true;
             final long at = a.inUs;
             pool.submit(() -> {
-                MediaMetadataRetriever r = new MediaMetadataRetriever();
                 try {
-                    r.setDataSource(this, a.uri);
-                    Bitmap f = OverlayFrames.frameAt(r, at, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 360);
+                    Bitmap f = FrameGrab.one(this, a.uri, at, 360);
                     if (f != null) {
                         float k = 120f / Math.max(1, f.getHeight());
                         final Bitmap t = Bitmap.createScaledBitmap(f, Math.max(2, Math.round(f.getWidth() * k)), 120, true);
@@ -2186,7 +2175,6 @@ public class EditorActivity extends Activity {
                     }
                 } catch (Throwable ignored) {
                 } finally {
-                    try { r.release(); } catch (Throwable ignored) { }
                     a.thumbBusy = false;
                     ui.post(() -> timeline.invalidate());
                 }
@@ -2295,10 +2283,8 @@ public class EditorActivity extends Activity {
         root.addView(cv, new LinearLayout.LayoutParams(-1, 0, 1));
         final float[] asp = {16f / 9f};
         pool.submit(() -> {
-            MediaMetadataRetriever r = new MediaMetadataRetriever();
             try {
-                r.setDataSource(this, a.uri);
-                final Bitmap bm = OverlayFrames.frameAt(r, a.inUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 1280);
+                final Bitmap bm = FrameGrab.one(this, a.uri, a.inUs, 1280);
                 if (bm != null) {
                     asp[0] = bm.getWidth() / (float) bm.getHeight();
                     ui.post(() -> {
@@ -2308,8 +2294,6 @@ public class EditorActivity extends Activity {
                     });
                 }
             } catch (Throwable ignored) {
-            } finally {
-                try { r.release(); } catch (Throwable ignored) { }
             }
         });
         LinearLayout bottom = new LinearLayout(this);
@@ -2372,16 +2356,7 @@ public class EditorActivity extends Activity {
             return;
         }
         long dur = 0;
-        MediaMetadataRetriever r = new MediaMetadataRetriever();
-        try {
-            r.setDataSource(this, u);
-            String d = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
-            if (d != null) dur = Long.parseLong(d) * 1000L;
-        } catch (Throwable ignored) {
-        } finally {
-            try { r.release(); } catch (Throwable ignored) { }
-        }
-        // проверка декодера и запасной способ узнать длину (MOV, MKV, WebM, Dolby Vision)
+        // длина и проверка декодера через MediaExtractor: системный MediaMetadataRetriever зависал на видео с iPhone
         try {
             Media.Info pi = Media.probe(this, u);
             if (dur <= 0) dur = pi.durUs;
@@ -3717,41 +3692,26 @@ public class EditorActivity extends Activity {
     private Clip loadClip(Uri u) throws Exception {
         step("Проверяю формат и декодер");
         Media.Info pi = Media.probe(this, u);
-        step("Формат подходит, читаю сведения и превью");
-        MediaMetadataRetriever r = new MediaMetadataRetriever();
-        boolean rok = true;
-        try {
-            try {
-                r.setDataSource(this, u);
-            } catch (Throwable t) {
-                rok = false;
-            }
+        step("Формат подходит, беру кадр для превью");
+        {
             Clip c = new Clip();
             c.uri = u;
             c.name = nameOf(u);
-            long dms = rok ? num(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION), 0) : 0;
-            c.durationUs = dms > 0 ? dms * 1000L : pi.durUs;
+            c.durationUs = pi.durUs;
             if (c.durationUs <= 0) throw new Exception("не удалось узнать длину видео");
             c.srcDurUs = c.durationUs;
-            c.rawW = (int) (rok ? num(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH), pi.w) : pi.w);
-            c.rawH = (int) (rok ? num(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT), pi.h) : pi.h);
-            long rot = rok ? num(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION), pi.rot) : pi.rot;
-            c.rot = (int) (((rot % 360) + 360) % 360);
+            c.rawW = pi.w;
+            c.rawH = pi.h;
+            c.rot = ((pi.rot % 360) + 360) % 360;
             c.hasAudio = pi.audio;
-            if (rok) {
-                try {
-                    c.thumb = OverlayFrames.frameAt(r, Math.min(500000L, c.durationUs / 2), MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 200);
-                } catch (Throwable ignored) {
-                }
-            }
+            // свой декодер с ограничением по времени: системный MediaMetadataRetriever зависал на видео с iPhone
+            c.thumb = FrameGrab.one(this, u, Math.min(500000L, c.durationUs / 2), 200);
             if (c.thumb == null) {
                 c.thumb = Bitmap.createBitmap(32, 18, Bitmap.Config.ARGB_8888);
                 c.thumb.eraseColor(0xFF333344);
             }
             PerfMon.event("Видео " + c.rawW + "×" + c.rawH + ", " + Ui.fmtClock(c.durationUs));
             return c;
-        } finally {
-            r.release();
         }
     }
 

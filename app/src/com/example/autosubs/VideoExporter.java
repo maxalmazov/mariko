@@ -242,15 +242,8 @@ public final class VideoExporter {
             ex.setDataSource(ctx, clip.uri, null);
             int track = -1;
             MediaFormat fmt = null;
-            for (int i = 0; i < ex.getTrackCount(); i++) {
-                MediaFormat f = ex.getTrackFormat(i);
-                String mime = f.getString(MediaFormat.KEY_MIME);
-                if (mime != null && mime.startsWith("video/")) {
-                    track = i;
-                    fmt = f;
-                    break;
-                }
-            }
+            track = Media.track(ex, "video/");
+            if (track >= 0) fmt = ex.getTrackFormat(track);
             if (track < 0) throw new IOException("В файле «" + clip.name + "» нет видеодорожки");
             ex.selectTrack(track);
             if (clip.srcStartUs > 0) ex.seekTo(clip.srcStartUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
@@ -678,7 +671,7 @@ public final class VideoExporter {
             for (int i = 0; i < ex.getTrackCount(); i++) {
                 MediaFormat f = ex.getTrackFormat(i);
                 String mime = f.getString(MediaFormat.KEY_MIME);
-                if (mime != null && mime.startsWith("video/")) { track = i; fmt = f; break; }
+                if (i == Media.track(ex, "video/")) { track = i; fmt = f; break; }
             }
             if (track < 0) throw new IOException("В файле нет видео");
             ex.selectTrack(track);

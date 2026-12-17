@@ -63,12 +63,11 @@ final class FilmStrip {
 
     private static void load(final Uri uri, final Strip s) {
         POOL.submit(() -> {
-            MediaMetadataRetriever r = new MediaMetadataRetriever();
+            FrameGrab r = null;
             try {
-                r.setDataSource(app, uri);
-                String d = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
-                long dur = d == null ? 0 : Long.parseLong(d) * 1000L;
+                long dur = Media.probe(app, uri).durUs;
                 if (dur <= 0) return;
+                r = new FrameGrab(app, uri);
                 int n = (int) Math.max(2, Math.min(MAX, dur / 1_000_000L + 1));
                 s.durUs = dur;
                 s.stepUs = dur / n;
@@ -76,12 +75,11 @@ final class FilmStrip {
                 s.frames = fr;
                 // сначала каждый 8-й кадр, затем заполняем промежутки: таймлайн быстро получает разные картинки
                 // короткие видео — точный кадр, длинные — ближайший ключевой (иначе загрузка шла бы минутами)
-                int opt = dur < 180_000_000L ? MediaMetadataRetriever.OPTION_CLOSEST : MediaMetadataRetriever.OPTION_CLOSEST_SYNC;
                 for (int stride : new int[]{8, 4, 2, 1}) {
                     for (int i = 0; i <= n; i += stride) {
                         if (fr[i] != null) continue;
                         long t = Math.min(dur - 1000, i * s.stepUs);
-                        Bitmap b = OverlayFrames.frameAt(r, t, opt, 200);
+                        Bitmap b = r.grab(t, 200, 4000);
                         if (b == null) continue;
                         if (b.getHeight() != H) {
                             Bitmap sc = Bitmap.createScaledBitmap(b, Math.max(2, Math.round(b.getWidth() * H / (float) b.getHeight())), H, true);
@@ -96,7 +94,7 @@ final class FilmStrip {
             } catch (Throwable ignored) {
             } finally {
                 s.done = true;
-                try { r.release(); } catch (Throwable ignored) { }
+                if (r != null) r.close();
             }
         });
     }

@@ -18,7 +18,7 @@ final class OverlayFrames {
     private OverlayFrames() {}
 
     private static final class St {
-        MediaMetadataRetriever r;
+        FrameGrab r;
         volatile Bitmap last;
         volatile long lastT = Long.MIN_VALUE;
         volatile boolean busy;
@@ -37,7 +37,7 @@ final class OverlayFrames {
 
     static synchronized void release() {
         for (St s : MAP.values()) {
-            try { if (s.r != null) s.r.release(); } catch (Throwable ignored) { }
+            try { if (s.r != null) s.r.close(); } catch (Throwable ignored) { }
         }
         MAP.clear();
     }
@@ -110,15 +110,12 @@ final class OverlayFrames {
                     AudioItem a = null;
                     for (AudioItem x : Project.audios) if (x.id == id) a = x;
                     if (a == null) return;
-                    if (fs.r == null) {
-                        fs.r = new MediaMetadataRetriever();
-                        fs.r.setDataSource(app, a.uri);
-                    }
+                    if (fs.r == null) fs.r = new FrameGrab(app, a.uri);
                     long t = want;
                     if (a.loop && a.durUs > 0) t = want % a.durUs;
                     t = Math.round(Math.min(t, Math.max(0, a.durUs - 1)) * (double) a.speed) + a.inUs;
                     // окошко на экране не больше ~360 px: берём кадр с запасом на обрезку, а не в полном размере
-                    Bitmap f = frameAt(fs.r, t, MediaMetadataRetriever.OPTION_CLOSEST, 720);
+                    Bitmap f = fs.r.grab(t, 720, 3000);
                     if (f != null) {
                         Bitmap sh = shaped(f, fs.shape, a.filter, a.filterPct, a.cropL, a.cropT, a.cropR, a.cropB);
                         if (sh != f) f.recycle();
