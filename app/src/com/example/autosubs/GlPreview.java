@@ -15,8 +15,6 @@ import android.view.Surface;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
 
 /**
  * Предпросмотр со стилизованными фильтрами: кадры плеера идут в OES-текстуру, шейдер рисует их
@@ -55,26 +53,37 @@ public final class GlPreview {
         this.height = Math.max(1, h);
     }
 
-    /** Запускает GL-поток. Возвращает Surface для плеера или бросает исключение. */
-    public Surface start() throws Exception {
+    /** Результат запуска приходит на главный поток. */
+    public interface Callback {
+        void onReady(Surface playerSurface);
+        void onError(Exception e);
+    }
+
+    private final Handler main = new Handler(android.os.Looper.getMainLooper());
+    private boolean started;
+
+    /**
+     * Запускает GL-поток и сразу возвращается: главный поток не ждёт инициализации EGL
+     * (раньше ждал до 4 с). Ответ — через callback на главном потоке. После release() ответа не будет.
+     */
+    public void start(final Callback cb) {
+        if (started || released) return;
+        started = true;
         ht.start();
         h = new Handler(ht.getLooper());
-        final Exception[] err = new Exception[1];
-        final CountDownLatch latch = new CountDownLatch(1);
         h.post(() -> {
             try {
                 init();
-            } catch (Exception e) {
-                err[0] = e;
+                if (released) return;   // release() уже поставил очистку в очередь после нас
+                final Surface s = inSurface;
+                main.post(() -> { if (!released) cb.onReady(s); });
+            } catch (final Exception e) {
+                cleanupGl();             // частично созданные EGL-объекты не должны остаться
+                released = true;
+                ht.quitSafely();
+                main.post(() -> cb.onError(e));
             }
-            latch.countDown();
         });
-        if (!latch.await(4, TimeUnit.SECONDS)) throw new Exception("GL не ответил");
-        if (err[0] != null) {
-            release();
-            throw err[0];
-        }
-        return inSurface;
     }
 
     private void init() throws Exception {
@@ -179,27 +188,56 @@ public final class GlPreview {
         EGL14.eglSwapBuffers(dpy, surf);
     }
 
-    public void release() {
-        released = true;
-        if (h == null) return;
-        final CountDownLatch latch = new CountDownLatch(1);
-        h.post(() -> {
-            try {
-                if (inSurface != null) inSurface.release();
-                if (in != null) in.release();
-                if (dpy != EGL14.EGL_NO_DISPLAY) {
-                    EGL14.eglMakeCurrent(dpy, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT);
-                    if (surf != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(dpy, surf);
-                    if (ctx != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(dpy, ctx);
-                    EGL14.eglReleaseThread();
-                    EGL14.eglTerminate(dpy);
+    /** Освобождает EGL, текстуры и поверхности. Только в GL-потоке. */
+    private void cleanupGl() {
+        try { if (inSurface != null) inSurface.release(); } catch (Throwable ignored) { }
+        try { if (in != null) { in.setOnFrameAvailableListener(null); in.release(); } } catch (Throwable ignored) { }
+        inSurface = null;
+        in = null;
+        try {
+            if (dpy != EGL14.EGL_NO_DISPLAY) {
+                if (ctx != EGL14.EGL_NO_CONTEXT && surf != EGL14.EGL_NO_SURFACE) {
+                    EGL14.eglMakeCurrent(dpy, surf, surf, ctx);
+                    if (prog != 0) GLES20.glDeleteProgram(prog);
+                    if (tex != 0) GLES20.glDeleteTextures(1, new int[]{tex}, 0);
                 }
-                if (targetSurface != null) targetSurface.release();
-            } catch (Throwable ignored) { }
-            latch.countDown();
+                EGL14.eglMakeCurrent(dpy, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT);
+                if (surf != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(dpy, surf);
+                if (ctx != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(dpy, ctx);
+                EGL14.eglReleaseThread();
+                EGL14.eglTerminate(dpy);
+            }
+        } catch (Throwable ignored) { }
+        prog = 0;
+        tex = 0;
+        surf = EGL14.EGL_NO_SURFACE;
+        ctx = EGL14.EGL_NO_CONTEXT;
+        dpy = EGL14.EGL_NO_DISPLAY;
+        try { if (targetSurface != null) targetSurface.release(); } catch (Throwable ignored) { }
+        targetSurface = null;
+    }
+
+    /**
+     * Освобождение без ожидания: очистка ставится в очередь GL-потока, затем поток завершается.
+     * done (может быть null) вызывается на главном потоке, когда EGL отпустил окно предпросмотра —
+     * только после этого к тому же SurfaceTexture можно снова подключить плеер или освободить его.
+     */
+    public void release(final Runnable done) {
+        if (released && h == null) {
+            if (done != null) main.post(done);
+            return;
+        }
+        released = true;
+        if (h == null || !ht.isAlive()) {
+            if (done != null) main.post(done);
+            return;
+        }
+        boolean posted = h.post(() -> {
+            cleanupGl();
+            ht.quitSafely();
+            if (done != null) main.post(done);
         });
-        try { latch.await(2, TimeUnit.SECONDS); } catch (InterruptedException ignored) { }
-        ht.quitSafely();
+        if (!posted && done != null) main.post(done);   // поток уже завершился (ошибка запуска)
     }
 
     private static int link(String vs, String fs) throws Exception {

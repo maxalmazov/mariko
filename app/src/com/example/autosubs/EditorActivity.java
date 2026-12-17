@@ -253,13 +253,20 @@ public class EditorActivity extends Activity {
             }
             @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture st) {
                 player.setSurface(null);
-                if (glPrev != null) {
-                    glPrev.release();
-                    glPrev = null;
-                }
                 if (surface != null) surface.release();
                 surface = null;
                 stageST = null;
+                if (glPrev != null) {
+                    // GL-поток ещё может держать окно: освобождаем SurfaceTexture сами, когда он закончит
+                    GlPreview g = glPrev;
+                    glPrev = null;
+                    g.release(st::release);
+                    return false;
+                }
+                if (glReleasing) {   // старый GL ещё держит окно — освободим после него
+                    releaseAfterGl = st;
+                    return false;
+                }
                 return true;
             }
             @Override public void onSurfaceTextureUpdated(SurfaceTexture st) { }
@@ -733,7 +740,7 @@ public class EditorActivity extends Activity {
         abortRecording();
         player.release();
         if (glPrev != null) {
-            glPrev.release();
+            glPrev.release(null);
             glPrev = null;
         }
     }
@@ -2545,6 +2552,7 @@ public class EditorActivity extends Activity {
         Clip c = clipAt(posUs);
         if (c == null || stageST == null) return;
         boolean wantGl = Filters.isStyle(c.filter) && c.filterPct > 0 && !glFailed;
+        if (glReleasing) return;   // предыдущий GL ещё отпускает окно: решим заново, когда он закончит
         if (wantGl && glPrev == null) startGl();
         else if (!wantGl && glPrev != null) stopGl();
         if (glPrev != null) {
@@ -2564,29 +2572,51 @@ public class EditorActivity extends Activity {
         }
     }
 
+    /** Идёт освобождение GL: до его конца новый GL не создаём и плеер к окну не подключаем. */
+    private boolean glReleasing;
+    private SurfaceTexture releaseAfterGl;
+
     private void startGl() {
-        try {
-            stage.tv.setLayerPaint(null);
-            lastFilterKey = -1;
-            player.setSurface(null);
-            GlPreview g = new GlPreview(stageST, stageW, stageH);
-            android.view.Surface in = g.start();
-            glPrev = g;
-            player.setSurface(in);
-        } catch (Throwable t) {
-            glFailed = true;
-            glPrev = null;
-            if (surface != null) player.setSurface(surface);
-            Toast.makeText(this, "Предпросмотр стиля недоступен на этом телефоне, но в готовом видео стиль будет", Toast.LENGTH_LONG).show();
-        }
+        stage.tv.setLayerPaint(null);
+        lastFilterKey = -1;
+        player.setSurface(null);   // у окна может быть только один источник кадров
+        final GlPreview g = new GlPreview(stageST, stageW, stageH);
+        glPrev = g;
+        g.start(new GlPreview.Callback() {
+            @Override public void onReady(android.view.Surface in) {
+                if (glPrev != g || isDestroyed()) return;   // устаревший запуск
+                player.setSurface(in);
+                Clip c = clipAt(posUs);
+                if (c != null) g.setParams(c.filter, c.filterPct, c.dispW(), c.dispH());
+            }
+            @Override public void onError(Exception e) {
+                if (glPrev != g || isDestroyed()) return;
+                glFailed = true;
+                glPrev = null;
+                PerfMon.event("GL предпросмотр не запустился: " + e.getMessage());
+                if (surface != null) player.setSurface(surface);
+                Toast.makeText(EditorActivity.this, "Предпросмотр стиля недоступен на этом телефоне, но в готовом видео стиль будет", Toast.LENGTH_LONG).show();
+            }
+        });
     }
 
     private void stopGl() {
         player.setSurface(null);
-        if (glPrev != null) glPrev.release();
+        final GlPreview g = glPrev;
         glPrev = null;
         lastFilterKey = -1;
-        if (surface != null) player.setSurface(surface);
+        if (g == null) return;
+        glReleasing = true;
+        g.release(() -> {
+            glReleasing = false;
+            if (releaseAfterGl != null) {
+                releaseAfterGl.release();
+                releaseAfterGl = null;
+            }
+            if (isDestroyed()) return;
+            if (glPrev == null && surface != null) player.setSurface(surface);
+            applyFilterPreview();   // фильтр могли сменить, пока GL освобождался
+        });
     }
 
     // -------------------------------------------------------------- Субтитры
