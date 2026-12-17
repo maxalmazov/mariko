@@ -59,9 +59,14 @@ public class SettingsActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        // окно прогресса принадлежит экрану; само скачивание продолжается в фоне (shutdown не прерывает задачу)
+        try { if (dlDialog != null) dlDialog.dismiss(); } catch (Throwable ignored) { }
+        dlDialog = null;
         super.onDestroy();
         pool.shutdown();
     }
+
+    private WorkDialog dlDialog;
 
     // ---------------------------------------------------------------- построение
     private boolean advOpen = false;
@@ -594,15 +599,19 @@ public class SettingsActivity extends Activity {
     private void downloadModel() {
         final Cancel cn = new Cancel();
         final WorkDialog wd = WorkDialog.show(this, "Скачиваю точную модель", R.drawable.ic_download, () -> cn.flag = true);
+        dlDialog = wd;
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         Work.start(this, "Скачиваю модель GigaAM");
+        // Скачивание продолжается и после ухода с экрана настроек (уведомление остаётся), поэтому
+        // фоновая задача держит только контекст приложения, а к окну обращается, лишь пока экран жив.
+        final android.content.Context app = getApplicationContext();
         pool.submit(() -> {
             String result;
             try {
-                ModelStore.download(this, cn, (m, f) -> ui.post(() -> {
-                    wd.update(m, f);
-                    Work.update(this, "Скачиваю модель GigaAM", m, f);
-                }));
+                ModelStore.download(app, cn, (m, f) -> {
+                    Work.update(app, "Скачиваю модель GigaAM", m, f);
+                    ui.post(() -> { if (!isDestroyed()) wd.update(m, f); });
+                });
                 result = "Модель скачана. Теперь распознавание точнее.";
             } catch (java.util.concurrent.CancellationException e) {
                 result = "Скачивание остановлено. Скачанное сохранено, можно продолжить позже.";
@@ -610,9 +619,13 @@ public class SettingsActivity extends Activity {
                 result = "Не вышло скачать: " + t.getMessage() + ". Можно выбрать файлы вручную.";
             }
             final String m = result;
+            Work.stop(app);
             ui.post(() -> {
-                wd.dismiss();
-                Work.stop(this);
+                if (isDestroyed()) {
+                    Toast.makeText(app, m, Toast.LENGTH_LONG).show();
+                    return;
+                }
+                try { wd.dismiss(); } catch (Throwable ignored) { }
                 getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                 Toast.makeText(this, m, Toast.LENGTH_LONG).show();
                 render();

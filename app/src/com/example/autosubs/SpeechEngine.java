@@ -232,18 +232,25 @@ public final class SpeechEngine {
         }
     }
 
-    /** Импорт своей модели из ZIP (для другого языка). */
-    public static String importZip(Context c, Uri zip, ProgressCb cb) throws IOException {
-        File root = new File(c.getFilesDir(), "models/user-" + System.currentTimeMillis());
-        root.mkdirs();
+    /** Пределы распаковки: модели Vosk бывают до ~2 ГБ, а «zip-бомба» не должна забить память телефона. */
+    static final long ZIP_MAX_TOTAL = 3L << 30;
+    static final int ZIP_MAX_ENTRIES = 20000;
+
+    /**
+     * Распаковка с защитой: пути вне папки (zip-slip, «../», абсолютные) отклоняются,
+     * общий объём и число файлов ограничены. Чистая Java — проверяется тестом.
+     */
+    static int unzipSafely(java.io.InputStream src, File root, ProgressCb cb) throws IOException {
         String canon = root.getCanonicalPath() + File.separator;
         int count = 0;
-        try (ZipInputStream zin = new ZipInputStream(c.getContentResolver().openInputStream(zip))) {
+        long total = 0;
+        try (ZipInputStream zin = new ZipInputStream(src)) {
             ZipEntry e;
             byte[] buf = new byte[1 << 16];
             while ((e = zin.getNextEntry()) != null) {
+                if (++count > ZIP_MAX_ENTRIES) throw new IOException("В архиве слишком много файлов");
                 File f = new File(root, e.getName());
-                if (!f.getCanonicalPath().startsWith(canon)) continue;   // защита от zip-slip
+                if (!f.getCanonicalPath().startsWith(canon)) throw new IOException("В архиве недопустимый путь: " + e.getName());
                 if (e.isDirectory()) {
                     f.mkdirs();
                     continue;
@@ -251,10 +258,29 @@ public final class SpeechEngine {
                 f.getParentFile().mkdirs();
                 try (OutputStream os = new FileOutputStream(f)) {
                     int n;
-                    while ((n = zin.read(buf)) > 0) os.write(buf, 0, n);
+                    while ((n = zin.read(buf)) > 0) {
+                        total += n;
+                        if (total > ZIP_MAX_TOTAL) throw new IOException("Архив слишком большой после распаковки");
+                        os.write(buf, 0, n);
+                    }
                 }
-                if ((++count % 20) == 0) cb.update("Распаковка модели…", 0f);
+                if (cb != null && (count % 20) == 0) cb.update("Распаковка модели…", 0f);
             }
+        }
+        return count;
+    }
+
+    /** Импорт своей модели из ZIP (для другого языка). */
+    public static String importZip(Context c, Uri zip, ProgressCb cb) throws IOException {
+        File root = new File(c.getFilesDir(), "models/user-" + System.currentTimeMillis());
+        root.mkdirs();
+        String canon = root.getCanonicalPath() + File.separator;
+        int count = 0;
+        try {
+            unzipSafely(c.getContentResolver().openInputStream(zip), root, cb);
+        } catch (IOException | RuntimeException ex) {
+            deleteRec(root);   // не оставляем полураспакованную модель
+            throw ex;
         }
         File modelRoot = findRoot(root, 0);
         if (modelRoot == null) {

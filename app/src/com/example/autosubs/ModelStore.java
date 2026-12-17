@@ -81,7 +81,67 @@ public final class ModelStore {
     }
 
     /** Скачивает недостающие файлы с докачкой при обрыве. Нужен интернет только на это время. */
+    /** Скачивание одно на всё приложение: два одновременных писали бы в один и тот же .part. */
+    private static final java.util.concurrent.locks.ReentrantLock DL = new java.util.concurrent.locks.ReentrantLock();
+
+    // Что делать с ответом сервера на запрос продолжения (чистая логика, проверяется тестом).
+    static final int RESUME = 1, RESTART = 2, COMPLETE = 3, FAIL = 4;
+
+    /**
+     * have — сколько байт уже лежит в .part; contentRange — заголовок Content-Range или null.
+     * 206 принимаем, только если сервер продолжает ровно с нашего байта; 416 считаем «уже всё скачано»,
+     * только если сервер подтверждает, что полный размер равен тому, что у нас есть.
+     */
+    static int decide(int code, long have, String contentRange) {
+        if (code == 200) return RESTART;                      // сервер не умеет продолжать: начинаем заново
+        if (code == 206) {
+            if (have <= 0) return RESTART;
+            long start = rangeStart(contentRange);
+            return start == have ? RESUME : RESTART;          // кусок не с того места — не склеиваем
+        }
+        if (code == 416) {
+            long total = rangeTotal(contentRange);
+            if (have > 0 && total > 0 && total == have) return COMPLETE;
+            return RESTART;                                   // .part длиннее файла или испорчен
+        }
+        return FAIL;
+    }
+
+    /** «bytes 100-199/1000» → 100; иначе -1. */
+    static long rangeStart(String cr) {
+        try {
+            if (cr == null) return -1;
+            String s = cr.trim();
+            if (!s.startsWith("bytes ")) return -1;
+            s = s.substring(6);
+            if (s.startsWith("*")) return -1;
+            return Long.parseLong(s.substring(0, s.indexOf('-')).trim());
+        } catch (Throwable t) {
+            return -1;
+        }
+    }
+
+    /** Полный размер из Content-Range: «bytes 100-199/1000» → 1000; звёздочка вместо размера или ошибка → -1. */
+    static long rangeTotal(String cr) {
+        try {
+            if (cr == null) return -1;
+            String t = cr.substring(cr.lastIndexOf('/') + 1).trim();
+            return "*".equals(t) ? -1 : Long.parseLong(t);
+        } catch (Throwable t) {
+            return -1;
+        }
+    }
+
     public static void download(Context c, Cancel cancel, SpeechEngine.ProgressCb cb) throws Exception {
+        if (!DL.tryLock()) throw new IOException("Модель уже скачивается");
+        try {
+            downloadLocked(c, cancel, cb);
+        } finally {
+            DL.unlock();
+        }
+    }
+
+    private static void downloadLocked(Context c, Cancel cancel, SpeechEngine.ProgressCb cb) throws Exception {
         File d = dir(c);
         d.mkdirs();
         long totalEst = 0;
@@ -118,12 +178,17 @@ public final class ModelStore {
                 con.setRequestProperty("User-Agent", "Mariko/2.8");
                 if (have > 0) con.setRequestProperty("Range", "bytes=" + have + "-");
                 int code = con.getResponseCode();
-                if (code == 416 && have > 0) {   // уже скачано целиком
-                    part.renameTo(dst);
+                int act = decide(code, have, con.getHeaderField("Content-Range"));
+                if (act == FAIL) throw new IOException("Сервер ответил " + code);
+                if (act == COMPLETE) {   // сервер подтвердил: у нас уже весь файл
+                    if (!part.renameTo(dst)) throw new IOException("Не удалось сохранить файл");
                     return;
                 }
-                if (code != 200 && code != 206) throw new IOException("Сервер ответил " + code);
-                boolean resume = code == 206 && have > 0;
+                if (code == 416) {       // .part не совпадает с файлом на сервере: начнём заново
+                    part.delete();
+                    throw new IOException("Докачка не совпала с файлом на сервере, начинаю заново");
+                }
+                boolean resume = act == RESUME;
                 if (!resume) have = 0;
                 long len = con.getContentLengthLong();
                 long fileTotal = len > 0 ? have + len : EST_SIZE[idx];
