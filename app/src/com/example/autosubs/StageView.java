@@ -114,7 +114,9 @@ public class StageView extends ViewGroup {
     @Override
     protected void onLayout(boolean changed, int l, int t, int r, int b) {
         int fx = vl - Math.round(cropL * fullW), fy = vt - Math.round(cropT * fullH);
+        boolean resized = tv.getWidth() != fullW || tv.getHeight() != fullH;
         tv.layout(fx, fy, fx + fullW, fy + fullH);
+        if (resized) tv.invalidate();   // перерисовать текущий кадр в новом размере
         tv.setClipBounds(new Rect(Math.round(cropL * fullW), Math.round(cropT * fullH),
                 Math.round(cropL * fullW) + vw, Math.round(cropT * fullH) + vh));
         ov.layout(cl, ct, cl + cw, ct + ch);

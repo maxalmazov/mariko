@@ -265,6 +265,12 @@ public class EditorActivity extends Activity {
                 stageW = w;
                 stageH = h;
                 if (glPrev != null) glPrev.setSize(w, h);
+                // Превью уменьшилось (открылась панель) или выросло: на паузе плеер не присылает новый кадр,
+                // и старый кадр другого размера отображался обрезанным до нажатия «Пуск». Перерисовываем кадр.
+                if (!player.isPlaying() && !Project.clips.isEmpty()) {
+                    ui.removeCallbacks(redrawFrame);
+                    ui.postDelayed(redrawFrame, 60);
+                }
             }
             @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture st) {
                 player.setSurface(null);
@@ -564,7 +570,8 @@ public class EditorActivity extends Activity {
         player.pause();
         updatePlayUi();
         Drafts.save(this, posUs);
-        final Dialog dlg = new Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        final Dialog dlg = Ui.fullDialog(this);
+        final Runnable[] refreshHolder = new Runnable[1];
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Ui.BG);
@@ -584,8 +591,7 @@ public class EditorActivity extends Activity {
             Drafts.save(this, posUs);
             updateProjectTitle();
             Toast.makeText(this, Project.clips.isEmpty() ? "Нечего сохранять: проект пуст" : "Проект сохранён", Toast.LENGTH_SHORT).show();
-            dlg.dismiss();
-            showProjects();
+            refreshHolder[0].run();
         }), Ui.lp(this, -2, -2, 8, 0, 0, 0));
         root.addView(btns);
         ScrollView sv = new ScrollView(this);
@@ -594,70 +600,74 @@ public class EditorActivity extends Activity {
         list.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 16), Ui.dp(this, 24));
         sv.addView(list);
         root.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
-        final String cur = Drafts.curId(this);
-        List<Drafts.Info> all = Drafts.list(this);
-        if (all.isEmpty()) {
-            list.addView(Ui.text(this, "Сохранённых проектов пока нет. Проект сохраняется сам, как только вы добавите видео.", 13, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 12, 0, 0));
-        }
-        java.text.DateFormat df = new java.text.SimpleDateFormat("d MMM, HH:mm", new java.util.Locale("ru"));
-        for (final Drafts.Info i : all) {
-            LinearLayout card = new LinearLayout(this);
-            card.setGravity(Gravity.CENTER_VERTICAL);
-            boolean isCur = i.id.equals(cur);
-            card.setBackground(Ui.ripple(this, isCur ? Ui.SURFACE2 : Ui.SURFACE, 18));
-            card.setPadding(Ui.dp(this, 10), Ui.dp(this, 10), Ui.dp(this, 4), Ui.dp(this, 10));
-            ImageView th = new ImageView(this);
-            th.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            th.setBackground(Ui.round(this, Ui.BG, 12));
-            th.setClipToOutline(true);
-            File tf = Drafts.thumbOf(this, i.id);
-            if (tf.isFile()) th.setImageBitmap(android.graphics.BitmapFactory.decodeFile(tf.getPath()));
-            card.addView(th, Ui.lp(this, Ui.dp(this, 84), Ui.dp(this, 56), 0, 0, 12, 0));
-            LinearLayout tx = new LinearLayout(this);
-            tx.setOrientation(LinearLayout.VERTICAL);
-            TextView nm = Ui.text(this, i.name, 15, Ui.TEXT, true);
-            nm.setSingleLine();
-            nm.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            tx.addView(nm);
-            tx.addView(Ui.text(this, (isCur ? "Открыт · " : "") + i.clips + " " + (i.clips == 1 ? "часть" : "части") + " · " + Ui.fmtClock(i.total) + " · " + df.format(new java.util.Date(i.saved)), 12, isCur ? Ui.ACCENT : Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 2, 0, 0));
-            card.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
-            card.addView(Ui.iconButton(this, R.drawable.ic_text, Ui.TEXT2, v -> {
-                final EditText et = new EditText(this);
-                et.setText(i.name);
-                et.setSelectAllOnFocus(true);
-                Ui.dialog(this).setTitle("Название проекта").setView(et)
-                        .setPositiveButton("Сохранить", (d, w) -> {
-                            String nn = et.getText().toString().trim();
-                            if (!nn.isEmpty()) Drafts.rename(this, i.id, nn);
-                            dlg.dismiss();
-                            updateProjectTitle();
-                            showProjects();
-                        }).setNegativeButton("Отмена", null).show();
-            }));
-            card.addView(Ui.iconButton(this, R.drawable.ic_delete, Ui.DANGER, v ->
-                    Ui.dialog(this).setTitle("Удалить проект «" + i.name + "»?")
-                            .setMessage("Сами видеофайлы на телефоне не удаляются, пропадёт только монтаж.")
-                            .setPositiveButton("Удалить", (d, w) -> {
-                                boolean wasCur = i.id.equals(Drafts.curId(this));
-                                Drafts.remove(this, i.id);
-                                dlg.dismiss();
-                                if (wasCur) {
-                                    Project.clearAll();
-                                    Project.cleared = false;
-                                    posUs = 0;
-                                    onClipsChanged();
-                                    setPos(0, false);
-                                    showToolbar();
-                                }
+        final Runnable[] refresh = new Runnable[1];
+        refresh[0] = () -> {
+            list.removeAllViews();
+            final String cur = Drafts.curId(this);
+            List<Drafts.Info> all = Drafts.list(this);
+            if (all.isEmpty()) {
+                list.addView(Ui.text(this, "Сохранённых проектов пока нет. Проект сохраняется сам, как только вы добавите видео.", 13, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 12, 0, 0));
+            }
+            java.text.DateFormat df = new java.text.SimpleDateFormat("d MMM, HH:mm", new java.util.Locale("ru"));
+            for (final Drafts.Info i : all) {
+                LinearLayout card = new LinearLayout(this);
+                card.setGravity(Gravity.CENTER_VERTICAL);
+                boolean isCur = i.id.equals(cur);
+                card.setBackground(Ui.ripple(this, isCur ? Ui.SURFACE2 : Ui.SURFACE, 18));
+                card.setPadding(Ui.dp(this, 10), Ui.dp(this, 10), Ui.dp(this, 4), Ui.dp(this, 10));
+                ImageView th = new ImageView(this);
+                th.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                th.setBackground(Ui.round(this, Ui.BG, 12));
+                th.setClipToOutline(true);
+                File tf = Drafts.thumbOf(this, i.id);
+                if (tf.isFile()) th.setImageBitmap(android.graphics.BitmapFactory.decodeFile(tf.getPath()));
+                card.addView(th, Ui.lp(this, Ui.dp(this, 84), Ui.dp(this, 56), 0, 0, 12, 0));
+                LinearLayout tx = new LinearLayout(this);
+                tx.setOrientation(LinearLayout.VERTICAL);
+                TextView nm = Ui.text(this, i.name, 15, Ui.TEXT, true);
+                nm.setSingleLine();
+                nm.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                tx.addView(nm);
+                tx.addView(Ui.text(this, (isCur ? "Открыт · " : "") + i.clips + " " + (i.clips == 1 ? "часть" : "части") + " · " + Ui.fmtClock(i.total) + " · " + df.format(new java.util.Date(i.saved)), 12, isCur ? Ui.ACCENT : Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 2, 0, 0));
+                card.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
+                card.addView(Ui.iconButton(this, R.drawable.ic_text, Ui.TEXT2, v -> {
+                    final EditText et = new EditText(this);
+                    et.setText(i.name);
+                    et.setSelectAllOnFocus(true);
+                    Ui.dialog(this).setTitle("Название проекта").setView(et)
+                            .setPositiveButton("Сохранить", (d, w) -> {
+                                String nn = et.getText().toString().trim();
+                                if (!nn.isEmpty()) Drafts.rename(this, i.id, nn);
                                 updateProjectTitle();
-                                showProjects();
-                            }).setNegativeButton("Отмена", null).show()));
-            card.setOnClickListener(v -> {
-                dlg.dismiss();
-                if (!isCur) openProject(i.id);
-            });
-            list.addView(card, Ui.lp(this, -1, -2, 0, 8, 0, 0));
-        }
+                                refresh[0].run();   // обновляем список на месте, без закрытия окна
+                            }).setNegativeButton("Отмена", null).show();
+                }));
+                card.addView(Ui.iconButton(this, R.drawable.ic_delete, Ui.DANGER, v ->
+                        Ui.dialog(this).setTitle("Удалить проект «" + i.name + "»?")
+                                .setMessage("Сами видеофайлы на телефоне не удаляются, пропадёт только монтаж.")
+                                .setPositiveButton("Удалить", (d, w) -> {
+                                    boolean wasCur = i.id.equals(Drafts.curId(this));
+                                    Drafts.remove(this, i.id);
+                                    if (wasCur) {
+                                        Project.clearAll();
+                                        Project.cleared = false;
+                                        posUs = 0;
+                                        onClipsChanged();
+                                        setPos(0, false);
+                                        showToolbar();
+                                    }
+                                    updateProjectTitle();
+                                    refresh[0].run();
+                                }).setNegativeButton("Отмена", null).show()));
+                card.setOnClickListener(v -> {
+                    dlg.dismiss();
+                    if (!isCur) openProject(i.id);
+                });
+                list.addView(card, Ui.lp(this, -1, -2, 0, 8, 0, 0));
+            }
+        };
+        refresh[0].run();
+        refreshHolder[0] = refresh[0];
         dlg.setContentView(root);
         dlg.show();
     }
@@ -1377,7 +1387,7 @@ public class EditorActivity extends Activity {
         player.pause();
         updatePlayUi();
         final long srcTime = c.srcStartUs + Math.max(0, Math.min(c.durationUs - 1, posUs - offsetOf(c)));
-        final Dialog dlg = new Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        final Dialog dlg = Ui.fullDialog(this);
         Ui.hookReopen(dlg);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -2324,7 +2334,7 @@ public class EditorActivity extends Activity {
     private void showOverlayCrop(final AudioItem a) {
         player.pause();
         updatePlayUi();
-        final Dialog dlg = new Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        final Dialog dlg = Ui.fullDialog(this);
         Ui.hookReopen(dlg);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -2618,6 +2628,9 @@ public class EditorActivity extends Activity {
 
     /** Идёт освобождение GL: до его конца новый GL не создаём и плеер к окну не подключаем. */
     private boolean glReleasing;
+    private final Runnable redrawFrame = () -> {
+        if (!destroyed && !player.isPlaying()) player.seekGlobal(posUs);
+    };
     private SurfaceTexture releaseAfterGl;
 
     private void startGl() {
@@ -4164,7 +4177,7 @@ public class EditorActivity extends Activity {
             VideoExporter.discard(f);
             return;
         }
-        final Dialog dlg = new Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        final Dialog dlg = Ui.fullDialog(this);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(0xFF000000);

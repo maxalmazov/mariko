@@ -503,6 +503,17 @@ final class Ui {
     }
 
     /** Диалог в стиле приложения: скруглённая карточка и цветные кнопки. */
+    /**
+     * Полноэкранное окно поверх редактора (проекты, обрезка, проверка). Строка состояния остаётся как в
+     * редакторе: раньше окна прятали её, и при открытии/закрытии она мигала («появлялся трей»).
+     */
+    static android.app.Dialog fullDialog(Context c) {
+        android.app.Dialog d = new android.app.Dialog(c, android.R.style.Theme_DeviceDefault_NoActionBar);
+        d.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(BG));
+        d.getWindow().setWindowAnimations(0);
+        return d;
+    }
+
     static AlertDialog.Builder dialog(Context c) {
         return new AlertDialog.Builder(c, android.R.style.Theme_DeviceDefault_Dialog_Alert) {
             @Override
@@ -511,21 +522,21 @@ final class Ui {
                 // окно нельзя показать от закрытого экрана (фоновая работа доделалась без него)
                 if (c instanceof android.app.Activity && (((android.app.Activity) c).isFinishing() || ((android.app.Activity) c).isDestroyed())) return d;
                 hookReopen(d);
-                d.setOnShowListener(x -> {
-                    try {
-                        d.getWindow().setBackgroundDrawable(round(c, SURFACE, 24));
-                        int[] ids = {android.R.id.button1, android.R.id.button2, android.R.id.button3};
-                        for (int id : ids) {
-                            android.widget.Button b = d.getButton(id == android.R.id.button1 ? AlertDialog.BUTTON_POSITIVE : id == android.R.id.button2 ? AlertDialog.BUTTON_NEGATIVE : AlertDialog.BUTTON_NEUTRAL);
-                            if (b != null) {
-                                b.setTextColor(ACCENT);
-                                b.setAllCaps(false);
-                                b.setTextSize(15);
-                                b.setMinHeight(dp(c, 48));
-                            }
+                // Оформление — до показа: раньше фон и кнопки менялись уже на экране, и окно «прыгало»
+                try {
+                    d.getWindow().setBackgroundDrawable(round(c, SURFACE, 24));
+                    d.create();   // строит кнопки без показа окна
+                    int[] which = {AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL};
+                    for (int w : which) {
+                        android.widget.Button b = d.getButton(w);
+                        if (b != null) {
+                            b.setTextColor(ACCENT);
+                            b.setAllCaps(false);
+                            b.setTextSize(15);
+                            b.setMinHeight(dp(c, 48));
                         }
-                    } catch (Throwable ignored) { }
-                });
+                    }
+                } catch (Throwable ignored) { }
                 d.show();
                 return d;
             }
