@@ -62,7 +62,33 @@ public final class SpeechEngine {
     }
 
     /** Распознаёт PCM-файл (44.1 кГц стерео s16le): сначала GigaAM, если не вышло — Vosk. */
+    /** Сколько распознаваний идёт сейчас: модели нельзя выгружать, пока счётчик не ноль. */
+    private static int busy;
+
+    /**
+     * Нехватка памяти: выгружает модели (Vosk ~50 МБ, GigaAM ~250 МБ нативной памяти), если распознавание
+     * сейчас не идёт. При следующем распознавании они загрузятся снова (несколько секунд).
+     */
+    public static synchronized boolean unloadIfIdle() {
+        if (busy > 0) return false;
+        if (model != null) {
+            try { model.close(); } catch (Throwable ignored) { }
+            model = null;
+        }
+        GigaEngine.release();
+        return true;
+    }
+
     public static List<Cue> transcribe(Context c, File pcm, Cancel cancel, int maxChars, ProgressCb cb) throws Exception {
+        synchronized (SpeechEngine.class) { busy++; }
+        try {
+            return transcribeImpl(c, pcm, cancel, maxChars, cb);
+        } finally {
+            synchronized (SpeechEngine.class) { busy--; }
+        }
+    }
+
+    private static List<Cue> transcribeImpl(Context c, File pcm, Cancel cancel, int maxChars, ProgressCb cb) throws Exception {
         if (gigaEnabled(c)) {
             lastEngine = "GigaAM";
             try {

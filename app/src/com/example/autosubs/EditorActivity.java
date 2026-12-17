@@ -77,7 +77,15 @@ public class EditorActivity extends Activity {
     private static final String[] ASPECT_DESC = {"Авто (как первое видео)", "9:16 (Reels, TikTok, Shorts)",
             "16:9 (YouTube, горизонтальное)", "1:1 (квадрат)", "4:5 (Instagram-пост)"};
 
-    private final Handler ui = new Handler(Looper.getMainLooper());
+    /** Признак уничтоженного экрана: фоновые задачи после этого ничего не делают с его интерфейсом. */
+    private volatile boolean destroyed;
+    /** Все обратные вызовы фоновых задач идут через этот обработчик; после onDestroy они отбрасываются. */
+    private final Handler ui = new Handler(Looper.getMainLooper()) {
+        @Override public void dispatchMessage(android.os.Message m) {
+            if (destroyed) return;
+            super.dispatchMessage(m);
+        }
+    };
     private final ExecutorService pool = Executors.newSingleThreadExecutor();
 
     private StageView stage;
@@ -696,14 +704,26 @@ public class EditorActivity extends Activity {
         ui.removeCallbacks(tick);
     }
 
+    /**
+     * Согласованный ответ на нехватку памяти. Отпускаем только то, что легко восстановить и не используется
+     * прямо сейчас: кэши стикеров и GIF, раскадровки, кадры окошек (не во время воспроизведения), модели
+     * распознавания (если оно не идёт). Экспорт держит свои GIF и декодеры сам и не затрагивается.
+     */
     @Override public void onTrimMemory(int level) {
         super.onTrimMemory(level);
-        PerfMon.event("Система просит освободить память, уровень " + level);
+        StickerStore.trimMemory(level);
+        boolean hard = level >= TRIM_MEMORY_MODERATE || level == TRIM_MEMORY_RUNNING_CRITICAL;
+        boolean bg = level >= TRIM_MEMORY_BACKGROUND || level == TRIM_MEMORY_RUNNING_LOW || level == TRIM_MEMORY_RUNNING_CRITICAL;
+        if (bg) FilmStrip.trim();
+        if (bg && !player.isPlaying()) OverlayFrames.trim();
+        boolean unloaded = hard && workDlg == null && SpeechEngine.unloadIfIdle();
+        PerfMon.event("Нехватка памяти, уровень " + level + ": освобождено " + (bg ? "кэши, раскадровки" : "кэши")
+                + (unloaded ? ", модели распознавания" : "") + " · " + StickerStore.memoryInfo());
     }
 
     @Override public void onLowMemory() {
         super.onLowMemory();
-        PerfMon.event("МАЛО ПАМЯТИ (onLowMemory)");
+        onTrimMemory(TRIM_MEMORY_COMPLETE);
     }
 
     /**
@@ -729,10 +749,14 @@ public class EditorActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        destroyed = true;
+        // Идущая работа (экспорт, распознавание, конвертация) привязана к этому экрану: останавливаем её,
+        // иначе она держала бы экран в памяти и писала в закрытый интерфейс. shutdown() сам задачи не прерывает.
+        if (cancel != null) cancel.flag = true;
+        releaseWorkResources();
         super.onDestroy();
-        // все отложенные задачи держат ссылку на экран: без этого после смены темы старый экран оставался в памяти
         ui.removeCallbacksAndMessages(null);
-        pool.shutdown();
+        pool.shutdownNow();
         Project.onChange = null;
         OverlayFrames.onFrame = null;
         FilmStrip.onUpdate = null;
@@ -3823,16 +3847,23 @@ public class EditorActivity extends Activity {
     }
 
     private void hideProgress() {
-        ui.post(() -> {
-            if (workDlg != null) workDlg.dismiss();
-            workDlg = null;
-            Work.stop(this);
-            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-            try {
-                if (wake != null && wake.isHeld()) wake.release();
-            } catch (Throwable ignored) {
-            }
-        });
+        ui.post(this::releaseWorkResources);
+    }
+
+    /**
+     * Закрывает окно прогресса, уведомление, WakeLock. Вызывается и из hideProgress, и напрямую из onDestroy:
+     * раньше при закрытии экрана во время работы отложенный вызов терялся и WakeLock держался до 3 часов.
+     */
+    private void releaseWorkResources() {
+        try { if (workDlg != null) workDlg.dismiss(); } catch (Throwable ignored) { }
+        workDlg = null;
+        Work.stop(this);
+        try { getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); } catch (Throwable ignored) { }
+        try {
+            if (wake != null && wake.isHeld()) wake.release();
+        } catch (Throwable ignored) {
+        }
+        wake = null;
     }
 
     private void fail(final Throwable t) {

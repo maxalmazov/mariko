@@ -266,6 +266,9 @@ final class PerfMon {
             for (int i = 0; i < 30; i++) { f += a[i].pssMb; l += a[a.length - 1 - i].pssMb; }
             b.append(String.format(Locale.ROOT, "PSS first 30 s avg %d MB → last 30 s avg %d MB\n", f / 30, l / 30));
         }
+        try {
+            b.append("Caches: ").append(StickerStore.memoryInfo()).append("; ").append(FilmStrip.memoryInfo()).append('\n');
+        } catch (Throwable ignored) { }
         b.append("\n== Events ==\n");
         for (String e : EVENTS) b.append(e).append('\n');
         b.append("\n== Samples (every 5 s): time heap/native/pss MB, cpu%, threads, fps, janks ==\n");

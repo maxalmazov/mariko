@@ -22,6 +22,8 @@ final class OverlayFrames {
         volatile Bitmap last;
         volatile long lastT = Long.MIN_VALUE;
         volatile boolean busy;
+        /** Состояние выброшено (release/trim): декодер закрывается в потоке POOL, а не там, где он может работать. */
+        volatile boolean dead;
         int shape, flt = -1, fpct, crop = -1;
     }
 
@@ -35,11 +37,26 @@ final class OverlayFrames {
         app = c.getApplicationContext();
     }
 
+    /** Нехватка памяти: отпускаем кадры и декодеры окошек; при следующей отрисовке они откроются снова. */
+    static void trim() {
+        release();
+    }
+
+    /**
+     * Закрывает декодеры окошек. Закрытие ставится в очередь того же потока, где они работают:
+     * раньше декодер закрывался из главного потока прямо во время чтения кадра (возможен сбой в нативном коде).
+     */
     static synchronized void release() {
-        for (St s : MAP.values()) {
-            try { if (s.r != null) s.r.close(); } catch (Throwable ignored) { }
-        }
+        final java.util.List<St> old = new java.util.ArrayList<>(MAP.values());
         MAP.clear();
+        for (St s : old) s.dead = true;
+        POOL.submit(() -> {
+            for (St s : old) {
+                try { if (s.r != null) s.r.close(); } catch (Throwable ignored) { }
+                s.r = null;
+                s.last = null;
+            }
+        });
     }
 
     /**
@@ -107,6 +124,7 @@ final class OverlayFrames {
             final long want = Math.max(0, tUs);
             POOL.submit(() -> {
                 try {
+                    if (fs.dead) return;
                     AudioItem a = null;
                     for (AudioItem x : Project.audios) if (x.id == id) a = x;
                     if (a == null) return;
@@ -127,6 +145,10 @@ final class OverlayFrames {
                 } catch (Throwable ignored) {
                 } finally {
                     fs.busy = false;
+                    if (fs.dead && fs.r != null) {   // выброшено во время чтения кадра
+                        try { fs.r.close(); } catch (Throwable ignored) { }
+                        fs.r = null;
+                    }
                 }
             });
         }
