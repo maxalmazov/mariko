@@ -21,15 +21,49 @@ Expected layout next to `build.sh` (not stored in this repo):
 - `libs/` with `vosk`, `jna`, `sherpa` (sherpa-onnx) and `kotlin` jars and native libraries
 - `libs/ffmpeg/x/` — the unpacked `ffmpeg-kit-min-8.1.7.aar` from `dev.ffmpegkit-maintained` (LGPL-3.0, arm64-v8a only); used to convert formats the phone cannot decode
 - `app/assets/model/` with a Vosk model
-- an `autosubs.keystore` signing keystore (create your own with `keytool`)
+- a signing keystore (see below)
 
 Then run:
 
 ```
-bash build.sh <versionCode> <versionName>
+./build.sh <versionCode> <versionName>
 ```
 
-The signed APK is written to `out/`.
+The script resolves paths relative to its own folder, cleans `out/` and `build/` on every run,
+and stops on the first failing step (javac, d8, zipalign check, signing, signature verification).
+The signed APK is written to `out/Mariko_v<versionName>_build<versionCode>.apk`.
+
+Pinned versions: build-tools 35 (`sdk/bt/android-15`), platform `android-35`, minSdk 24, targetSdk 34,
+Vosk Android 0.3.47, JNA 5.13.0, sherpa-onnx 1.12.21 (static onnxruntime), kotlin-stdlib 1.9.24,
+FFmpegKit min 8.1.7 (`dev.ffmpegkit-maintained`, LGPL-3.0).
+
+### Local signing
+
+Signing credentials are never stored in the repository. Create a keystore once:
+
+```
+keytool -genkeypair -v -keystore ~/mariko-release.jks -alias mariko -keyalg RSA -keysize 4096 -validity 10000
+```
+
+Then export these variables before building (for example from a private `~/mariko-sign.env`
+that is not committed; `*.env`, `*.jks` and `*.keystore` are git-ignored):
+
+```
+export MARIKO_KEYSTORE=~/mariko-release.jks
+export MARIKO_KEY_ALIAS=mariko
+export MARIKO_KS_PASS=...        # keystore password
+export MARIKO_KEY_PASS=...       # optional, defaults to MARIKO_KS_PASS
+```
+
+`apksigner` reads the passwords from the environment (`env:` form), so they do not appear in
+the process list or in build logs. In CI, provide the keystore file and these variables from the
+CI secret store.
+
+**Key rotation note.** Earlier versions of `build.sh` in this repository contained the keystore
+password in plain text. The keystore file itself was never committed, but the password is in git
+history, so the old key should be treated as weak. Replacing the key means already installed copies
+cannot be updated in place (Android requires the same signature): users would need to uninstall
+and reinstall, losing local data. Decide this before any public distribution.
 
 ## License
 See `LICENSE`.

@@ -1,8 +1,10 @@
 out/
 build/
-sdk/
-libs/
+/sdk
+/libs
 *.keystore
+*.jks
 *.apk
-app/assets/model/
-app/assets/gigaam/
+*.env
+app/assets/model
+app/assets/gigaam
