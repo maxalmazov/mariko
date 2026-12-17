@@ -55,6 +55,17 @@ public final class VideoExporter {
 
     public void setBitrateLevel(int l) { bitrateLevel = Math.max(0, Math.min(2, l)); }
 
+    /** Битрейт видео, бит/с — тот же расчёт, что при кодировании. */
+    static int videoBitrate(int w, int h, int fps, int level) {
+        double bf = level == 0 ? 0.08 : level == 2 ? 0.18 : 0.12;
+        return (int) Math.min(60_000_000L, Math.max(1_500_000L, (long) (w * (long) h * fps * bf)));
+    }
+
+    /** Примерный размер готового файла, байт (видео + звук AAC 160 кбит/с). */
+    static long estimateBytes(int w, int h, int fps, int level, long durUs) {
+        return (long) ((videoBitrate(w, h, fps, level) + 160_000L) * (durUs / 1e6) / 8);
+    }
+
     private int W, H;
     private final int aspectIdx, quality;
     private long[] offFrames;
@@ -219,8 +230,7 @@ public final class VideoExporter {
 
     // ============================== ВИДЕО ===============================================
     private void renderVideo(File out, Progress p) throws Exception {
-        double bf = bitrateLevel == 0 ? 0.08 : bitrateLevel == 2 ? 0.18 : 0.12;
-        int bitrate = (int) Math.min(60_000_000L, Math.max(1_500_000L, (long) (W * (long) H * fps * bf)));
+        int bitrate = videoBitrate(W, H, fps, bitrateLevel);
         MediaFormat vf = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, W, H);
         vf.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
         vf.setInteger(MediaFormat.KEY_BIT_RATE, bitrate);

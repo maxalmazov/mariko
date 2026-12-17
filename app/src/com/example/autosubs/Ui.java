@@ -546,6 +546,33 @@ final class Ui {
 
     /** Нижняя шторка со списком действий: иконка-плитка, название, подпись. */
     /** Плитка: значок или крупный символ сверху, подпись снизу. Выбранная подсвечена. */
+    /** Компактная плитка для диалогов: строка названия и мелкая подпись, тонкая рамка у выбранной. */
+    static LinearLayout miniTile(Context c, String title, String sub, boolean sel, View.OnClickListener l) {
+        LinearLayout t = new LinearLayout(c);
+        t.setOrientation(LinearLayout.VERTICAL);
+        t.setGravity(Gravity.CENTER);
+        t.setMinimumHeight(dp(c, sub == null ? 38 : 46));
+        GradientDrawable g = new GradientDrawable();
+        g.setCornerRadius(dp(c, 12));
+        g.setColor(sel ? (ACCENT & 0x00FFFFFF) | 0x26000000 : SURFACE2);
+        g.setStroke(dp(c, sel ? 1.5f : 1f), sel ? ACCENT : 0x14FFFFFF);
+        t.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22FFFFFF), g, null));
+        t.setPadding(dp(c, 4), dp(c, 5), dp(c, 4), dp(c, 5));
+        TextView tt = text(c, title, 14, sel ? ACCENT : TEXT, true);
+        tt.setGravity(Gravity.CENTER);
+        tt.setSingleLine();
+        t.addView(tt);
+        if (sub != null) {
+            TextView st = text(c, sub, 10, TEXT2, false);
+            st.setGravity(Gravity.CENTER);
+            st.setSingleLine();
+            st.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            t.addView(st);
+        }
+        t.setOnClickListener(l);
+        return t;
+    }
+
     static LinearLayout tile(Context c, int iconRes, String glyph, String label, boolean sel, View.OnClickListener l) {
         LinearLayout t = new LinearLayout(c);
         t.setOrientation(LinearLayout.VERTICAL);

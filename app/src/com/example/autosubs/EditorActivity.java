@@ -500,7 +500,7 @@ public class EditorActivity extends Activity {
         st.add(new TourOverlay.Step("Стикеры", "Библиотека: наборы по темам и анимированные стикеры, они двигаются сами. Свои картинки и GIF добавляются во вкладке «Мои / GIF». После выбора открывается «Настройка»: время показа, анимация, размер, прозрачность и движение по ключевым точкам.", () -> bottomHost, () -> showPanel("stickers")));
         st.add(new TourOverlay.Step("Фильтры", "Цветовые фильтры и «Стилизация» (комикс, эскиз, неон и другие). Ползунок регулирует силу. Переключатель «Для всех частей» применяет фильтр ко всему видео.", () -> bottomHost, () -> showPanel("filters")));
         st.add(new TourOverlay.Step("Верхняя панель", "Название проекта открывает список проектов: можно вести несколько, создавать новые и сохранять черновики. Стрелки отменяют и повторяют действия. Кнопка с видео делает «Проверку»: быстрый черновик в низком качестве. Шестерёнка — настройки и это руководство. Розовая стрелка вниз — экспорт: сохраняет готовое видео.", () -> topBar, () -> showToolbar()));
-        st.add(new TourOverlay.Step("Готово!", "Руководство всегда доступно в «Настройки → Как пользоваться»: там то же самое подробнее, а тур можно пройти снова. Приятного монтажа!", null, () -> showToolbar()));
+        st.add(new TourOverlay.Step("Готово!", "Руководство всегда доступно в «Настройки → О приложении → Как пользоваться»: там то же самое подробнее, а тур можно пройти снова. Приятного монтажа!", null, () -> showToolbar()));
         tour = new TourOverlay(this, st, () -> showToolbar());
         ((ViewGroup) findViewById(android.R.id.content)).addView(tour, new FrameLayout.LayoutParams(-1, -1));
     }
@@ -4096,15 +4096,24 @@ public class EditorActivity extends Activity {
                 .setType("application/x-subrip").putExtra(Intent.EXTRA_TITLE, "subtitles.srt"), REQ_SAVE_SRT);
     }
 
-    /** Плитки выбора в окне сохранения — как в настройках. */
-    private void exportTiles(LinearLayout box, String title, String[] glyphs, String[] labels, int[] icons, int sel, Ui.IntCb cb) {
-        box.addView(Ui.text(this, title, 13, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 8, 0, 6));
+    /** Компактные плитки выбора в окне сохранения. */
+    private void exportTiles(LinearLayout box, String title, String[] names, String[] subs, int sel, Ui.IntCb cb) {
+        box.addView(Ui.text(this, title, 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 10, 0, 6));
         List<View> ts = new ArrayList<>();
-        for (int i = 0; i < labels.length; i++) {
+        for (int i = 0; i < names.length; i++) {
             final int k = i;
-            ts.add(Ui.tile(this, icons == null ? 0 : icons[i], glyphs == null ? null : glyphs[i], labels[i], i == sel, v -> cb.on(k)));
+            ts.add(Ui.miniTile(this, names[i], subs == null ? null : subs[i], i == sel, v -> cb.on(k)));
         }
-        box.addView(Ui.grid(this, labels.length <= 4 ? labels.length : 3, ts));
+        LinearLayout row = new LinearLayout(this);
+        for (int i = 0; i < ts.size(); i++) row.addView(ts.get(i), Ui.lp(this, 0, -2, i == 0 ? 0 : 6, 0, 0, 0, 1f));
+        box.addView(row);
+    }
+
+    /** «≈ 85 МБ» / «≈ 1,2 ГБ». */
+    private static String sizeText(long bytes) {
+        double mb = bytes / 1e6;
+        if (mb >= 1000) return String.format(Locale.ROOT, "≈ %.1f ГБ", mb / 1000).replace('.', ',');
+        return "≈ " + Math.max(1, Math.round(mb)) + " МБ";
     }
 
     private void startExport() {
@@ -4128,16 +4137,19 @@ public class EditorActivity extends Activity {
         final Runnable[] draw = new Runnable[1];
         draw[0] = () -> {
             box.removeAllViews();
-            String[] qn = {"720p", "1080p", "2K", "4K"}, qs = {"HD", "Full HD", "QHD", "Ultra HD"};
-            exportTiles(box, "Качество", qn, qs, null, q[0], k -> { q[0] = k; draw[0].run(); });
-            exportTiles(box, "Кадров в секунду", new String[]{"24", "30", "60"}, new String[]{"как в кино", "обычно", "плавно"}, null, fp[0],
-                    k -> { fp[0] = k; draw[0].run(); });
-            String[] an = {"Авто", "9:16", "16:9", "1:1", "4:5"};
-            int[] ai = new int[an.length];
-            java.util.Arrays.fill(ai, R.drawable.ic_crop);
-            exportTiles(box, "Формат кадра", null, an, ai, asp[0], k -> { asp[0] = k; draw[0].run(); });
+            // у каждого разрешения — примерный размер файла при текущих кадрах/с, формате и сжатии
+            String[] qn = {"720p", "1080p", "2K", "4K"};
+            String[] qs = new String[qn.length];
+            for (int i = 0; i < qn.length; i++) {
+                int[] w2 = sizeFor(asp[0], QV[i]);
+                qs[i] = sizeText(VideoExporter.estimateBytes(w2[0], w2[1], FV[fp[0]], app.bitrateLevel, total()));
+            }
+            exportTiles(box, "Качество", qn, qs, q[0], k -> { q[0] = k; draw[0].run(); });
+            exportTiles(box, "Кадров в секунду", new String[]{"24", "30", "60"}, null, fp[0], k -> { fp[0] = k; draw[0].run(); });
+            exportTiles(box, "Формат кадра", new String[]{"Авто", "9:16", "16:9", "1:1", "4:5"}, null, asp[0], k -> { asp[0] = k; draw[0].run(); });
             int[] wh = sizeFor(asp[0], QV[q[0]]);
-            box.addView(Ui.text(this, "Итог: " + wh[0] + "×" + wh[1] + ", " + FV[fp[0]] + " к/с, " + Ui.fmtClock(total()) + (q[0] >= 2 ? "\nЭто тяжело для телефона: дольше и больше файл. Не все телефоны умеют 4K." : ""), 12, Ui.TEXT2, false));
+            box.addView(Ui.text(this, "Итог: " + wh[0] + "×" + wh[1] + ", " + FV[fp[0]] + " к/с, " + Ui.fmtClock(total())
+                    + ", файл " + sizeText(VideoExporter.estimateBytes(wh[0], wh[1], FV[fp[0]], app.bitrateLevel, total())) + " (примерно)" + (q[0] >= 2 ? "\nЭто тяжело для телефона: дольше и больше файл. Не все телефоны умеют 4K." : ""), 12, Ui.TEXT2, false));
         };
         draw[0].run();
         ScrollView esv = new ScrollView(this);

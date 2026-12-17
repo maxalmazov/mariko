@@ -145,7 +145,8 @@ public class SettingsActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (section != 0) open(0);
+        if (section == 8) open(7);   // «Как пользоваться» теперь внутри «О приложении»
+        else if (section != 0) open(0);
         else super.onBackPressed();
     }
 
@@ -181,7 +182,6 @@ public class SettingsActivity extends Activity {
     }
 
     private void renderMenu() {
-        menuRow(8, "Как пользоваться", "Подробное руководство и интерактивный тур");
         boolean inst = ModelStore.installed(this);
         boolean giga = SpeechEngine.gigaPreferred(this);
         menuRow(1, "Распознавание речи", giga ? (inst ? "GigaAM, точная модель" : "GigaAM не скачана, работает Vosk") : "Vosk, быстрое");
@@ -190,7 +190,7 @@ public class SettingsActivity extends Activity {
         menuRow(4, "Оформление приложения", Ui.THEME_NAMES[Ui.themeIdx]);
         menuRow(5, "Подсказки и стиль субтитров", prefs.hints ? "Подсказки включены" : "Подсказки выключены");
         menuRow(6, "Память и проект", "Временные файлы: " + mb(size(getCacheDir())));
-        menuRow(7, "О приложении", "Версия, лицензия");
+        menuRow(7, "О приложении", "Как пользоваться, версия, лицензия");
         if (PerfMon.unlocked(this)) menuRow(9, "Диагностика производительности", PerfMon.running() ? "Идёт запись" : "Для разработчика");
     }
 
@@ -476,7 +476,8 @@ public class SettingsActivity extends Activity {
         c7.addView(Ui.text(this, "Субтитры по голосу, монтаж и музыка. Всё работает на телефоне, без интернета.", 13, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 10, 0, 0));
         int year = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR);
         c7.addView(Ui.text(this, "© 1917–" + year + " Mariko. Собственность автора.\nЧто хочу, то ворочу.", 14, Ui.TEXT, false), Ui.lp(this, -2, -2, 0, 10, 0, 8));
-        actionRow(c7, R.drawable.ic_list, "Лицензия", "Условия использования", false, v -> showLicense());
+        actionRow(c7, R.drawable.ic_list, "Как пользоваться", "Подробное руководство и интерактивный тур", false, v -> open(8));
+        actionRow(c7, R.drawable.ic_text, "Лицензия", "Условия использования", false, v -> showLicense());
         }
     }
 
