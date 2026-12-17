@@ -2386,13 +2386,10 @@ public class EditorActivity extends Activity {
             Media.Info pi = Media.probe(this, u);
             if (dur <= 0) dur = pi.durUs;
         } catch (Throwable t) {
-            if (Convert.available() && !"file".equals(u.getScheme())) {
+            if (!"file".equals(u.getScheme())) {
                 final List<Uri> one = new ArrayList<>();
                 one.add(u);
-                Ui.dialog(this).setTitle("Телефон не открывает «" + name + "»")
-                        .setMessage("Причина: " + t.getMessage() + "\n\nМожно перевести в обычный MP4 встроенным FFmpeg. Оригинал не меняется.")
-                        .setPositiveButton("Перевести в MP4", (d, w) -> convertAndImport(one, true))
-                        .setNegativeButton("Отмена", null).show();
+                showOpenError(one, String.valueOf(t.getMessage()), fileFacts(u), true);
             } else {
                 Toast.makeText(this, "Не удалось открыть видео: " + t.getMessage(), Toast.LENGTH_LONG).show();
             }
@@ -3470,40 +3467,130 @@ public class EditorActivity extends Activity {
 
     private void pickVideo() { pickSource(false); }
 
-    /** Открывает выбранные видео; те, что телефон не читает, предлагает перевести в MP4 через FFmpeg. */
+    /** Журнал открытия видео: показывается при ошибке, чтобы было видно, на каком шаге и почему. */
+    private final StringBuilder openLog = new StringBuilder();
+    private volatile String openStep = "";
+    private long openT0;
+
+    private void step(String s) {
+        openStep = s;
+        synchronized (openLog) {
+            openLog.append(String.format(java.util.Locale.ROOT, "%5.1f с  ", (android.os.SystemClock.elapsedRealtime() - openT0) / 1000f)).append(s).append('\n');
+        }
+        PerfMon.event("Открытие: " + s);
+        if (workDlg != null && "Открываю видео".equals(workTitle)) progress(s, -1f);
+    }
+
+    /** Сведения о файле от системы: имя, размер, тип — для текста ошибки. */
+    private String fileFacts(Uri u) {
+        StringBuilder b = new StringBuilder();
+        b.append("Файл: ").append(nameOf(u)).append('\n');
+        try (Cursor cur = getContentResolver().query(u, null, null, null, null)) {
+            if (cur != null && cur.moveToFirst()) {
+                int i = cur.getColumnIndex(OpenableColumns.SIZE);
+                if (i >= 0 && !cur.isNull(i)) b.append("Размер: ").append(cur.getLong(i) >> 20).append(" МБ\n");
+            }
+        } catch (Throwable ignored) {
+        }
+        String t = null;
+        try { t = getContentResolver().getType(u); } catch (Throwable ignored) { }
+        b.append("Тип: ").append(t == null ? "неизвестен" : t).append('\n');
+        b.append("Источник: ").append(u.getScheme()).append("://").append(u.getAuthority()).append('\n');
+        try {
+            android.media.MediaExtractor ex = new android.media.MediaExtractor();
+            ex.setDataSource(this, u, null);
+            for (int i = 0; i < ex.getTrackCount(); i++) b.append("Дорожка ").append(i + 1).append(": ").append(Media.describe(ex.getTrackFormat(i))).append('\n');
+            ex.release();
+        } catch (Throwable e) {
+            b.append("Дорожки: система не смогла прочитать контейнер (").append(e.getClass().getSimpleName()).append(")\n");
+        }
+        return b.toString();
+    }
+
+    /**
+     * Открывает выбранные видео с окном прогресса. Работает в отдельном потоке (не ждёт других задач),
+     * каждый шаг виден на экране; если шаг идёт дольше 25 с, считаем, что телефон завис на этом файле.
+     */
     private void importVideos(final List<Uri> uris) {
         if (uris.isEmpty()) {
-            Toast.makeText(this, "Файл не выбран", Toast.LENGTH_SHORT).show();
+            Ui.dialog(this).setTitle("Видео не выбрано")
+                    .setMessage("Окно выбора закрылось, не вернув файл. Так бывает, если файл ещё не скачан из облака (Google Фото, Диск) или приложение-галерея не отдаёт его. Попробуйте «Добавить видео → Файлы» и выберите файл в папке «Загрузки».")
+                    .setPositiveButton("Понятно", null).show();
             return;
         }
-        Toast.makeText(this, uris.size() == 1 ? "Открываю видео…" : "Открываю видео: " + uris.size(), Toast.LENGTH_SHORT).show();
-        pool.submit(() -> {
+        player.pause();
+        updatePlayUi();
+        showProgress("Открываю видео");
+        final Cancel cn = cancel;
+        synchronized (openLog) { openLog.setLength(0); }
+        openT0 = android.os.SystemClock.elapsedRealtime();
+        final Thread th = new Thread(() -> {
             final List<Clip> loaded = new ArrayList<>();
             final List<Uri> bad = new ArrayList<>();
             final StringBuilder why = new StringBuilder();
-            for (Uri u : uris) {
+            final StringBuilder facts = new StringBuilder();
+            for (int k = 0; k < uris.size() && !cn.flag; k++) {
+                Uri u = uris.get(k);
+                String tag = uris.size() > 1 ? (k + 1) + "/" + uris.size() + " · " : "";
                 try {
-                    loaded.add(loadClip(u));
+                    step(tag + "Читаю «" + nameOf(u) + "»");
+                    Clip c = loadClip(u);
+                    loaded.add(c);
+                    step(tag + "Готово: " + c.rawW + "×" + c.rawH + ", " + Ui.fmtClock(c.durationUs));
                 } catch (Throwable t) {
-                    PerfMon.event("Не открылось: " + t);
                     bad.add(u);
-                    if (why.length() == 0) why.append(t.getMessage());
+                    String m = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
+                    step(tag + "Ошибка: " + m);
+                    if (why.length() == 0) {
+                        why.append(m);
+                        facts.append(fileFacts(u));
+                    }
                 }
             }
+            hideProgress();
             ui.post(() -> {
                 if (!loaded.isEmpty()) addLoaded(loaded);
-                if (bad.isEmpty()) return;
-                String names = nameOf(bad.get(0)) + (bad.size() > 1 ? " и ещё " + (bad.size() - 1) : "");
-                if (!Convert.available()) {
-                    Toast.makeText(this, "Не удалось открыть «" + names + "»: " + why, Toast.LENGTH_LONG).show();
+                if (!bad.isEmpty()) showOpenError(bad, why.toString(), facts.toString(), false);
+            });
+        }, "open-video");
+        th.start();
+        // сторож: если шаг не меняется 25 с — сообщаем, на чём завис
+        ui.postDelayed(new Runnable() {
+            String last = "";
+            int same;
+            @Override public void run() {
+                if (!th.isAlive()) return;
+                if (openStep.equals(last)) same++;
+                else { same = 0; last = openStep; }
+                if (same >= 5) {
+                    cn.flag = true;
+                    th.interrupt();
+                    hideProgress();
+                    final List<Uri> all = new ArrayList<>(uris);
+                    showOpenError(all, "телефон завис на шаге «" + last + "» больше 25 секунд", fileFacts(all.get(0)), false);
                     return;
                 }
-                Ui.dialog(this).setTitle("Телефон не открывает «" + names + "»")
-                        .setMessage("Причина: " + why + "\n\nМожно перевести в обычный MP4 встроенным FFmpeg. Это займёт время (примерно как длина видео или меньше), оригинал не меняется.")
-                        .setPositiveButton("Перевести в MP4", (d, w) -> convertAndImport(bad, false))
-                        .setNegativeButton("Отмена", null).show();
-            });
-        });
+                ui.postDelayed(this, 5000);
+            }
+        }, 5000);
+    }
+
+    private void showOpenError(final List<Uri> bad, String why, String facts, final boolean overlay) {
+        String names = nameOf(bad.get(0)) + (bad.size() > 1 ? " и ещё " + (bad.size() - 1) : "");
+        String log;
+        synchronized (openLog) { log = openLog.toString(); }
+        final String details = "Причина: " + why + "\n\n" + facts + "\nШаги:\n" + log;
+        boolean conv = Convert.available();
+        AlertDialog.Builder b = Ui.dialog(this).setTitle("Не открылось «" + names + "»")
+                .setMessage(details + (conv ? "\nМожно перевести файл в обычный MP4 встроенным FFmpeg (оригинал не меняется)." : ""))
+                .setNeutralButton("Копировать", (d, w) -> {
+                    android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("Mariko", details));
+                    Toast.makeText(this, "Подробности скопированы — пришлите их", Toast.LENGTH_SHORT).show();
+                });
+        if (conv) b.setPositiveButton("Перевести в MP4", (d, w) -> convertAndImport(bad, overlay)).setNegativeButton("Отмена", null);
+        else b.setPositiveButton("Понятно", null);
+        b.show();
     }
 
     private void addLoaded(List<Clip> loaded) {
@@ -3628,7 +3715,9 @@ public class EditorActivity extends Activity {
      * MediaMetadataRetriever не отдаёт (бывает у MOV), подставляем данные из MediaExtractor.
      */
     private Clip loadClip(Uri u) throws Exception {
+        step("Проверяю формат и декодер");
         Media.Info pi = Media.probe(this, u);
+        step("Формат подходит, читаю сведения и превью");
         MediaMetadataRetriever r = new MediaMetadataRetriever();
         boolean rok = true;
         try {

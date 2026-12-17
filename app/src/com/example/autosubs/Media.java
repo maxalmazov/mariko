@@ -109,6 +109,15 @@ final class Media {
         return f;
     }
 
+    /**
+     * Есть ли в телефоне декодер для дорожки. Только смотрит список кодеков, ничего не создаёт:
+     * пробное создание декодера на некоторых телефонах зависало и блокировало открытие любых видео.
+     */
+    static boolean canDecode(MediaFormat f) {
+        for (String m : mimes(f)) if (!decoderNames(m).isEmpty()) return true;
+        return false;
+    }
+
     static String describe(MediaFormat f) {
         String m = f.getString(MediaFormat.KEY_MIME);
         String name;
@@ -148,9 +157,7 @@ final class Media {
             int vt = track(ex, "video/");
             if (vt < 0) throw new Exception("в файле нет видео, которое может прочитать телефон");
             MediaFormat f = ex.getTrackFormat(vt);
-            // проверим, что декодер найдётся, — лучше сказать сразу, чем упасть при экспорте
-            MediaCodec dec = openDecoder(f, null);
-            dec.release();
+            if (!canDecode(f)) throw new Exception("телефон не умеет декодировать " + describe(f));
             Info i = new Info();
             i.durUs = f.containsKey(MediaFormat.KEY_DURATION) ? f.getLong(MediaFormat.KEY_DURATION) : 0;
             i.w = f.getInteger(MediaFormat.KEY_WIDTH);
@@ -158,12 +165,7 @@ final class Media {
             i.rot = f.containsKey(MediaFormat.KEY_ROTATION) ? f.getInteger(MediaFormat.KEY_ROTATION) : 0;
             int at = track(ex, "audio/");
             if (at >= 0) {
-                try {
-                    openDecoder(ex.getTrackFormat(at), null).release();
-                    i.audio = true;
-                } catch (Throwable t) {
-                    i.audio = false;   // звук в редком формате — видео всё равно откроем, без звука
-                }
+                i.audio = canDecode(ex.getTrackFormat(at));   // звук в редком формате — видео откроем без звука
             }
             return i;
         } finally {
