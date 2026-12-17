@@ -106,20 +106,67 @@ public class StageView extends ViewGroup {
         vt = ct + (ch - vh) / 2;
         fullW = Math.max(1, Math.round(vw / cwf));
         fullH = Math.max(1, Math.round(vh / chf));
-        tv.measure(MeasureSpec.makeMeasureSpec(fullW, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(fullH, MeasureSpec.EXACTLY));
-        ov.measure(MeasureSpec.makeMeasureSpec(Math.max(1, cw), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(Math.max(1, ch), MeasureSpec.EXACTLY));
+        // Базовый размер: видео и оверлей рисуются в нём, а уменьшение области (открыли панель)
+        // делается масштабом вида. Буфер видео не пересоздаётся — кадр не пропадает и не обрезается,
+        // а переход анимируется плавно.
+        String key = vidW + "x" + vidH + "|" + cropL + "," + cropT + "," + cropR + "," + cropB + "|" + canvasAspect;
+        if (!key.equals(baseKey) || cw > baseCw + 1 || baseCw == 0) {
+            baseKey = key;
+            baseCw = Math.max(1, cw);
+            baseCh = Math.max(1, ch);
+            baseFullW = fullW;
+            baseFullH = fullH;
+            baseVw = vw;
+            baseVh = vh;
+            snap = true;   // геометрия изменилась по-настоящему: без анимации
+        }
+        tv.measure(MeasureSpec.makeMeasureSpec(baseFullW, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(baseFullH, MeasureSpec.EXACTLY));
+        ov.measure(MeasureSpec.makeMeasureSpec(baseCw, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(baseCh, MeasureSpec.EXACTLY));
         badge.measure(MeasureSpec.makeMeasureSpec(Ui.dp(getContext(), 64), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(Ui.dp(getContext(), 64), MeasureSpec.EXACTLY));
+    }
+
+    private String baseKey;
+    private int baseCw, baseCh, baseFullW, baseFullH, baseVw, baseVh;
+    private boolean snap = true;
+    /** Текущие значения на экране: масштаб и левые верхние углы оверлея и видео. */
+    private float curS = 1f, curOx, curOy, curTx, curTy;
+    private android.animation.ValueAnimator anim;
+
+    private void apply(float sc, float ox, float oy, float tx, float ty) {
+        curS = sc; curOx = ox; curOy = oy; curTx = tx; curTy = ty;
+        ov.setScaleX(sc); ov.setScaleY(sc); ov.setTranslationX(ox); ov.setTranslationY(oy);
+        // видео масштабируется тем же коэффициентом, что и кадр
+        tv.setScaleX(sc); tv.setScaleY(sc); tv.setTranslationX(tx); tv.setTranslationY(ty);
     }
 
     @Override
     protected void onLayout(boolean changed, int l, int t, int r, int b) {
-        int fx = vl - Math.round(cropL * fullW), fy = vt - Math.round(cropT * fullH);
-        boolean resized = tv.getWidth() != fullW || tv.getHeight() != fullH;
-        tv.layout(fx, fy, fx + fullW, fy + fullH);
-        if (resized) tv.invalidate();   // перерисовать текущий кадр в новом размере
-        tv.setClipBounds(new Rect(Math.round(cropL * fullW), Math.round(cropT * fullH),
-                Math.round(cropL * fullW) + vw, Math.round(cropT * fullH) + vh));
-        ov.layout(cl, ct, cl + cw, ct + ch);
+        tv.setPivotX(0); tv.setPivotY(0);
+        ov.setPivotX(0); ov.setPivotY(0);
+        tv.layout(0, 0, baseFullW, baseFullH);
+        tv.setClipBounds(new Rect(Math.round(cropL * baseFullW), Math.round(cropT * baseFullH),
+                Math.round(cropL * baseFullW) + baseVw, Math.round(cropT * baseFullH) + baseVh));
+        ov.layout(0, 0, baseCw, baseCh);
+        final float ts = cw / (float) baseCw;
+        final float tox = cl, toy = ct;
+        // положение всего кадра видео (с учётом обрезки) в масштабе ts
+        final float ttx = vl - cropL * baseFullW * ts, tty = vt - cropT * baseFullH * ts;
+        if (anim != null) anim.cancel();
+        if (snap || !isAttachedToWindow() || getWidth() == 0) {
+            snap = false;
+            apply(ts, tox, toy, ttx, tty);
+        } else if (Math.abs(ts - curS) > 0.001f || Math.abs(tox - curOx) > 0.5f || Math.abs(toy - curOy) > 0.5f
+                || Math.abs(ttx - curTx) > 0.5f || Math.abs(tty - curTy) > 0.5f) {
+            final float s0 = curS, ox0 = curOx, oy0 = curOy, tx0 = curTx, ty0 = curTy;
+            anim = android.animation.ValueAnimator.ofFloat(0f, 1f);
+            anim.setDuration(220);
+            anim.setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f));
+            anim.addUpdateListener(va -> {
+                float f = (float) va.getAnimatedValue();
+                apply(s0 + (ts - s0) * f, ox0 + (tox - ox0) * f, oy0 + (toy - oy0) * f, tx0 + (ttx - tx0) * f, ty0 + (tty - ty0) * f);
+            });
+            anim.start();
+        }
         int bs = badge.getMeasuredWidth();
         badge.layout(cl + (cw - bs) / 2, ct + (ch - bs) / 2, cl + (cw + bs) / 2, ct + (ch + bs) / 2);
     }
