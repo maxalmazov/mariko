@@ -844,6 +844,11 @@ public class EditorActivity extends Activity {
     private int themeAtCreate;
 
     private void onClipsChanged() {
+        // раскадровки старых файлов (другой проект, удалённые части) больше не нужны
+        java.util.HashSet<String> live = new java.util.HashSet<>();
+        for (Clip c : Project.clips) if (c.uri != null) live.add(c.uri.toString());
+        for (AudioItem a : Project.audios) if (a.video && a.uri != null) live.add(a.uri.toString());
+        FilmStrip.retain(live);
         Project.syncOverlays();
         loadOverlayThumbs();
         boolean empty = Project.clips.isEmpty();
