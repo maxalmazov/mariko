@@ -181,6 +181,7 @@ public class EditorActivity extends Activity {
                 });
             }
             @Override public void onError(String m) { ui.post(() -> Toast.makeText(EditorActivity.this, m, Toast.LENGTH_LONG).show()); }
+            @Override public void onInterrupted() { ui.post(() -> { updatePlayUi(); PerfMon.event("Пауза: звук забрало другое приложение"); }); }
         });
 
         LinearLayout root = new LinearLayout(this);

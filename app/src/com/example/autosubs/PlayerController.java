@@ -16,6 +16,51 @@ public final class PlayerController {
     public interface Listener {
         void onEnded();
         void onError(String msg);
+        /** Звук забрало другое приложение (звонок, музыка): воспроизведение уже на паузе. */
+        default void onInterrupted() { }
+    }
+
+    // ---- аудиофокус: не играем поверх звонка и чужой музыки, встаём на паузу при «шумной» ситуации
+    private android.media.AudioFocusRequest focusReq;
+    private boolean hasFocus;
+    private final android.media.AudioManager.OnAudioFocusChangeListener focusCb = ch -> {
+        if (ch == android.media.AudioManager.AUDIOFOCUS_LOSS || ch == android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT
+                || ch == android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) {
+            if (this.wantPlay) {
+                pause();
+                Listener l = this.listener;
+                if (l != null) l.onInterrupted();
+            }
+            if (ch == android.media.AudioManager.AUDIOFOCUS_LOSS) abandonFocus();
+        }
+    };
+
+    private boolean requestFocus() {
+        if (hasFocus) return true;
+        android.media.AudioManager am = (android.media.AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
+        if (am == null) return true;
+        int r;
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            if (focusReq == null) focusReq = new android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN)
+                    .setAudioAttributes(new android.media.AudioAttributes.Builder()
+                            .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MOVIE).build())
+                    .setOnAudioFocusChangeListener(focusCb).build();
+            r = am.requestAudioFocus(focusReq);
+        } else {
+            r = am.requestAudioFocus(focusCb, android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.AUDIOFOCUS_GAIN);
+        }
+        hasFocus = r == android.media.AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+        return hasFocus;
+    }
+
+    private void abandonFocus() {
+        if (!hasFocus) return;
+        hasFocus = false;
+        android.media.AudioManager am = (android.media.AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
+        if (am == null) return;
+        if (android.os.Build.VERSION.SDK_INT >= 26 && focusReq != null) am.abandonAudioFocusRequest(focusReq);
+        else am.abandonAudioFocus(focusCb);
     }
 
     private static final class AP {
@@ -196,6 +241,11 @@ public final class PlayerController {
 
     public void play() {
         if (clips().isEmpty()) return;
+        if (!requestFocus()) {   // идёт звонок или другое приложение не отдаёт звук
+            Listener l = listener;
+            if (l != null) l.onError("Сейчас звук занят другим приложением (звонок?). Попробуйте позже.");
+            return;
+        }
         if (positionUs() >= total() - 150000) seekGlobal(0);
         wantPlay = true;
         if (mp == null) seekGlobal(lastPos);
@@ -204,6 +254,7 @@ public final class PlayerController {
     }
 
     public void pause() {
+        abandonFocus();
         long p = positionUs();
         wantPlay = false;
         try {
@@ -350,6 +401,7 @@ public final class PlayerController {
     }
 
     public void release() {
+        abandonFocus();
         gen++;
         if (mp != null) {
             try { mp.release(); } catch (Exception ignored) { }
