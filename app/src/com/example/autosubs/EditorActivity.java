@@ -806,6 +806,9 @@ public class EditorActivity extends Activity {
         posUs = Math.max(0, Math.min(us, total()));
         timeline.setPos(posUs);
         timeLabel.setText(Ui.fmtHund(posUs) + " / " + Ui.fmtClock(total()));
+        if (!player.isPlaying() && timeline != null)   // во время воспроизведения не перегружаем TalkBack
+            timeline.setContentDescription("Таймлайн. Позиция " + Ui.fmtClock(posUs) + " из " + Ui.fmtClock(total())
+                    + ". Части, субтитры, звук и стикеры редактируются кнопками на вкладках внизу.");
         Clip c = clipAt(posUs);
         if (c != null) {
             stage.setCrop(c.cropL, c.cropT, c.cropR, c.cropB);
@@ -872,6 +875,7 @@ public class EditorActivity extends Activity {
     private void updatePlayUi() {
         boolean p = player.isPlaying();
         playBtn.setImageResource(p ? R.drawable.ic_pause : R.drawable.ic_play);
+        playBtn.setContentDescription(p ? "Пауза" : "Воспроизвести");
         stage.setPlayBadge(!p && !Project.clips.isEmpty());
     }
 

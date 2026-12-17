@@ -162,8 +162,25 @@ final class Ui {
         c.getTheme().resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, tv, true);
         v.setBackgroundResource(tv.resourceId);
         v.setOnClickListener(l);
-        v.setLayoutParams(new LinearLayout.LayoutParams(dp(c, 44), dp(c, 44)));
+        // 48 dp — минимальная зона касания по рекомендациям Android; подпись для TalkBack по значку
+        v.setLayoutParams(new LinearLayout.LayoutParams(dp(c, 48), dp(c, 48)));
+        v.setContentDescription(describeIcon(res));
         return v;
+    }
+
+    /** Подпись для кнопки-значка без текста (TalkBack). */
+    static String describeIcon(int res) {
+        if (res == R.drawable.ic_undo) return "Отменить";
+        if (res == R.drawable.ic_video) return "Проверка: быстрый черновик видео";
+        if (res == R.drawable.ic_settings) return "Настройки";
+        if (res == R.drawable.ic_play) return "Воспроизвести";
+        if (res == R.drawable.ic_pause) return "Пауза";
+        if (res == R.drawable.ic_close) return "Закрыть";
+        if (res == R.drawable.ic_back) return "Назад";
+        if (res == R.drawable.ic_text) return "Переименовать";
+        if (res == R.drawable.ic_delete) return "Удалить";
+        if (res == R.drawable.ic_check) return "Готово";
+        return null;
     }
 
     /** Закруглённая «таблетка»: выбранная — акцентная. */

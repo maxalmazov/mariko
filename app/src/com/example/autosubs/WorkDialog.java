@@ -140,6 +140,8 @@ final class WorkDialog {
         card.addView(bar, Ui.lp(a, -1, Ui.dp(a, 10), 0, 0, 0, 12));
 
         stage = Ui.text(a, "Подготовка…", 14, Ui.TEXT, false);
+        // TalkBack зачитывает смену этапа без перехода фокуса
+        stage.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         stage.setGravity(Gravity.CENTER);
         card.addView(stage, Ui.lp(a, -1, -2, 0, 0, 0, 4));
 
