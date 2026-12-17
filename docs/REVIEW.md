@@ -41,7 +41,7 @@ Ten commits (`d262fc2`..`8b6c3ee`), each one logical change:
 | 7 | `renderVideo()` releasing a null `vmux` masks the original error | **Not as stated**: every cleanup call was inside `try/catch(Throwable)`, so the original exception propagated | — | cleanup made explicit and null-safe anyway | — |
 | 8 | Exports share `cache/export` | Yes (found during review) | each export wiped the folder, deleting the 480p check video still playing; failed exports left partial files | unique dir per export, delete on failure, `discard()` after use, stale cleanup (6 h) | not testable on JVM |
 | 9 | No stall limit in decode / AAC encode loops | Yes | a codec that stops output spins forever until cancelled | 15 s stall timeout with clip/codec in the message | not testable on JVM |
-| 10 | `onDestroy()` → `pool.shutdown()` doesn't stop work | Yes | export/recognition continued against a destroyed activity | cancel flag set, `shutdownNow()`, UI handler drops messages after destroy | not testable on JVM |
+| 10 | `onDestroy()` → `pool.shutdown()` doesn't stop work | Yes | work continued against a destroyed activity without clear rules | by product decision long work **keeps running in the background**: notification and WakeLock stay until it ends, results are saved to the draft, dialogs are not shown from the closed screen, a new editor refuses a second job; idle callbacks are dropped after destroy | not testable on JVM |
 | 11 | WakeLock/foreground service release via `ui.post` removed in `onDestroy` | Yes (found during review) | partial WakeLock held up to 3 h, notification stuck | synchronous `releaseWorkResources()` in `onDestroy` | not testable on JVM |
 | 12 | `onTrimMemory`/`onLowMemory` only log | Yes | no relief under memory pressure | trims GIF/sticker caches, film strips, overlay frames (not while playing), unloads idle speech models | `GifCacheTest` (trim to zero) |
 | 13 | `OverlayFrames.release()` closes decoders from the main thread while the worker reads | Yes (found during review) | possible native crash | close queued on the worker thread; dead flag | not testable on JVM |
@@ -156,7 +156,7 @@ There is no iOS implementation in this repository or in this project's history, 
    - GL preview start/stop races on real drivers;
    - export cleanup and stall timeouts with real codecs;
    - lifecycle when leaving the editor during work.
-2. Run export through a foreground service that owns the job, so leaving the editor does not cancel a long 4K export (today it is cancelled deliberately).
+2. Move the job itself into the foreground service (today it keeps running on the closed editor's thread, holding that activity in memory until it ends).
 3. Move `Media.probe` (overlay add) and the first FFmpeg library load off the UI thread.
 4. Asynchronous decode for custom image stickers.
 5. Extract Import/Export/Recording managers from `EditorActivity`.

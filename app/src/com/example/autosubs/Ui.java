@@ -508,6 +508,8 @@ final class Ui {
             @Override
             public AlertDialog show() {
                 AlertDialog d = create();
+                // окно нельзя показать от закрытого экрана (фоновая работа доделалась без него)
+                if (c instanceof android.app.Activity && (((android.app.Activity) c).isFinishing() || ((android.app.Activity) c).isDestroyed())) return d;
                 hookReopen(d);
                 d.setOnShowListener(x -> {
                     try {

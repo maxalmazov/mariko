@@ -82,10 +82,16 @@ public class EditorActivity extends Activity {
     /** Все обратные вызовы фоновых задач идут через этот обработчик; после onDestroy они отбрасываются. */
     private final Handler ui = new Handler(Looper.getMainLooper()) {
         @Override public void dispatchMessage(android.os.Message m) {
-            if (destroyed) return;
+            // После закрытия экрана сообщения выполняются, только пока идёт фоновая работа:
+            // она должна дойти до конца (сохранить видео, записать субтитры в проект, снять WakeLock).
+            if (destroyed && !workRunning) return;
             super.dispatchMessage(m);
         }
     };
+    /** Идёт долгая работа (экспорт, распознавание, конвертация). Продолжается и после закрытия экрана. */
+    private volatile boolean workRunning;
+    /** Название фоновой работы на всё приложение: новый экран редактора не запускает вторую параллельно. */
+    static volatile String runningJob;
     private final ExecutorService pool = Executors.newSingleThreadExecutor();
 
     private StageView stage;
@@ -751,13 +757,18 @@ public class EditorActivity extends Activity {
 
     @Override protected void onDestroy() {
         destroyed = true;
-        // Идущая работа (экспорт, распознавание, конвертация) привязана к этому экрану: останавливаем её,
-        // иначе она держала бы экран в памяти и писала в закрытый интерфейс. shutdown() сам задачи не прерывает.
-        if (cancel != null) cancel.flag = true;
-        releaseWorkResources();
+        if (workRunning) {
+            // Работа продолжается в фоне: уведомление и WakeLock остаются до её конца (их снимет hideProgress),
+            // окно прогресса закрываем — оно принадлежит этому экрану. Очередь задач не прерываем.
+            try { if (workDlg != null) workDlg.dismiss(); } catch (Throwable ignored) { }
+            workDlg = null;
+            PerfMon.event("Редактор закрыт, работа «" + workTitle + "» продолжается в фоне");
+        } else {
+            releaseWorkResources();
+            ui.removeCallbacksAndMessages(null);
+        }
         super.onDestroy();
-        ui.removeCallbacksAndMessages(null);
-        pool.shutdownNow();
+        pool.shutdown();   // новые задачи не принимаются, текущая доделывается
         Project.onChange = null;
         OverlayFrames.onFrame = null;
         FilmStrip.onUpdate = null;
@@ -1105,6 +1116,7 @@ public class EditorActivity extends Activity {
     }
 
     private void runPauseSearch(final long minUs) {
+        if (busyElsewhere()) return;
         player.pause();
         updatePlayUi();
         showProgress("Ищу паузы");
@@ -1578,6 +1590,7 @@ public class EditorActivity extends Activity {
     }
 
     private void doRecognizeAudio(final AudioItem a) {
+        if (busyElsewhere()) return;
         player.pause();
         updatePlayUi();
         showProgress("Субтитры к дорожке");
@@ -3647,6 +3660,7 @@ public class EditorActivity extends Activity {
     }
 
     private void convertAndImport(final List<Uri> uris, final boolean overlay) {
+        if (busyElsewhere()) return;
         showProgress("Создание MP4 из видео");
         final Cancel cn = cancel;
         pool.submit(() -> {
@@ -3819,12 +3833,22 @@ public class EditorActivity extends Activity {
     // ====================================================================================
     // Прогресс, распознавание, экспорт
     // ====================================================================================
+    /** Не начинать вторую долгую работу, пока первая доделывается в фоне после закрытого экрана. */
+    private boolean busyElsewhere() {
+        String j = runningJob;
+        if (j == null || workRunning) return false;
+        Toast.makeText(this, "Ещё идёт фоновая работа: «" + j + "». Дождитесь уведомления о завершении.", Toast.LENGTH_LONG).show();
+        return true;
+    }
+
     private void showProgress(String title) {
         if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
                 && !getSharedPreferences("app", MODE_PRIVATE).getBoolean("notifAsked", false)) {
             getSharedPreferences("app", MODE_PRIVATE).edit().putBoolean("notifAsked", true).apply();
             requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 9);
         }
+        workRunning = true;
+        runningJob = title;
         int icon = title.startsWith("Создание") ? R.drawable.ic_export : R.drawable.ic_mic;
         cancel = new Cancel();
         final Cancel cn = cancel;
@@ -3860,8 +3884,15 @@ public class EditorActivity extends Activity {
      * раньше при закрытии экрана во время работы отложенный вызов терялся и WakeLock держался до 3 часов.
      */
     private void releaseWorkResources() {
+        boolean wasRunning = workRunning;
+        workRunning = false;
+        runningJob = null;
         try { if (workDlg != null) workDlg.dismiss(); } catch (Throwable ignored) { }
         workDlg = null;
+        if (destroyed && wasRunning) {
+            // работа закончилась уже без экрана: результат (субтитры и т.п.) сохраняем в черновик
+            try { Drafts.save(getApplicationContext(), posUs); } catch (Throwable ignored) { }
+        }
         Work.stop(this);
         try { getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); } catch (Throwable ignored) { }
         try {
@@ -3943,6 +3974,7 @@ public class EditorActivity extends Activity {
     }
 
     private void doRecognize(final boolean replaceAll) {
+        if (busyElsewhere()) return;
         if (Project.clips.isEmpty()) {
             Toast.makeText(this, "Сначала добавьте видео", Toast.LENGTH_SHORT).show();
             return;
@@ -4095,6 +4127,7 @@ public class EditorActivity extends Activity {
 
     /** «Проверка»: быстрый черновой рендер тем же кодом, что и экспорт (все эффекты, переходы, окошки, звук), и просмотр. */
     private void checkResult() {
+        if (busyElsewhere()) return;
         if (Project.clips.isEmpty()) {
             Toast.makeText(this, "Сначала добавьте видео", Toast.LENGTH_SHORT).show();
             return;
@@ -4127,6 +4160,10 @@ public class EditorActivity extends Activity {
     }
 
     private void showCheckPlayer(final File f) {
+        if (destroyed) {   // проверка доделалась в фоне, а редактор уже закрыт
+            VideoExporter.discard(f);
+            return;
+        }
         final Dialog dlg = new Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -4160,6 +4197,7 @@ public class EditorActivity extends Activity {
     }
 
     private void doExport(final Uri target) {
+        if (busyElsewhere()) return;
         showProgress("Создание видео");
         final Cancel cn = cancel;
         final List<Clip> clips = new ArrayList<>(Project.clips);
