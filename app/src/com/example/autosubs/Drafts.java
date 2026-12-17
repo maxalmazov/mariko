@@ -11,6 +11,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.util.List;
 
 /** Черновик проекта: сохраняется сам и поднимается после перезапуска приложения. Хранится только описание монтажа, видеофайлы остаются на месте. */
 public final class Drafts {
@@ -185,29 +186,75 @@ public final class Drafts {
         return out;
     }
 
-    public static String toJson(long posUs) throws Exception {
-        JSONObject root = new JSONObject();
-        root.put("v", 1).put("pos", posUs).put("vol", Project.origVolPct).put("burn", Project.burn)
-                .put("aspect", Project.aspectIdx).put("quality", Project.quality).put("fps", Project.fps)
-                .put("saved", System.currentTimeMillis()).put("name", curName == null ? "" : curName);
-        JSONArray cl = new JSONArray();
+    /**
+     * Снимок проекта для сохранения. Создаётся на главном потоке (только копирование полей и субтитров,
+     * без построения JSON), а сериализуется и пишется в фоне. Так фон видит согласованное состояние,
+     * а главный поток не тратит время на JSON большого проекта.
+     */
+    static final class Snapshot {
+        long posUs, savedAt;
+        int vol, aspect, quality, fps;
+        boolean burn;
+        String name;
+        final List<Object[]> clips = new java.util.ArrayList<>();   // {Clip-поля..., cues}
+        final List<AudioItem> audios = new java.util.ArrayList<>();
+        final List<Sticker> stickers = new java.util.ArrayList<>();
+    }
+
+    static Snapshot snapshot(long posUs) {
+        Snapshot sn = new Snapshot();
+        sn.posUs = posUs;
+        sn.savedAt = System.currentTimeMillis();
+        sn.vol = Project.origVolPct;
+        sn.burn = Project.burn;
+        sn.aspect = Project.aspectIdx;
+        sn.quality = Project.quality;
+        sn.fps = Project.fps;
+        sn.name = curName == null ? "" : curName;
         for (Clip c : Project.clips) {
-            cl.put(new JSONObject().put("uri", String.valueOf(c.uri)).put("name", c.name).put("dur", c.durationUs)
-                    .put("src", c.srcStartUs).put("speed", c.speed).put("filter", c.filter).put("fpct", c.filterPct)
-                    .put("trans", c.trans).put("transUs", c.transUs).put("fx", c.fx)
-                    .put("crop", new JSONArray().put(c.cropL).put(c.cropT).put(c.cropR).put(c.cropB))
-                    .put("cues", cuesJson(c.cues)));
+            List<Cue> cues = new java.util.ArrayList<>(c.cues.size());
+            for (Cue q : c.cues) cues.add(q.copy());
+            sn.clips.add(new Object[]{String.valueOf(c.uri), c.name, c.durationUs, c.srcStartUs, c.speed, c.filter, c.filterPct,
+                    c.trans, c.transUs, c.fx, new float[]{c.cropL, c.cropT, c.cropR, c.cropB}, cues});
+        }
+        for (AudioItem a : Project.audios) {
+            AudioItem x = a.copy();
+            x.id = a.id;
+            sn.audios.add(x);
+        }
+        for (Sticker st : Project.stickers) sn.stickers.add(st.copy());
+        return sn;
+    }
+
+    public static String toJson(long posUs) throws Exception {
+        return toJson(snapshot(posUs));
+    }
+
+    @SuppressWarnings("unchecked")
+    static String toJson(Snapshot sn) throws Exception {
+        JSONObject root = new JSONObject();
+        root.put("v", 1).put("pos", sn.posUs).put("vol", sn.vol).put("burn", sn.burn)
+                .put("aspect", sn.aspect).put("quality", sn.quality).put("fps", sn.fps)
+                .put("saved", sn.savedAt).put("name", sn.name);
+        JSONArray cl = new JSONArray();
+        for (Object[] c : sn.clips) {
+            float[] cr = (float[]) c[10];
+            cl.put(new JSONObject().put("uri", c[0]).put("name", c[1]).put("dur", c[2])
+                    .put("src", c[3]).put("speed", (double) (Float) c[4]).put("filter", c[5]).put("fpct", c[6])
+                    .put("trans", c[7]).put("transUs", c[8]).put("fx", c[9])
+                    .put("crop", new JSONArray().put((double) cr[0]).put((double) cr[1]).put((double) cr[2]).put((double) cr[3]))
+                    .put("cues", cuesJson((List<Cue>) c[11])));
         }
         root.put("clips", cl);
         JSONArray au = new JSONArray();
-        for (AudioItem a : Project.audios) {
+        for (AudioItem a : sn.audios) {
             au.put(new JSONObject().put("uri", String.valueOf(a.uri)).put("id", a.id).put("video", a.video).put("in", a.inUs).put("src", a.srcDurUs).put("spd", a.speed).put("cl", a.cropL).put("ct", a.cropT).put("cr", a.cropR).put("cb", a.cropB).put("flt", a.filter).put("fp", a.filterPct).put("name", a.name).put("voice", a.voice)
                     .put("start", a.startUs).put("dur", a.durUs).put("vol", a.volPct).put("mute", a.muteVideo)
                     .put("loop", a.loop).put("subs", a.subs).put("fx", a.fx).put("cues", cuesJson(a.cues)));
         }
         root.put("audios", au);
         JSONArray st = new JSONArray();
-        for (Sticker s : Project.stickers) {
+        for (Sticker s : sn.stickers) {
             JSONObject o = new JSONObject().put("key", s.key).put("s", s.startUs).put("e", s.endUs).put("cx", s.cx).put("cy", s.cy)
                     .put("sc", s.scale).put("rot", s.rot).put("al", s.alpha).put("anim", s.anim);
             JSONArray ks = new JSONArray();
@@ -219,18 +266,40 @@ public final class Drafts {
         return root.toString();
     }
 
-    /** Сохраняет черновик, если в проекте что-то есть. Пустой проект черновик не затирает. */
-    /** Запись на диск идёт в фоне: в длинном проекте JSON большой, и запись на главном потоке давала бы подтормаживания. */
+    /** Запись на диск идёт в одном фоновом потоке, по порядку. */
     private static final java.util.concurrent.ExecutorService IO = java.util.concurrent.Executors.newSingleThreadExecutor();
     private static volatile java.util.concurrent.Future<?> pending;
+    /** Номер последнего запрошенного сохранения для каждого проекта: устаревший снимок не перезапишет новый. */
+    private static final java.util.Map<String, Long> LATEST = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.concurrent.atomic.AtomicLong SEQ = new java.util.concurrent.atomic.AtomicLong();
+    /** Последняя ошибка записи (null — всё хорошо). Показывается в диагностике. */
+    public static volatile String lastError;
 
     /** Дождаться фоновой записи (перед чтением списка, переименованием, открытием). */
     public static void flush() {
         java.util.concurrent.Future<?> f = pending;
         if (f == null) return;
-        try { f.get(3, java.util.concurrent.TimeUnit.SECONDS); } catch (Throwable ignored) { }
+        try { f.get(5, java.util.concurrent.TimeUnit.SECONDS); } catch (Throwable ignored) { }
     }
 
+    /**
+     * Надёжная запись: во временный файл в той же папке, fsync, затем переименование поверх старого.
+     * Если процесс убьют посередине, останется либо старый черновик, либо новый, но не обрезанный.
+     */
+    static void writeAtomically(File dst, byte[] data) throws java.io.IOException {
+        File tmp = new File(dst.getParentFile(), dst.getName() + ".tmp");
+        try (FileOutputStream os = new FileOutputStream(tmp)) {
+            os.write(data);
+            os.flush();
+            os.getFD().sync();
+        }
+        if (!tmp.renameTo(dst)) {
+            tmp.delete();
+            throw new java.io.IOException("не удалось заменить " + dst.getName());
+        }
+    }
+
+    /** Сохраняет черновик, если в проекте что-то есть. Пустой проект черновик не затирает. */
     public static void save(Context c, long posUs) {
         if (Project.clips.isEmpty()) return;
         try {
@@ -239,25 +308,30 @@ public final class Drafts {
                 id = "p" + System.currentTimeMillis();
                 sp(c).edit().putString("cur", id).apply();
             }
-            final byte[] b = toJson(posUs).getBytes("UTF-8");   // снимок состояния — сразу, на текущем потоке
+            final String pid = id;
+            final Snapshot sn = snapshot(posUs);
+            final long seq = SEQ.incrementAndGet();
+            LATEST.put(pid, seq);
             final File dst = fileOf(c, id), th = thumbOf(c, id);
-            final File tmp = new File(c.getFilesDir(), "draft.tmp");
             final android.graphics.Bitmap thumb = th.exists() ? null : Project.clips.get(0).thumb;
             pending = IO.submit(() -> {
+                Long latest = LATEST.get(pid);
+                if (latest != null && latest > seq) return;   // уже есть более новый снимок в очереди
                 try {
-                    try (FileOutputStream os = new FileOutputStream(tmp)) {
-                        os.write(b);
-                    }
-                    tmp.renameTo(dst);
+                    writeAtomically(dst, toJson(sn).getBytes("UTF-8"));
+                    lastError = null;
                     if (thumb != null && !thumb.isRecycled() && !th.exists()) {
                         try (FileOutputStream os = new FileOutputStream(th)) {
                             thumb.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, os);
                         }
                     }
-                } catch (Throwable ignored) {
+                } catch (Throwable t) {
+                    lastError = String.valueOf(t.getMessage());   // старый черновик остаётся целым
+                    PerfMon.event("Черновик не сохранён: " + t);
                 }
             });
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            lastError = String.valueOf(t.getMessage());
         }
     }
 
