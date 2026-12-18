@@ -34,14 +34,15 @@ transcript editing, voice-quality analysis, clip duplicate/reverse/freeze.
 1. Waveform on the timeline — **done** (4.9.6)
 2. Adjustable timeline size — **done** (4.9.6)
 3. Tool tabs with an active state; tapping a clip opens the video tools — **done** (4.9.6)
-4. Track visibility toggles (waveform, speech regions), clearer track colours — next
-5. Timeline interactions: pinch zoom review, larger trim handles, snapping to clip edges and playhead — next
+4. Visibility options (waveform, speech marks, snapping, beats) — **done** (4.9.7–4.9.8)
+5. Snapping while moving tracks, stickers and captions (clip joins, playhead, item edges, beats) — **done** (4.9.7)
+   Trim handles already have ~38 dp touch areas; pinch zoom exists.
 
 **P1 — editing**
-- Audio fade in/out and volume keyframes (AudioItem fields, drafts v1 + optional keys, mixer in export and preview)
-- Beat detection: onset envelope from the cached waveform data plus tempo estimation, markers, and snapping
-- Ducking presets (subtle / balanced / strong) with attack and release, used in both preview and export
-- Speed curves: presets first, using the existing per-clip speed and time remapping in the exporter
+- Audio fade in/out — **done** (4.9.7); volume keyframes — next
+- Beat detection, markers and snapping — **done** (4.9.8)
+- Ducking presets with attack and release, in preview and export — **done** (4.9.8)
+- Speed curves: presets first, using the existing per-clip speed and time remapping in the exporter — next
 
 **P2 — visual**
 - Colour correction (exposure, contrast, saturation, temperature, tint) in the existing filter shader
@@ -80,6 +81,31 @@ transcript editing, voice-quality analysis, clip duplicate/reverse/freeze.
 - Tapping a clip opens the video tools. Tracks, captions, stickers and overlays already opened their tools.
 - Limit: there is no separate "selected object" toolbar. Each tool panel still shows its usual sections.
 
+### Speech marks, snapping, options (4.9.7)
+- Pauses of 0.7 s or more between captions are marked in red, with their length when wide enough.
+  Filler words are marked in orange. Marks are recomputed only when captions or clips change.
+- Snapping uses `TimelineSnap` (pure Java, tested). It shows a yellow guide line and gives a
+  haptic tick.
+- The options button on the grip turns on/off the waveform, speech marks, snapping and beats.
+
+### Fades (4.9.7)
+- `AudioItem.fadeGain` is shared by the export mixer and preview. Preview updates track volume
+  every tick (about 33 ms), so a fade is stepped at that rate.
+- Saved in drafts as `fin`/`fout`. Tested in `AudioFadeTest`.
+
+### Ducking (4.9.8)
+- Speech comes from video captions (in clip order) and from voice tracks. Without captions,
+  ducking does nothing, so recognition comes first.
+- Presets Off/Subtle/Balanced/Voice first (70/45/22 % music), plus advanced sliders.
+- The same `Ducking.gain` is used in export (per ~3 ms) and in preview (per tick).
+- Saved in drafts as `duck`. Tested in `DuckingTest`.
+- Not in undo history: like overall video volume, it is a project setting.
+
+### Beats (4.9.8)
+- Onset detection on the 10 ms envelope. It works best on music with clear hits and is not
+  a full tempo tracker; it can miss soft beats or mark accents.
+- Tested in `BeatsTest` on synthetic data only.
+
 ## 4. Acceptance status
 
 | Increment | Builds | JVM tests | Undo/redo | Saved/restored | Device-tested |
@@ -87,5 +113,9 @@ transcript editing, voice-quality analysis, clip duplicate/reverse/freeze.
 | Waveform | yes | yes | n/a (view only) | n/a (cache) | **no** |
 | Timeline size | yes | — | n/a | pref | **no** |
 | Tool tabs | yes | — | n/a | n/a | **no** |
+| Speech marks / snapping | yes | snap | n/a | prefs | **no** |
+| Fades | yes | yes | yes | yes | **no** |
+| Ducking | yes | yes | no (setting) | yes | **no** |
+| Beats | yes | yes | n/a | cache | **no** |
 
 UI strings are Russian, matching the rest of the app; there is no resource-based localisation yet.
