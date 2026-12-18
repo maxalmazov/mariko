@@ -192,3 +192,58 @@ transcript editing, voice-quality analysis, clip duplicate/reverse/freeze.
 | Speed ramps (presets) | yes | yes | yes | yes (parts) | **no** |
 
 UI strings are Russian, matching the rest of the app; there is no resource-based localisation yet.
+
+## TODO
+
+Everything from the Mariko 2.0 specification that is not done yet, plus follow-ups on what is.
+Each item keeps the spec rules: incremental, undo, saved in drafts, same in preview and export,
+JVM tests for the pure logic, no heavy work on the UI thread, user guide updated.
+
+### P1 — audio and timing
+- [ ] **Voice enhancement / noise reduction.** Spectral noise reduction learned from a quiet
+  stretch, de-esser, a 3–5 band EQ with presets (voice, podcast, phone, warm). Today only the
+  simple «Обработка звука» filters exist, applied at export.
+- [ ] **Custom speed curve.** Draw the curve with points instead of four presets; continuous
+  time remap (not baked pieces) in preview, export video timing and variable-rate WSOLA audio;
+  show a ramp as one part on the timeline.
+- [ ] Ducking: make preset changes part of undo; detect speech from audio energy when there
+  are no subtitles.
+
+### P2 — picture
+- [ ] **Highlights / shadows / whites / blacks** in colour correction (non-linear curve: LUT in
+  the shader, the same curve on the CPU preview path or a GL preview path for all clips).
+- [ ] Colour correction for overlays (the shader already has the uniforms; preview needs the
+  CPU path).
+- [ ] **General keyframe UX:** one keyframe model for position, scale, rotation, opacity of
+  stickers and overlays (and later volume/colour), keyframe diamonds on the timeline, easing
+  choice, drag to retime.
+- [ ] **Masks:** free-form and linear masks, invert, mask keyframes; eyedropper from the frame
+  for the chroma key colour.
+- [ ] **Stabilization** (last): feature tracking on decoded frames, smoothed camera path, crop
+  and warp in export; preview of the result on a short range.
+
+### P3 — speech tools
+- [ ] **Voice-quality analysis:** hints from the waveform data — too quiet, clipping, noisy
+  background, long silence at start/end — with one-tap fixes (gain, limiter, trim, noise
+  reduction once it exists).
+- [ ] **Review pauses and fillers one by one:** list or timeline stepping with play, keep / cut
+  per item, instead of cutting all found ranges at once.
+- [ ] Transcript editing: play the selection before cutting; range selection across clips;
+  restore cut words from the transcript view.
+
+### Follow-ups on done increments
+- [ ] Waveform disk cache has no size limit or cleanup.
+- [ ] Timeline has three fixed sizes; continuous height by dragging the grip.
+- [ ] Preview fades and volume points are stepped every ~33 ms (MediaPlayer volume).
+- [ ] Volume points cannot exceed 100 %; consider a gain stage for preview.
+- [ ] Beats are simple onset detection; add tempo tracking.
+- [ ] Speed ramps show as several parts; group them on the timeline.
+
+### Release and quality
+- [ ] **Device testing.** Nothing has been run on a phone or emulator. First check: chroma key
+  and soft mask in export (shader not compiled here), seamless preview across ramp pieces,
+  dragging volume points, transcript cuts with real word timings.
+- [ ] **Rotate the signing key** before a public release (the old password is in git history).
+- [ ] **Move export to a foreground service** (`mediaProcessing` type) for target SDK 35 /
+  Android 15 rules.
+- [ ] Resource-based localisation (strings are Russian in code today).
