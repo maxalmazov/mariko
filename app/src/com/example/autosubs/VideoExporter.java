@@ -75,9 +75,9 @@ public final class VideoExporter {
     private EGLDisplay dpy = EGL14.EGL_NO_DISPLAY;
     private EGLContext eglCtx = EGL14.EGL_NO_CONTEXT;
     private EGLSurface eglSurf = EGL14.EGL_NO_SURFACE;
-    private int vProg, vMvp, vTexM, vPos, vTex, vSamp, uCM, uOff, uStr, uStyle, uTexel, uAspect, uBlur;
+    private int vProg, vMvp, vTexM, vPos, vTex, vSamp, uCM, uOff, uAM, uAO, uStr, uStyle, uTexel, uAspect, uBlur;
     private int sProg, sPos, sTex, sSamp, sAlpha;
-    private int pProg, pMvp, pTexM, pPos, pTex, pSamp, pAlpha, pShape, pSize, pCM, pOff, pStr, pStyle, pTexel, pAspect, pBlur, pRawHalf, pRotCS, pCenter, pHalf, pS;
+    private int pProg, pMvp, pTexM, pPos, pTex, pSamp, pAlpha, pShape, pSize, pCM, pOff, pAM, pAO, pStr, pStyle, pTexel, pAspect, pBlur, pRawHalf, pRotCS, pCenter, pHalf, pS;
     private final java.util.HashMap<Integer, Ovl> ovls = new java.util.HashMap<>();
     private final java.util.HashSet<Integer> ovlFailed = new java.util.HashSet<>();
     private final int[] solidTex = new int[2];
@@ -450,6 +450,9 @@ public final class VideoExporter {
         GLES20.glUniformMatrix4fv(uCM, 1, false, Filters.glMat4(cm), 0);
         GLES20.glUniform4fv(uOff, 1, Filters.glOffset(cm), 0);
         GLES20.glUniform1f(uStr, clip.filter == 0 ? 0f : clip.filterPct / 100f);
+        float[] am = clip.adjMatrix();   // цветокоррекция части — после фильтра, как в предпросмотре
+        GLES20.glUniformMatrix4fv(uAM, 1, false, Filters.glMat4(am), 0);
+        GLES20.glUniform4fv(uAO, 1, Filters.glOffset(am), 0);
         GLES20.glUniform1i(uStyle, Filters.isStyle(clip.filter) ? Filters.styleIndex(clip.filter) : 0);
         GLES20.glUniform2f(uTexel, 1f / Math.max(1, clip.rawW), 1f / Math.max(1, clip.rawH));
         GLES20.glUniform1f(uAspect, W / (float) H);
@@ -699,6 +702,9 @@ public final class VideoExporter {
         GLES20.glUniform2f(pHalf, cw / 2f, ch / 2f);
         GLES20.glUniform1f(pS, s);
         float[] cm = Filters.matrix(Filters.isStyle(a.filter) ? 0 : a.filter);
+        float[] idm = Filters.identity();   // у окошек коррекции пока нет: единичная матрица
+        GLES20.glUniformMatrix4fv(pAM, 1, false, Filters.glMat4(idm), 0);
+        GLES20.glUniform4fv(pAO, 1, Filters.glOffset(idm), 0);
         GLES20.glUniformMatrix4fv(pCM, 1, false, Filters.glMat4(cm), 0);
         GLES20.glUniform4fv(pOff, 1, Filters.glOffset(cm), 0);
         GLES20.glUniform1f(pStr, a.filter == 0 ? 0f : a.filterPct / 100f);
@@ -916,6 +922,8 @@ public final class VideoExporter {
         vTex = GLES20.glGetAttribLocation(vProg, "aTex");
         uCM = GLES20.glGetUniformLocation(vProg, "uCM");
         uOff = GLES20.glGetUniformLocation(vProg, "uOff");
+        uAM = GLES20.glGetUniformLocation(vProg, "uAM");
+        uAO = GLES20.glGetUniformLocation(vProg, "uAO");
         uStr = GLES20.glGetUniformLocation(vProg, "uStrength");
         uStyle = GLES20.glGetUniformLocation(vProg, "uStyle");
         uTexel = GLES20.glGetUniformLocation(vProg, "uTexel");
@@ -954,6 +962,8 @@ public final class VideoExporter {
         pS = GLES20.glGetUniformLocation(pProg, "uS");
         pCM = GLES20.glGetUniformLocation(pProg, "uCM");
         pOff = GLES20.glGetUniformLocation(pProg, "uOff");
+        pAM = GLES20.glGetUniformLocation(pProg, "uAM");
+        pAO = GLES20.glGetUniformLocation(pProg, "uAO");
         pStr = GLES20.glGetUniformLocation(pProg, "uStrength");
         pStyle = GLES20.glGetUniformLocation(pProg, "uStyle");
         pTexel = GLES20.glGetUniformLocation(pProg, "uTexel");

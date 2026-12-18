@@ -27,6 +27,12 @@ public class Clip {
     public float speed = 1f;        // 0.25..4: длина отрезка на таймлайне = длина в файле / speed
     public int filter = 0;          // см. Filters
     public int filterPct = 100;     // сила фильтра, %
+    /** Цветокоррекция: яркость, контраст, насыщенность, температура, оттенок (−100..100). */
+    public int[] adj = new int[5];
+
+    public boolean hasAdj() { for (int v : adj) if (v != 0) return true; return false; }
+
+    public float[] adjMatrix() { return Filters.adjust(adj[0], adj[1], adj[2], adj[3], adj[4]); }
     public int trans = 0;           // переход перед этой частью, см. Trans
     public long transUs = 500000L;  // длина перехода
     public int fx = 0;              // обработка звука при экспорте, см. AudioFx
@@ -66,7 +72,7 @@ public class Clip {
         n.hasAudio = hasAudio;
         n.thumb = thumb;
         n.setCrop(cropL, cropT, cropR, cropB);
-        n.speed = speed; n.filter = filter; n.filterPct = filterPct; n.fx = fx; n.transUs = transUs;
+        n.speed = speed; n.filter = filter; n.filterPct = filterPct; n.adj = adj.clone(); n.fx = fx; n.transUs = transUs;
         n.srcStartUs = srcStartUs + Math.round(localUs * (double) speed);
         n.durationUs = durationUs - localUs;
         List<Cue> head = new ArrayList<>(), tail = new ArrayList<>();

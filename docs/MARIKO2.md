@@ -106,6 +106,18 @@ transcript editing, voice-quality analysis, clip duplicate/reverse/freeze.
   a full tempo tracker; it can miss soft beats or mark accents.
 - Tested in `BeatsTest` on synthetic data only.
 
+### Colour correction (4.9.9, P2)
+- Five per-clip controls, −100..100 each: exposure (up to ±1.2 stops), contrast around mid-grey,
+  saturation, temperature (red/blue gain), tint (green/magenta). Filters → «Коррекция» tab;
+  «Для всех частей» applies to every clip.
+- One linear 4x5 matrix (`Filters.adjust`). Preview without GL concatenates it after the colour
+  filter in the TextureView layer paint (`Filters.previewMatrix`); the shader (`uAM`/`uAO`) applies
+  it after the filter or style, in `GlPreview` and in export. Overlays (PiP) get identity for now.
+- Undo: one state per panel visit plus one for reset. Drafts: optional `adj` array per clip;
+  older drafts load with no correction.
+- Not yet: highlights/shadows (need a non-linear curve), per-overlay correction, keyframes.
+- Tested in `ColorAdjustTest` (direction of each control, filter order, GL offset units).
+
 ## 4. Acceptance status
 
 | Increment | Builds | JVM tests | Undo/redo | Saved/restored | Device-tested |
@@ -117,5 +129,6 @@ transcript editing, voice-quality analysis, clip duplicate/reverse/freeze.
 | Fades | yes | yes | yes | yes | **no** |
 | Ducking | yes | yes | no (setting) | yes | **no** |
 | Beats | yes | yes | n/a | cache | **no** |
+| Colour correction | yes | yes | yes | yes | **no** |
 
 UI strings are Russian, matching the rest of the app; there is no resource-based localisation yet.

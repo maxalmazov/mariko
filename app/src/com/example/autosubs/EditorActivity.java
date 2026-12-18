@@ -2741,6 +2741,37 @@ public class EditorActivity extends Activity {
         showPanel("filters");
     }
 
+    /** Отмена для ползунков коррекции: одно состояние на одно открытие вкладки. */
+    private boolean adjPushed;
+    private static final String[] ADJ_NAMES = {"Яркость", "Контраст", "Насыщенность", "Температура", "Оттенок"};
+
+    private void buildAdjustSection(LinearLayout col, final Clip c) {
+        if (Project.clips.size() > 1) {
+            col.addView(Ui.switchRow(this, "Для всех частей", "Коррекция применяется ко всему видео", filterAll, v -> { filterAll = v; showPanel("filters"); }), Ui.lp(this, -1, -2, 0, 8, 0, 0));
+        }
+        for (int i = 0; i < ADJ_NAMES.length; i++) {
+            final int k = i;
+            col.addView(Ui.slider(this, ADJ_NAMES[i], -100, 100, c.adj[i], "", v -> {
+                if (!adjPushed) { Project.push(); adjPushed = true; }
+                for (Clip o : Project.clips) if (o == c || filterAll) o.adj[k] = v;
+                lastFilterKey = Integer.MIN_VALUE;
+                applyFilterPreview();
+                scheduleAutosave();
+            }), Ui.lp(this, -1, -2, 0, i == 0 ? 8 : 2, 0, 0));
+        }
+        if (c.hasAdj()) {
+            col.addView(Ui.actionChip(this, R.drawable.ic_undo, "Сбросить коррекцию", false, v -> {
+                Project.push();
+                for (Clip o : Project.clips) if (o == c || filterAll) java.util.Arrays.fill(o.adj, 0);
+                lastFilterKey = Integer.MIN_VALUE;
+                applyFilterPreview();
+                scheduleAutosave();
+                showPanel("filters");
+            }), Ui.lp(this, -2, -2, 0, 8, 0, 0));
+        }
+        col.addView(Ui.text(this, "Применяется после фильтра — одинаково в превью и в готовом видео.", 11, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 6, 0, 0));
+    }
+
     private View buildFiltersPanel() {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
@@ -2749,7 +2780,12 @@ public class EditorActivity extends Activity {
             col.addView(Ui.text(this, "Сначала добавьте видео.", 14, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 6, 0, 8));
             return col;
         }
-        col.addView(Ui.segmented(this, new String[]{"Цвет", "Стилизация"}, filterTab, k -> { filterTab = k; showPanel("filters"); }));
+        col.addView(Ui.segmented(this, new String[]{"Цвет", "Стилизация", "Коррекция"}, filterTab, k -> { filterTab = k; showPanel("filters"); }));
+        adjPushed = false;
+        if (filterTab == 2) {
+            buildAdjustSection(col, c);
+            return col;
+        }
         if (Project.clips.size() > 1) {
             col.addView(Ui.switchRow(this, "Для всех частей", "Фильтр применяется ко всему видео", filterAll, v -> { filterAll = v; showPanel("filters"); }), Ui.lp(this, -1, -2, 0, 8, 0, 0));
         }
@@ -2833,17 +2869,20 @@ public class EditorActivity extends Activity {
         if (wantGl && glPrev == null) startGl();
         else if (!wantGl && glPrev != null) stopGl();
         if (glPrev != null) {
+            glPrev.setAdjust(c.adjMatrix());
             glPrev.setParams(c.filter, c.filterPct, c.dispW(), c.dispH());
             return;
         }
-        int key = c.filter == 0 || Filters.isStyle(c.filter) ? 0 : c.filter * 1000 + c.filterPct;
+        int key = (c.filter == 0 || Filters.isStyle(c.filter) ? 0 : c.filter * 1000 + c.filterPct) * 31 + java.util.Arrays.hashCode(c.adj);
+        boolean plain = (c.filter == 0 || Filters.isStyle(c.filter)) && !c.hasAdj();
         if (key != lastFilterKey) {
             lastFilterKey = key;
-            if (key == 0) {
+            if (plain) {
                 stage.tv.setLayerPaint(null);
             } else {
+                // цветовой фильтр и цветокоррекция одной матрицей — та же, что в экспорте
                 android.graphics.Paint pt = new android.graphics.Paint();
-                pt.setColorFilter(new android.graphics.ColorMatrixColorFilter(new android.graphics.ColorMatrix(Filters.matrixFor(c.filter, c.filterPct))));
+                pt.setColorFilter(new android.graphics.ColorMatrixColorFilter(new android.graphics.ColorMatrix(Filters.previewMatrix(c.filter, c.filterPct, c.adjMatrix()))));
                 stage.tv.setLayerPaint(pt);
             }
         }

@@ -28,7 +28,7 @@ public final class Filters {
     }
 
     // ---------- строительные блоки (матрицы 4x5, строки R,G,B,A; смещения в 0..255)
-    private static float[] identity() {
+    static float[] identity() {
         return new float[]{1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0};
     }
 
@@ -65,7 +65,7 @@ public final class Filters {
         return new float[]{r, 0, 0, 0, dr, 0, g, 0, 0, dg, 0, 0, b, 0, db, 0, 0, 0, 1, 0};
     }
 
-    private static float[] chain(float[]... ms) {   // применяются слева направо
+    static float[] chain(float[]... ms) {   // применяются слева направо
         float[] r = identity();
         for (float[] m : ms) r = mul(m, r);
         return r;
@@ -108,6 +108,32 @@ public final class Filters {
         }
     }
 
+    /**
+     * Цветокоррекция: яркость, контраст, насыщенность, температура, оттенок, каждая −100..100 (0 — без изменений).
+     * Линейная, поэтому одна матрица работает и в предпросмотре (ColorMatrix), и в экспорте (шейдер).
+     */
+    public static float[] adjust(int exposure, int contrastV, int saturation, int temperature, int tint) {
+        float e = exposure / 100f, c = contrastV / 100f, s = saturation / 100f, t = temperature / 100f, ti = tint / 100f;
+        float ex = (float) Math.pow(2, e * 1.2);                     // до ±1,2 ступени экспозиции
+        float[] m = gain(ex, ex, ex, 0, 0, 0);
+        m = mul(contrast(1f + c * (c > 0 ? 0.8f : 0.6f), 0), m);
+        m = mul(sat(1f + s * (s > 0 ? 1.0f : 1.0f)), m);
+        m = mul(gain(1f + t * 0.18f, 1f + t * 0.03f, 1f - t * 0.18f, 0, 0, 0), m);   // теплее — краснее и желтее
+        m = mul(gain(1f + ti * 0.08f, 1f - ti * 0.14f, 1f + ti * 0.08f, 0, 0, 0), m); // оттенок: зелёный ↔ пурпурный
+        return m;
+    }
+
+    public static boolean isIdentity(float[] m) {
+        float[] id = identity();
+        for (int i = 0; i < 20; i++) if (Math.abs(m[i] - id[i]) > 1e-4f) return false;
+        return true;
+    }
+
+    /** Цвет для предпросмотра без GL: фильтр с силой, затем коррекция. */
+    public static float[] previewMatrix(int id, int pct, float[] adj) {
+        return mul(adj, isStyle(id) ? identity() : matrixFor(id, pct));
+    }
+
     /** Матрица с учётом силы фильтра (0..100). */
     public static float[] matrixFor(int id, int pct) {
         return mix(identity(), matrix(id), Math.max(0, Math.min(100, pct)) / 100f);
@@ -138,6 +164,7 @@ public final class Filters {
                     + "varying vec2 vTex; varying vec2 vScr;\n"
                     + "uniform samplerExternalOES sTex;\n"
                     + "uniform mat4 uCM; uniform vec4 uOff; uniform float uStrength; uniform int uStyle;\n"
+                    + "uniform mat4 uAM; uniform vec4 uAO;\n"
                     + "uniform vec2 uTexel; uniform float uAspect; uniform float uBlur;\n"
                     + "vec3 tap(vec2 o){ return texture2D(sTex, vTex + o * uTexel).rgb; }\n"
                     + "float lum(vec3 c){ return dot(c, vec3(0.299, 0.587, 0.114)); }\n"
@@ -255,6 +282,7 @@ public final class Filters {
                     + "    c = (uCM * vec4(c, 1.0)).rgb + uOff.rgb;\n"
                     + "  }\n"
                     + "  c = mix(orig, clamp(c, 0.0, 1.0), uStrength);\n"
+                    + "  c = clamp((uAM * vec4(c, 1.0)).rgb + uAO.rgb, 0.0, 1.0);\n"
                     + "  gl_FragColor = vec4(c, 1.0);\n"
                     + "}\n";
 

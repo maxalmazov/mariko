@@ -107,6 +107,7 @@ public final class Project {
         long srcStart, dur;
         float l, t, r, b, speed;
         int filter, filterPct, trans, fx;
+        int[] adj;
         long transUs;
         List<Cue> cues;
     }
@@ -140,6 +141,7 @@ public final class Project {
             st.srcStart = c.srcStartUs;
             st.dur = c.durationUs;
             st.l = c.cropL; st.t = c.cropT; st.r = c.cropR; st.b = c.cropB;
+            st.adj = c.adj.clone();
             st.speed = c.speed; st.filter = c.filter; st.filterPct = c.filterPct; st.trans = c.trans; st.transUs = c.transUs; st.fx = c.fx;
             st.cues = new ArrayList<>();
             for (Cue q : c.cues) st.cues.add(q.copy());
@@ -173,6 +175,7 @@ public final class Project {
             if (c.srcStartUs != st.srcStart || c.durationUs != st.dur || c.speed != st.speed) c.dropPcm();
             c.srcStartUs = st.srcStart;
             c.durationUs = st.dur;
+            c.adj = st.adj.clone();
             c.speed = st.speed; c.filter = st.filter; c.filterPct = st.filterPct; c.trans = st.trans; c.transUs = st.transUs; c.fx = st.fx;
             c.setCrop(st.l, st.t, st.r, st.b);
             c.cues = st.cues;

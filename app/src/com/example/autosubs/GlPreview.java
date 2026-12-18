@@ -30,7 +30,7 @@ public final class GlPreview {
     private Surface targetSurface;
     private SurfaceTexture in;
     private Surface inSurface;
-    private int prog, tex, aPos, aTex, uMvp, uTexM, uCm, uOff, uStr, uStyle, uTexel, uAspect, uBlur, uSamp;
+    private int prog, tex, aPos, aTex, uMvp, uTexM, uCm, uOff, uAM, uAO, uStr, uStyle, uTexel, uAspect, uBlur, uSamp;
     private final FloatBuffer pos = buf(new float[]{-1, -1, 1, -1, -1, 1, 1, 1});
     private final FloatBuffer tc = buf(new float[]{0, 0, 1, 0, 0, 1, 1, 1});
     private final float[] texM = new float[16];
@@ -109,6 +109,8 @@ public final class GlPreview {
         uTexM = GLES20.glGetUniformLocation(prog, "uTexM");
         uCm = GLES20.glGetUniformLocation(prog, "uCM");
         uOff = GLES20.glGetUniformLocation(prog, "uOff");
+        uAM = GLES20.glGetUniformLocation(prog, "uAM");
+        uAO = GLES20.glGetUniformLocation(prog, "uAO");
         uStr = GLES20.glGetUniformLocation(prog, "uStrength");
         uStyle = GLES20.glGetUniformLocation(prog, "uStyle");
         uTexel = GLES20.glGetUniformLocation(prog, "uTexel");
@@ -146,6 +148,14 @@ public final class GlPreview {
         redraw();
     }
 
+    /** Цветокоррекция части (матрица 4x5), применяется после стиля — как в экспорте. */
+    private volatile float[] adj = Filters.identity();
+
+    public void setAdjust(float[] m) {
+        adj = m == null ? Filters.identity() : m;
+        redraw();
+    }
+
     public void setParams(int filterId, int pct, int dw, int dh) {
         style = Filters.isStyle(filterId) ? Filters.styleIndex(filterId) : 0;
         strengthPct = filterId == 0 ? 0 : pct;
@@ -170,6 +180,9 @@ public final class GlPreview {
         float[] cm = Filters.matrix(0);
         GLES20.glUniformMatrix4fv(uCm, 1, false, Filters.glMat4(cm), 0);
         GLES20.glUniform4fv(uOff, 1, Filters.glOffset(cm), 0);
+        float[] am = adj;
+        GLES20.glUniformMatrix4fv(uAM, 1, false, Filters.glMat4(am), 0);
+        GLES20.glUniform4fv(uAO, 1, Filters.glOffset(am), 0);
         GLES20.glUniform1f(uStr, strengthPct / 100f);
         GLES20.glUniform1i(uStyle, style);
         GLES20.glUniform2f(uTexel, 1f / dispW, 1f / dispH);
