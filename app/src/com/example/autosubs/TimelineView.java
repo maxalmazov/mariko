@@ -25,6 +25,8 @@ public class TimelineView extends View {
         void onAudioCueTap(AudioItem a, Cue cue);
         void onAddClip();
         void onSeekTap(long us);
+        /** Нажатие по части видео: перемотка и открытие инструментов видео. */
+        default void onClipTap(long us) { onSeekTap(us); }
         void onEmptyCuesTap();
         /** Начало перетаскивания края части (обрезка прямо на таймлайне). */
         void onTrimStart(Clip c);
@@ -867,7 +869,7 @@ public class TimelineView extends View {
         } else if (y >= clipY() && y <= clipY() + clipH() && !Project.clips.isEmpty()) {
             float end = xOf(total());
             if (x >= end + 6 * dp && x <= end + 6 * dp + clipH()) listener.onAddClip();
-            else if (x < end) listener.onSeekTap(posUs + (long) ((x - getWidth() / 2f) / pxPerSec * 1e6f));
+            else if (x < end) listener.onClipTap(posUs + (long) ((x - getWidth() / 2f) / pxPerSec * 1e6f));
         }
     }
 

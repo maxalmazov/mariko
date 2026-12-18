@@ -238,6 +238,38 @@ final class Ui {
         return v;
     }
 
+    /**
+     * Вкладка инструмента в шапке панели. Активная видна не только цветом: плашка, жирная подпись
+     * и полоска снизу; TalkBack слышит «выбрано».
+     */
+    static LinearLayout toolTab(Context c, int iconRes, String label, boolean active, View.OnClickListener l) {
+        LinearLayout v = new LinearLayout(c);
+        v.setOrientation(LinearLayout.VERTICAL);
+        v.setGravity(Gravity.CENTER_HORIZONTAL);
+        v.setPadding(0, dp(c, 6), 0, 0);
+        v.setMinimumHeight(dp(c, 52));
+        LinearLayout pill = new LinearLayout(c);
+        pill.setOrientation(LinearLayout.VERTICAL);
+        pill.setGravity(Gravity.CENTER);
+        pill.setPadding(dp(c, 4), dp(c, 4), dp(c, 4), dp(c, 3));
+        if (active) pill.setBackground(round(c, SURFACE2, 12));
+        pill.addView(icon(c, iconRes, 20, active ? ACCENT : TEXT2));
+        TextView t = text(c, label, 10, active ? TEXT : TEXT2, active);
+        t.setSingleLine();
+        pill.addView(t, lp(c, -2, -2, 0, 1, 0, 0));
+        v.addView(pill, new LinearLayout.LayoutParams(-1, -2));
+        View bar = new View(c);
+        bar.setBackground(round(c, active ? ACCENT : 0x00000000, 2));
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(dp(c, 18), dp(c, 3));
+        bp.gravity = Gravity.CENTER_HORIZONTAL;
+        bp.topMargin = dp(c, 3);
+        v.addView(bar, bp);
+        v.setSelected(active);
+        v.setContentDescription(label + (active ? ", выбрано" : ""));
+        v.setOnClickListener(l);
+        return v;
+    }
+
     static View slider(Context c, String title, int min, int max, int val, String suffix, IntCb cb) {
         LinearLayout l = new LinearLayout(c);
         l.setOrientation(LinearLayout.VERTICAL);

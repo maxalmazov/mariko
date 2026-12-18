@@ -356,6 +356,13 @@ public class EditorActivity extends Activity {
                 updatePlayUi();
                 setPos(us, false);
             }
+            @Override public void onClipTap(long us) {
+                player.pause();
+                updatePlayUi();
+                setPos(us, false);
+                // выбор части видео открывает её инструменты (как дорожка звука, стикер или субтитр)
+                if (!"video".equals(panel) && !"trim".equals(panel)) showPanel("video");
+            }
             @Override public void onEmptyCuesTap() { askRecognize(); }
             @Override public void onTrimStart(Clip c) {
                 player.pause();
@@ -1074,6 +1081,14 @@ public class EditorActivity extends Activity {
         updateStageText();
     }
 
+    /** Убирает пустые субтитры при уходе с вкладки субтитров. */
+    private void closePanelCleanup() {
+        for (Clip c : Project.clips) {
+            for (int i = c.cues.size() - 1; i >= 0; i--) if (c.cues.get(i).text.trim().isEmpty()) c.cues.remove(i);
+        }
+        timeline.invalidate();
+    }
+
     private void closePanel() {
         if ("trim".equals(panel)) {
             showPanel("video");
@@ -1137,11 +1152,27 @@ public class EditorActivity extends Activity {
         LinearLayout l = new LinearLayout(this);
         l.setOrientation(LinearLayout.VERTICAL);
         l.setPadding(Ui.dp(this, 14), Ui.dp(this, 4), Ui.dp(this, 14), Ui.dp(this, 12));
+        // Шапка панели — вкладки всех инструментов: видно, какой открыт, и можно сразу перейти к другому
         LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        head.addView(Ui.text(this, title, 15, Ui.TEXT, true), new LinearLayout.LayoutParams(0, -2, 1));
-        head.addView(Ui.iconButton(this, R.drawable.ic_check, Ui.ACCENT, v -> closePanel()));
-        l.addView(head, new LinearLayout.LayoutParams(-1, Ui.dp(this, 44)));
+        String act = "style".equals(name) ? "captions" : "trim".equals(name) ? "video" : name;
+        String[] keys = {"video", "captions", "sound", "overlay", "stickers", "filters"};
+        String[] labels = {"Видео", "Субтитры", "Звук", "Поверх", "Стикеры", "Фильтры"};
+        int[] icons = {R.drawable.ic_video, R.drawable.ic_text, R.drawable.ic_music, R.drawable.ic_overlay, R.drawable.ic_sticker, R.drawable.ic_filter};
+        for (int i = 0; i < keys.length; i++) {
+            final String k = keys[i];
+            head.addView(Ui.toolTab(this, icons[i], labels[i], k.equals(act), v -> {
+                if (!k.equals(panel)) {
+                    if (recorder != null) stopRecording();
+                    if ("captions".equals(panel)) closePanelCleanup();
+                    showPanel(k);
+                }
+            }), new LinearLayout.LayoutParams(0, -2, 1));
+        }
+        ImageView done = Ui.iconButton(this, R.drawable.ic_check, Ui.ACCENT, v -> closePanel());
+        done.setContentDescription("Готово, закрыть " + title);
+        head.addView(done);
+        l.addView(head, new LinearLayout.LayoutParams(-1, -2));
         CappedScroll sc = new CappedScroll(this);
         sc.addView(content, new ViewGroup.LayoutParams(-1, -2));
         l.addView(sc, new LinearLayout.LayoutParams(-1, -2));
