@@ -274,6 +274,22 @@ public class TimelineView extends View {
     boolean showWave = true;
     private final RectF waveRect = new RectF();
     private final Path fadePath = new Path();
+    private final Path keyPath = new Path();
+
+    /** Линия точек громкости поверх дорожки: верх — 100 %, низ — тишина. */
+    private void drawVolumeKeys(Canvas cv, AudioItem a, RectF r, float x0) {
+        float top = r.top + 4 * dp, h = r.height() - 8 * dp;
+        keyPath.reset();
+        keyPath.moveTo(r.left, top + h * (1f - a.kfV[0] / 100f));
+        for (int i = 0; i < a.kfT.length; i++) keyPath.lineTo(x0 + a.kfT[i] * pxPerSec / 1e6f, top + h * (1f - a.kfV[i] / 100f));
+        keyPath.lineTo(r.right, top + h * (1f - a.kfV[a.kfV.length - 1] / 100f));
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(1.5f * dp);
+        p.setColor(0xFFFFD54F);
+        cv.drawPath(keyPath, p);
+        p.setStyle(Paint.Style.FILL);
+        for (int i = 0; i < a.kfT.length; i++) cv.drawCircle(x0 + a.kfT[i] * pxPerSec / 1e6f, top + h * (1f - a.kfV[i] / 100f), 3.5f * dp, p);
+    }
 
     /**
      * Огибающая звука столбиками через 2 dp. x0 — где на экране начало элемента, srcStart/speed переводят
@@ -616,6 +632,7 @@ public class TimelineView extends View {
                 }
                 cv.drawPath(fadePath, p);
             }
+            if (a.hasKeys()) drawVolumeKeys(cv, a, r, x0);
             tp.setColor(0xFFFFFFFF);
             cv.drawText((a.voice ? "● " : "♪ ") + a.name + (a.muteVideo ? "  ✕видео" : "") + (a.loop ? "  ⟳" : ""),
                     Math.max(r.left, 0) + 6 * dp, r.centerY() + 4 * dp, tp);

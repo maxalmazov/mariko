@@ -1154,7 +1154,8 @@ public final class VideoExporter {
             long a = Math.max(sf, pos), b = Math.min(ef, end);
             float vol = it.volPct / 100f;
             boolean duckIt = ducker != null && ducker.active() && Ducking.applies(it);
-            float dg = 1f;
+            float dg = 1f, kg = 1f;
+            boolean keys = it.hasKeys();
             long f = a;
             while (f < b) {
                 long ip = (f - sf) % len;
@@ -1166,6 +1167,10 @@ public final class VideoExporter {
                     float g = vol * (left >= FADE ? 1f : Math.max(0f, left / (float) FADE));
                     if (it.fadeInUs > 0 || it.fadeOutUs > 0)   // появление/затухание дорожки, как в предпросмотре
                         g *= AudioItem.fadeGain((f + k - sf) * 1_000_000L / RATE, (ef - sf) * 1_000_000L / RATE, it.fadeInUs, it.fadeOutUs);
+                    if (keys) {   // точки громкости, как в предпросмотре
+                        if ((k & 127) == 0) kg = AudioItem.keyGain(it.kfT, it.kfV, (f + k - sf) * 1_000_000L / RATE);
+                        g *= kg;
+                    }
                     if (duckIt) {
                         if ((k & 127) == 0) dg = ducker.gain((f + k) * 1_000_000L / RATE);   // пересчёт каждые ~3 мс
                         g *= dg;

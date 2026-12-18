@@ -118,6 +118,17 @@ transcript editing, voice-quality analysis, clip duplicate/reverse/freeze.
 - Not yet: highlights/shadows (need a non-linear curve), per-overlay correction, keyframes.
 - Tested in `ColorAdjustTest` (direction of each control, filter order, GL offset units).
 
+### Volume keyframes (4.9.10, P1)
+- Per-track points (time from the track start, 0..100 %), linear between points, held before the
+  first and after the last. Multiplies the track volume, fades and ducking.
+- Sound panel → «Точки громкости»: the slider sets or adds a point at the playhead (within 150 ms
+  it edits the existing one); delete one / clear all. Timeline draws the envelope in yellow.
+- Preview sets MediaPlayer volume every ~33 ms; export recomputes every 128 samples (~3 ms).
+  Values are capped at 100 % because MediaPlayer cannot amplify, so preview and export match.
+- Undo via `AudioItem.copy/restore`; drafts store optional `kt`/`kv` arrays.
+- Not yet: dragging points on the timeline, keyframes on the original video sound.
+- Tested in `VolumeKeysTest`.
+
 ## 4. Acceptance status
 
 | Increment | Builds | JVM tests | Undo/redo | Saved/restored | Device-tested |
@@ -130,5 +141,6 @@ transcript editing, voice-quality analysis, clip duplicate/reverse/freeze.
 | Ducking | yes | yes | no (setting) | yes | **no** |
 | Beats | yes | yes | n/a | cache | **no** |
 | Colour correction | yes | yes | yes | yes | **no** |
+| Volume keyframes | yes | yes | yes | yes | **no** |
 
 UI strings are Russian, matching the rest of the app; there is no resource-based localisation yet.

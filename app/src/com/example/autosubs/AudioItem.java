@@ -38,6 +38,57 @@ public class AudioItem {
         return g;
     }
 
+    /**
+     * Точки громкости: время от начала звучания дорожки (мкс, по возрастанию) и множитель 0..100 %.
+     * Между точками — линейно, до первой и после последней — значение крайней точки. Пусто — 100 %.
+     */
+    public long[] kfT = new long[0];
+    public int[] kfV = new int[0];
+
+    public boolean hasKeys() { return kfT.length > 0; }
+
+    /** Множитель громкости из точек в момент local. Чистая функция — проверяется тестом. */
+    public static float keyGain(long[] t, int[] v, long local) {
+        int n = t.length;
+        if (n == 0) return 1f;
+        if (local <= t[0]) return v[0] / 100f;
+        if (local >= t[n - 1]) return v[n - 1] / 100f;
+        int lo = 0, hi = n - 1;
+        while (hi - lo > 1) { int m = (lo + hi) >>> 1; if (t[m] <= local) lo = m; else hi = m; }
+        float k = (local - t[lo]) / (float) Math.max(1, t[hi] - t[lo]);
+        return (v[lo] + (v[hi] - v[lo]) * k) / 100f;
+    }
+
+    /** Индекс точки ближе tolUs к local или −1. */
+    public int keyNear(long local, long tolUs) {
+        int best = -1; long bd = tolUs + 1;
+        for (int i = 0; i < kfT.length; i++) { long d = Math.abs(kfT[i] - local); if (d < bd) { bd = d; best = i; } }
+        return best;
+    }
+
+    /** Ставит точку (или меняет ближайшую в пределах tolUs), сохраняя порядок. */
+    public void setKey(long local, int pct, long tolUs) {
+        pct = Math.max(0, Math.min(100, pct));
+        int i = keyNear(local, tolUs);
+        if (i >= 0) { kfV[i] = pct; return; }
+        int n = kfT.length, at = 0;
+        while (at < n && kfT[at] < local) at++;
+        long[] nt = new long[n + 1]; int[] nv = new int[n + 1];
+        System.arraycopy(kfT, 0, nt, 0, at); System.arraycopy(kfV, 0, nv, 0, at);
+        nt[at] = Math.max(0, local); nv[at] = pct;
+        System.arraycopy(kfT, at, nt, at + 1, n - at); System.arraycopy(kfV, at, nv, at + 1, n - at);
+        kfT = nt; kfV = nv;
+    }
+
+    public void removeKey(int i) {
+        if (i < 0 || i >= kfT.length) return;
+        int n = kfT.length;
+        long[] nt = new long[n - 1]; int[] nv = new int[n - 1];
+        System.arraycopy(kfT, 0, nt, 0, i); System.arraycopy(kfV, 0, nv, 0, i);
+        System.arraycopy(kfT, i + 1, nt, i, n - i - 1); System.arraycopy(kfV, i + 1, nv, i, n - i - 1);
+        kfT = nt; kfV = nv;
+    }
+
     public long inUs = 0;          // для видео-окошка: с какого места исходного файла (обрезка слева)
     public long srcDurUs = 0;      // полная длина исходного видео-окошка
     public int filter = 0;         // фильтр окошка, см. Filters
@@ -64,13 +115,13 @@ public class AudioItem {
         AudioItem a = new AudioItem();
         a.id = id;
         a.uri = uri; a.name = name; a.voice = voice; a.startUs = startUs; a.durUs = durUs;
-        a.volPct = volPct; a.muteVideo = muteVideo; a.loop = loop; a.pcm = pcm; a.subs = subs; a.fx = fx; a.video = video; a.inUs = inUs; a.fadeInUs = fadeInUs; a.fadeOutUs = fadeOutUs; a.srcDurUs = srcDurUs; a.filter = filter; a.filterPct = filterPct; a.speed = speed; a.cropL = cropL; a.cropT = cropT; a.cropR = cropR; a.cropB = cropB; a.thumb = thumb; a.thumbIn = thumbIn;
+        a.volPct = volPct; a.muteVideo = muteVideo; a.loop = loop; a.pcm = pcm; a.subs = subs; a.fx = fx; a.video = video; a.inUs = inUs; a.fadeInUs = fadeInUs; a.fadeOutUs = fadeOutUs; a.kfT = kfT.clone(); a.kfV = kfV.clone(); a.srcDurUs = srcDurUs; a.filter = filter; a.filterPct = filterPct; a.speed = speed; a.cropL = cropL; a.cropT = cropT; a.cropR = cropR; a.cropB = cropB; a.thumb = thumb; a.thumbIn = thumbIn;
         for (Cue q : cues) a.cues.add(q.copy());
         return a;
     }
 
     public void restore(AudioItem o) {
-        startUs = o.startUs; volPct = o.volPct; muteVideo = o.muteVideo; loop = o.loop; subs = o.subs; fx = o.fx; inUs = o.inUs; fadeInUs = o.fadeInUs; fadeOutUs = o.fadeOutUs; srcDurUs = o.srcDurUs; filter = o.filter; filterPct = o.filterPct; durUs = o.durUs; speed = o.speed; cropL = o.cropL; cropT = o.cropT; cropR = o.cropR; cropB = o.cropB; if (pcm != null && o.pcm == null) pcm = null;
+        startUs = o.startUs; volPct = o.volPct; muteVideo = o.muteVideo; loop = o.loop; subs = o.subs; fx = o.fx; inUs = o.inUs; fadeInUs = o.fadeInUs; fadeOutUs = o.fadeOutUs; kfT = o.kfT.clone(); kfV = o.kfV.clone(); srcDurUs = o.srcDurUs; filter = o.filter; filterPct = o.filterPct; durUs = o.durUs; speed = o.speed; cropL = o.cropL; cropT = o.cropT; cropR = o.cropR; cropB = o.cropB; if (pcm != null && o.pcm == null) pcm = null;
         cues = new ArrayList<>();
         for (Cue q : o.cues) cues.add(q.copy());
     }

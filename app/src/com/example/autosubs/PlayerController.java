@@ -359,9 +359,10 @@ public final class PlayerController {
             boolean active = wantPlay && t >= it.startUs && t < it.endUs(total);
             if (active && it.muteVideo) mute = true;
             boolean duckIt = duck != null && duck.active() && Ducking.applies(it);
-            if (active && (it.fadeInUs > 0 || it.fadeOutUs > 0 || duckIt) && !recMute) {
+            if (active && (it.fadeInUs > 0 || it.fadeOutUs > 0 || duckIt || it.hasKeys()) && !recMute) {
                 // та же огибающая, что в экспорте: громкость обновляется каждые ~33 мс
                 float g = Math.min(1f, it.volPct / 100f) * AudioItem.fadeGain(t - it.startUs, it.endUs(total) - it.startUs, it.fadeInUs, it.fadeOutUs);
+                if (it.hasKeys()) g *= AudioItem.keyGain(it.kfT, it.kfV, t - it.startUs);
                 if (duckIt) g *= duck.gain(t);
                 try { ap.mp.setVolume(g, g); } catch (Exception ignored) { }
             }

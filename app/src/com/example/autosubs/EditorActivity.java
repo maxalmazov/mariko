@@ -1735,6 +1735,7 @@ public class EditorActivity extends Activity {
             timeline.invalidate();
             showPanel("sound");
         });
+        buildVolumeKeys(col, a);
         col.addView(fxButton("Обработка звука дорожки", a.fx, v -> {
             Project.push();
             a.fx = v;
@@ -4341,6 +4342,52 @@ public class EditorActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         for (int i = 0; i < ts.size(); i++) row.addView(ts.get(i), Ui.lp(this, 0, -2, i == 0 ? 0 : 6, 0, 0, 0, 1f));
         box.addView(row);
+    }
+
+    /** Допуск, в пределах которого точка громкости считается «под курсором». */
+    private static final long KEY_TOL_US = 150_000;
+    private boolean keyPushed;
+
+    /** Точки громкости дорожки: ставятся и меняются в месте курсора, линия видна на таймлайне. */
+    private void buildVolumeKeys(LinearLayout col, final AudioItem a) {
+        col.addView(section("Точки громкости"));
+        final long total = Project.total();
+        final long local = posUs - a.startUs;
+        boolean inside = posUs >= a.startUs && posUs < a.endUs(total);
+        keyPushed = false;
+        if (!inside) {
+            col.addView(Ui.text(this, "Поставьте курсор на дорожку, чтобы добавить точку. Точек: " + a.kfT.length + ".", 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 4, 0, 0));
+        } else {
+            final int near = a.keyNear(local, KEY_TOL_US);
+            int cur = Math.round(AudioItem.keyGain(a.kfT, a.kfV, local) * 100);
+            col.addView(Ui.slider(this, near >= 0 ? "Громкость в точке" : "Новая точка у курсора", 0, 100, cur, "%", v -> {
+                long here = posUs - a.startUs;   // курсор мог сдвинуться, пока панель открыта
+                if (posUs < a.startUs || posUs >= a.endUs(Project.total())) return;
+                if (!keyPushed) { Project.push(); keyPushed = true; updateUndoUi(); }
+                a.setKey(here, v, KEY_TOL_US);
+                timeline.invalidate();
+                scheduleAutosave();
+            }), Ui.lp(this, -1, -2, 0, 4, 0, 0));
+            LinearLayout row = new LinearLayout(this);
+            if (near >= 0) {
+                row.addView(Ui.actionChip(this, R.drawable.ic_delete, "Удалить точку", true, v -> {
+                    Project.push();
+                    a.removeKey(a.keyNear(posUs - a.startUs, KEY_TOL_US));
+                    updateUndoUi(); timeline.invalidate(); scheduleAutosave();
+                    showPanel("sound");
+                }), Ui.lp(this, -2, -2, 0, 0, 8, 0));
+            }
+            if (a.hasKeys()) {
+                row.addView(Ui.actionChip(this, R.drawable.ic_undo, "Убрать все (" + a.kfT.length + ")", false, v -> {
+                    Project.push();
+                    a.kfT = new long[0]; a.kfV = new int[0];
+                    updateUndoUi(); timeline.invalidate(); scheduleAutosave();
+                    showPanel("sound");
+                }));
+            }
+            if (row.getChildCount() > 0) col.addView(row, Ui.lp(this, -2, -2, 0, 6, 0, 0));
+        }
+        col.addView(Ui.text(this, "Сдвиньте курсор и поставьте ещё точку — громкость между точками меняется плавно. Действует поверх общей громкости дорожки.", 11, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 4, 0, 0));
     }
 
     private static int fadeIdx(long[] vals, long v) {

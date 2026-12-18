@@ -202,6 +202,12 @@ public final class Drafts {
         final List<Sticker> stickers = new java.util.ArrayList<>();
     }
 
+    private static JSONArray longsJson(long[] a) {
+        JSONArray r = new JSONArray();
+        for (long v : a) r.put(v);
+        return r;
+    }
+
     private static JSONArray adjJson(int[] a) {
         JSONArray r = new JSONArray();
         for (int v : a) r.put(v);
@@ -260,7 +266,7 @@ public final class Drafts {
         for (AudioItem a : sn.audios) {
             au.put(new JSONObject().put("uri", String.valueOf(a.uri)).put("id", a.id).put("video", a.video).put("in", a.inUs).put("src", a.srcDurUs).put("spd", a.speed).put("cl", a.cropL).put("ct", a.cropT).put("cr", a.cropR).put("cb", a.cropB).put("flt", a.filter).put("fp", a.filterPct).put("name", a.name).put("voice", a.voice)
                     .put("start", a.startUs).put("dur", a.durUs).put("vol", a.volPct).put("mute", a.muteVideo)
-                    .put("loop", a.loop).put("subs", a.subs).put("fx", a.fx).put("fin", a.fadeInUs).put("fout", a.fadeOutUs).put("cues", cuesJson(a.cues)));
+                    .put("loop", a.loop).put("subs", a.subs).put("fx", a.fx).put("fin", a.fadeInUs).put("fout", a.fadeOutUs).put("kt", longsJson(a.kfT)).put("kv", adjJson(a.kfV)).put("cues", cuesJson(a.cues)));
         }
         root.put("audios", au);
         JSONArray st = new JSONArray();
@@ -430,6 +436,10 @@ public final class Drafts {
             a.volPct = o.optInt("vol", 100);
             a.fadeInUs = o.optLong("fin", 0);
             a.fadeOutUs = o.optLong("fout", 0);
+            JSONArray kt = o.optJSONArray("kt"), kv = o.optJSONArray("kv");   // точки громкости, необязательно
+            if (kt != null && kv != null && kt.length() == kv.length()) {
+                for (int q = 0; q < kt.length(); q++) a.setKey(kt.optLong(q), kv.optInt(q, 100), -1);
+            }
             a.muteVideo = o.optBoolean("mute");
             a.loop = o.optBoolean("loop");
             a.subs = o.optBoolean("subs");
