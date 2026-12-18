@@ -108,6 +108,8 @@ final class OverlayFrames {
             curF = x.filter;
             curP = x.filterPct;
             curC = Math.round(x.cropL * 1000) + 7 * Math.round(x.cropT * 1000) + 49 * Math.round(x.cropR * 1000) + 343 * Math.round(x.cropB * 1000);
+            // хромакей и мягкий край тоже меняют готовый кадр
+            curC = curC * 31 + java.util.Objects.hash(x.keyOn, x.keyColor, x.keySim, x.keySmooth, x.feather);
         }
         if (s.shape != shape || s.flt != curF || s.fpct != curP || s.crop != curC) {
             s.flt = curF;
@@ -135,7 +137,7 @@ final class OverlayFrames {
                     // окошко на экране не больше ~360 px: берём кадр с запасом на обрезку, а не в полном размере
                     Bitmap f = fs.r.grab(t, 720, 3000);
                     if (f != null) {
-                        Bitmap sh = shaped(f, fs.shape, a.filter, a.filterPct, a.cropL, a.cropT, a.cropR, a.cropB);
+                        Bitmap sh = shaped(f, fs.shape, a.filter, a.filterPct, a.cropL, a.cropT, a.cropR, a.cropB, a.feather, a.keyOn, a.keyColor, a.keySim, a.keySmooth);
                         if (sh != f) f.recycle();
                         fs.last = sh;
                         fs.lastT = want;
@@ -156,7 +158,8 @@ final class OverlayFrames {
     }
 
     /** Уменьшает кадр и применяет форму: 0 — прямоугольник, 1 — скруглённый, 2 — круг. */
-    static Bitmap shaped(Bitmap f, int shape, int filter, int pct, float cl, float ct, float cr, float cb) {
+    static Bitmap shaped(Bitmap f, int shape, int filter, int pct, float cl, float ct, float cr, float cb,
+                         int feather, boolean keyOn, int keyColor, int keySim, int keySmooth) {
         int w = f.getWidth(), h = f.getHeight();
         if (cl > 0.001f || ct > 0.001f || cr < 0.999f || cb < 0.999f) {
             int x0 = Math.round(cl * w), y0 = Math.round(ct * h);
@@ -177,12 +180,25 @@ final class OverlayFrames {
             w = f.getWidth();
             h = f.getHeight();
         }
+        int[] src = null;
+        if (keyOn) {   // фон ищется по цветам до фильтра — как в шейдере экспорта
+            src = new int[w * h];
+            f.getPixels(src, 0, w, 0, 0, w, h);
+        }
         if (filter != 0 && !Filters.isStyle(filter)) {
             Bitmap fb = Bitmap.createBitmap(f.getWidth(), f.getHeight(), Bitmap.Config.ARGB_8888);
             Paint fp = new Paint(Paint.FILTER_BITMAP_FLAG);
             fp.setColorFilter(new android.graphics.ColorMatrixColorFilter(Filters.matrixFor(filter, pct)));
             new Canvas(fb).drawBitmap(f, 0, 0, fp);
             f = fb;
+        }
+        if (keyOn || feather > 0) {   // маска с мягким краем и хромакей — по пикселям (кадр не больше 360 px)
+            int[] px = new int[w * h];
+            f.getPixels(px, 0, w, 0, 0, w, h);
+            Keying.apply(src != null ? src : px, px, w, h, shape, feather, keyOn, keyColor, keySim, keySmooth);
+            Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            out.setPixels(px, 0, w, 0, 0, w, h);
+            return out;
         }
         if (shape == 0) return f;
         Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);

@@ -79,7 +79,7 @@ public final class VideoExporter {
     private EGLSurface eglSurf = EGL14.EGL_NO_SURFACE;
     private int vProg, vMvp, vTexM, vPos, vTex, vSamp, uCM, uOff, uAM, uAO, uStr, uStyle, uTexel, uAspect, uBlur;
     private int sProg, sPos, sTex, sSamp, sAlpha;
-    private int pProg, pMvp, pTexM, pPos, pTex, pSamp, pAlpha, pShape, pSize, pCM, pOff, pAM, pAO, pStr, pStyle, pTexel, pAspect, pBlur, pRawHalf, pRotCS, pCenter, pHalf, pS;
+    private int pProg, pMvp, pTexM, pPos, pTex, pSamp, pAlpha, pShape, pSize, pCM, pOff, pAM, pAO, pFeather, pKeyOn, pKey, pKeySim, pKeySm, pStr, pStyle, pTexel, pAspect, pBlur, pRawHalf, pRotCS, pCenter, pHalf, pS;
     private final java.util.HashMap<Integer, Ovl> ovls = new java.util.HashMap<>();
     private final java.util.HashSet<Integer> ovlFailed = new java.util.HashSet<>();
     private final int[] solidTex = new int[2];
@@ -640,15 +640,26 @@ public final class VideoExporter {
             .replace("vScr = gl_Position.xy * 0.5 + 0.5;", "vScr = gl_Position.xy * 0.5 + 0.5; vLoc = aPos.xy;");
     private static final String PIP_FRAG = Filters.FRAG
             .replace("varying vec2 vTex; varying vec2 vScr;", "varying vec2 vTex; varying vec2 vScr; varying vec2 vLoc; uniform float uAlpha; uniform int uShape;\n"
-                    + "uniform vec2 uRawHalf; uniform vec2 uRotCS; uniform vec2 uCenter; uniform vec2 uHalf; uniform float uS;")
+                    + "uniform vec2 uRawHalf; uniform vec2 uRotCS; uniform vec2 uCenter; uniform vec2 uHalf; uniform float uS;\n"
+                    + "uniform float uFeather; uniform int uKeyOn; uniform vec2 uKey; uniform float uKeySim; uniform float uKeySm;")
             .replace("gl_FragColor = vec4(c, 1.0);",
                     // координаты точки в «физических» пикселях кадра после поворота видео, относительно центра области кадрирования
                     "vec2 pr = vLoc * uRawHalf;\n"
                             + "  vec2 pd = vec2(pr.x * uRotCS.x + pr.y * uRotCS.y, -pr.x * uRotCS.y + pr.y * uRotCS.x) - uCenter;\n"
-                            + "  float am = 1.0;\n"
-                            + "  if (uShape == 2) { am = clamp(0.5 - (length(pd) - min(uHalf.x, uHalf.y)) * uS, 0.0, 1.0); }\n"
+                            // те же формулы, что в Keying.sdf / maskAlpha / keyAlpha / spill
+                            + "  float dist;\n"
+                            + "  if (uShape == 2) { dist = length(pd) - min(uHalf.x, uHalf.y); }\n"
                             + "  else { float rr = uShape == 1 ? 0.12 * min(uHalf.x, uHalf.y) * 2.0 : 0.0; vec2 dd = abs(pd) - (uHalf - vec2(rr));\n"
-                            + "    float dist = length(max(dd, 0.0)) + min(max(dd.x, dd.y), 0.0) - rr; am = clamp(0.5 - dist * uS, 0.0, 1.0); }\n"
+                            + "    dist = length(max(dd, 0.0)) + min(max(dd.x, dd.y), 0.0) - rr; }\n"
+                            + "  float am = clamp(0.5 - dist * uS, 0.0, 1.0);\n"
+                            + "  if (uFeather > 0.0) { float fe = uFeather * min(uHalf.x, uHalf.y); am *= smoothstep(0.0, 1.0, clamp(-dist / fe, 0.0, 1.0)); }\n"
+                            + "  if (uKeyOn == 1) {\n"
+                            + "    vec2 cc = vec2(dot(orig, vec3(-0.168736, -0.331264, 0.5)), dot(orig, vec3(0.5, -0.418688, -0.081312)));\n"
+                            + "    float kd = length(cc - uKey);\n"
+                            + "    am *= smoothstep(uKeySim, uKeySim + uKeySm, kd);\n"
+                            + "    float sp = (1.0 - smoothstep(uKeySim, uKeySim + uKeySm + 0.15, kd)) * 0.8;\n"
+                            + "    c = mix(c, vec3(dot(c, vec3(0.299, 0.587, 0.114))), sp);\n"
+                            + "  }\n"
                             + "  gl_FragColor = vec4(c, 1.0) * (am * uAlpha);");
 
     /** Окошко с видео: свой декодер, кадры берутся по времени проекта. */
@@ -705,6 +716,12 @@ public final class VideoExporter {
         GLES20.glUniform2f(pCenter, cdx, cdy);
         GLES20.glUniform2f(pHalf, cw / 2f, ch / 2f);
         GLES20.glUniform1f(pS, s);
+        GLES20.glUniform1f(pFeather, a.feather / 100f);
+        GLES20.glUniform1i(pKeyOn, a.keyOn ? 1 : 0);
+        float kr = ((a.keyColor >> 16) & 255) / 255f, kg = ((a.keyColor >> 8) & 255) / 255f, kb = (a.keyColor & 255) / 255f;
+        GLES20.glUniform2f(pKey, Keying.cb(kr, kg, kb), Keying.cr(kr, kg, kb));
+        GLES20.glUniform1f(pKeySim, Keying.sim(a.keySim));
+        GLES20.glUniform1f(pKeySm, Keying.smooth(a.keySmooth));
         float[] cm = Filters.matrix(Filters.isStyle(a.filter) ? 0 : a.filter);
         float[] idm = Filters.identity();   // у окошек коррекции пока нет: единичная матрица
         GLES20.glUniformMatrix4fv(pAM, 1, false, Filters.glMat4(idm), 0);
@@ -964,6 +981,11 @@ public final class VideoExporter {
         pCenter = GLES20.glGetUniformLocation(pProg, "uCenter");
         pHalf = GLES20.glGetUniformLocation(pProg, "uHalf");
         pS = GLES20.glGetUniformLocation(pProg, "uS");
+        pFeather = GLES20.glGetUniformLocation(pProg, "uFeather");
+        pKeyOn = GLES20.glGetUniformLocation(pProg, "uKeyOn");
+        pKey = GLES20.glGetUniformLocation(pProg, "uKey");
+        pKeySim = GLES20.glGetUniformLocation(pProg, "uKeySim");
+        pKeySm = GLES20.glGetUniformLocation(pProg, "uKeySm");
         pCM = GLES20.glGetUniformLocation(pProg, "uCM");
         pOff = GLES20.glGetUniformLocation(pProg, "uOff");
         pAM = GLES20.glGetUniformLocation(pProg, "uAM");

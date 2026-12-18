@@ -126,8 +126,26 @@ transcript editing, voice-quality analysis, clip duplicate/reverse/freeze.
 - Preview sets MediaPlayer volume every ~33 ms; export recomputes every 128 samples (~3 ms).
   Values are capped at 100 % because MediaPlayer cannot amplify, so preview and export match.
 - Undo via `AudioItem.copy/restore`; drafts store optional `kt`/`kv` arrays.
-- Not yet: dragging points on the timeline, keyframes on the original video sound.
-- Tested in `VolumeKeysTest`.
+- 4.9.12: points can be dragged on the timeline (sideways — time, kept between neighbours;
+  up/down — level, relative, 60 dp = 100 %). One undo step per drag.
+- 4.9.12: the original video sound has its own points (`Project.videoSound`, time from the start
+  of the timeline). Shown over the main video lane; draggable while the Sound tab is open.
+  Saved as root `vkt`/`vkv`, part of undo; export snapshots them when it starts.
+- Tested in `VolumeKeysTest` (including video-sound undo/redo).
+
+### Chroma key and soft mask for overlays (4.9.12, P2)
+- Overlay panel: «Мягкий край» (0..100 % of the smaller half-size) and «Хромакей»
+  (on/off, green / blue / custom colour, threshold, edge softness).
+- One set of formulas (`Keying`): distance in the CbCr plane from the key colour →
+  smoothstep alpha, plus spill suppression (desaturate near-key colours); signed distance to
+  the shape (rect / rounded / circle) → antialiased edge × feather ramp.
+- Export: same maths in the overlay fragment shader (`PIP_FRAG`), keyed on colours before the
+  filter. Preview: CPU pass over the ≤360 px overlay frame on the decoder thread (also keyed on
+  pre-filter colours), cached until a setting changes.
+- Undo/drafts: `key` array and `feather` per overlay, optional on load.
+- The shader was reviewed by hand; no GLSL compiler was available here and nothing was run on
+  a GPU. Not yet: eyedropper from the frame, free-form/linear masks, mask keyframes.
+- Tested in `KeyingTest`.
 
 ## 4. Acceptance status
 
@@ -141,6 +159,7 @@ transcript editing, voice-quality analysis, clip duplicate/reverse/freeze.
 | Ducking | yes | yes | no (setting) | yes | **no** |
 | Beats | yes | yes | n/a | cache | **no** |
 | Colour correction | yes | yes | yes | yes | **no** |
-| Volume keyframes | yes | yes | yes | yes | **no** |
+| Volume keyframes (+drag, video sound) | yes | yes | yes | yes | **no** |
+| Chroma key / soft mask | yes | yes | yes | yes | **no** |
 
 UI strings are Russian, matching the rest of the app; there is no resource-based localisation yet.

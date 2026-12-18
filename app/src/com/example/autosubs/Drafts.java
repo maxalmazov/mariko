@@ -269,7 +269,7 @@ public final class Drafts {
         for (AudioItem a : sn.audios) {
             au.put(new JSONObject().put("uri", String.valueOf(a.uri)).put("id", a.id).put("video", a.video).put("in", a.inUs).put("src", a.srcDurUs).put("spd", a.speed).put("cl", a.cropL).put("ct", a.cropT).put("cr", a.cropR).put("cb", a.cropB).put("flt", a.filter).put("fp", a.filterPct).put("name", a.name).put("voice", a.voice)
                     .put("start", a.startUs).put("dur", a.durUs).put("vol", a.volPct).put("mute", a.muteVideo)
-                    .put("loop", a.loop).put("subs", a.subs).put("fx", a.fx).put("fin", a.fadeInUs).put("fout", a.fadeOutUs).put("kt", longsJson(a.kfT)).put("kv", adjJson(a.kfV)).put("cues", cuesJson(a.cues)));
+                    .put("loop", a.loop).put("subs", a.subs).put("fx", a.fx).put("fin", a.fadeInUs).put("fout", a.fadeOutUs).put("kt", longsJson(a.kfT)).put("kv", adjJson(a.kfV)).put("key", new JSONArray().put(a.keyOn ? 1 : 0).put(a.keyColor).put(a.keySim).put(a.keySmooth)).put("feather", a.feather).put("cues", cuesJson(a.cues)));
         }
         root.put("audios", au);
         JSONArray st = new JSONArray();
@@ -444,6 +444,9 @@ public final class Drafts {
             a.volPct = o.optInt("vol", 100);
             a.fadeInUs = o.optLong("fin", 0);
             a.fadeOutUs = o.optLong("fout", 0);
+            JSONArray ky = o.optJSONArray("key");   // хромакей наложения, необязательно
+            if (ky != null && ky.length() == 4) { a.keyOn = ky.optInt(0) == 1; a.keyColor = ky.optInt(1, 0x00B140); a.keySim = ky.optInt(2, 40); a.keySmooth = ky.optInt(3, 10); }
+            a.feather = o.optInt("feather", 0);
             JSONArray kt = o.optJSONArray("kt"), kv = o.optJSONArray("kv");   // точки громкости, необязательно
             if (kt != null && kv != null && kt.length() == kv.length()) {
                 for (int q = 0; q < kt.length(); q++) a.setKey(kt.optLong(q), kv.optInt(q, 100), -1);

@@ -2307,6 +2307,58 @@ public class EditorActivity extends Activity {
         updateStageStickers();
     }
 
+    /** Отмена для ползунков наложения: одно состояние на одно открытие панели. */
+    private boolean ovPushed;
+    private static final int[] KEY_COLORS = {0x00B140, 0x0047BB};
+
+    private void refreshOverlayLook() {
+        updateStageStickers();
+        if (stage != null) stage.ov.invalidate();
+        scheduleAutosave();
+    }
+
+    /** Хромакей: убрать однотонный фон наложения (зелёный, синий или свой цвет). */
+    private void addChromaSection(LinearLayout col, final AudioItem a) {
+        col.addView(section("Хромакей"));
+        col.addView(Ui.switchRow(this, "Убрать фон", "Однотонный зелёный или синий фон станет прозрачным", a.keyOn, on -> {
+            Project.push();
+            a.keyOn = on;
+            updateUndoUi();
+            refreshOverlayLook();
+            showPanel("overlay");
+        }), Ui.lp(this, -1, -2, 0, 4, 0, 0));
+        if (!a.keyOn) return;
+        int sel = a.keyColor == KEY_COLORS[0] ? 0 : a.keyColor == KEY_COLORS[1] ? 1 : 2;
+        exportTiles(col, "Цвет фона", new String[]{"Зелёный", "Синий", "Свой"}, null, sel, k -> {
+            if (k < 2) {
+                Project.push();
+                a.keyColor = KEY_COLORS[k];
+                updateUndoUi();
+                refreshOverlayLook();
+                showPanel("overlay");
+            } else {
+                Ui.pickColor(this, 0xFF000000 | a.keyColor, c -> {
+                    Project.push();
+                    a.keyColor = c & 0xFFFFFF;
+                    updateUndoUi();
+                    refreshOverlayLook();
+                    showPanel("overlay");
+                });
+            }
+        });
+        col.addView(Ui.slider(this, "Порог", 0, 100, a.keySim, "", v -> {
+            if (!ovPushed) { Project.push(); ovPushed = true; updateUndoUi(); }
+            a.keySim = v;
+            refreshOverlayLook();
+        }), Ui.lp(this, -1, -2, 0, 4, 0, 0));
+        col.addView(Ui.slider(this, "Мягкость края фона", 0, 100, a.keySmooth, "", v -> {
+            if (!ovPushed) { Project.push(); ovPushed = true; updateUndoUi(); }
+            a.keySmooth = v;
+            refreshOverlayLook();
+        }), Ui.lp(this, -1, -2, 0, 2, 0, 0));
+        col.addView(Ui.text(this, "Больше порог — убирается больше оттенков фона. Если пропадают края лица или одежды, уменьшите порог.", 11, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 4, 0, 0));
+    }
+
     private View buildOverlayPanel() {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
@@ -2376,6 +2428,13 @@ public class EditorActivity extends Activity {
             if (!st.keys.isEmpty()) st.setKey(posUs - st.startUs);
             updateStageStickers();
         }), Ui.lp(this, -1, -2, 0, 4, 0, 0));
+        ovPushed = false;
+        col.addView(Ui.slider(this, "Мягкий край", 0, 100, a.feather, "%", v -> {
+            if (!ovPushed) { Project.push(); ovPushed = true; updateUndoUi(); }
+            a.feather = v;
+            refreshOverlayLook();
+        }), Ui.lp(this, -1, -2, 0, 4, 0, 0));
+        addChromaSection(col, a);
 
         col.addView(section("Звук окошка"));
         col.addView(Ui.slider(this, "Громкость", 0, 200, a.volPct, "%", v -> {
