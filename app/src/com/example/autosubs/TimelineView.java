@@ -273,6 +273,7 @@ public class TimelineView extends View {
     /** Показывать огибающую звука на дорожках. */
     boolean showWave = true;
     private final RectF waveRect = new RectF();
+    private final Path fadePath = new Path();
 
     /**
      * Огибающая звука столбиками через 2 dp. x0 — где на экране начало элемента, srcStart/speed переводят
@@ -601,6 +602,19 @@ public class TimelineView extends View {
             cv.save();
             cv.clipRect(r);
             if (showWave) drawWave(cv, Waveform.get(a.uri), r, x0, a.inUs, a.speed, a.loop ? a.durUs : 0, 0x66FFFFFF, false);
+            if (a.fadeInUs > 0 || a.fadeOutUs > 0) {   // появление/затухание — затемнённые клинья по краям
+                p.setColor(0x66000000);
+                fadePath.reset();
+                if (a.fadeInUs > 0) {
+                    float fx = Math.min(r.right, x0 + a.fadeInUs * pxPerSec / 1e6f);
+                    fadePath.moveTo(r.left, r.top); fadePath.lineTo(fx, r.top); fadePath.lineTo(r.left, r.bottom); fadePath.close();
+                }
+                if (a.fadeOutUs > 0) {
+                    float fx = Math.max(r.left, r.right - a.fadeOutUs * pxPerSec / 1e6f);
+                    fadePath.moveTo(r.right, r.top); fadePath.lineTo(fx, r.top); fadePath.lineTo(r.right, r.bottom); fadePath.close();
+                }
+                cv.drawPath(fadePath, p);
+            }
             tp.setColor(0xFFFFFFFF);
             cv.drawText((a.voice ? "● " : "♪ ") + a.name + (a.muteVideo ? "  ✕видео" : "") + (a.loop ? "  ⟳" : ""),
                     Math.max(r.left, 0) + 6 * dp, r.centerY() + 4 * dp, tp);

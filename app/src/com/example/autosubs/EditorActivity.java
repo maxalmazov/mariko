@@ -1688,6 +1688,22 @@ public class EditorActivity extends Activity {
             a.volPct = v;
             player.setVolumes(Project.origVolPct);
         }), Ui.lp(this, -1, -2, 0, 4, 0, 0));
+        final long[] FADES = {0, 500_000, 1_000_000, 2_000_000, 3_000_000};
+        final String[] FN = {"Нет", "0,5 с", "1 с", "2 с", "3 с"};
+        exportTiles(col, "Плавное появление", FN, null, fadeIdx(FADES, a.fadeInUs), k -> {
+            Project.push();
+            a.fadeInUs = FADES[k];
+            updateUndoUi();
+            timeline.invalidate();
+            showPanel("sound");
+        });
+        exportTiles(col, "Плавное затухание", FN, null, fadeIdx(FADES, a.fadeOutUs), k -> {
+            Project.push();
+            a.fadeOutUs = FADES[k];
+            updateUndoUi();
+            timeline.invalidate();
+            showPanel("sound");
+        });
         col.addView(fxButton("Обработка звука дорожки", a.fx, v -> {
             Project.push();
             a.fx = v;
@@ -4255,6 +4271,11 @@ public class EditorActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         for (int i = 0; i < ts.size(); i++) row.addView(ts.get(i), Ui.lp(this, 0, -2, i == 0 ? 0 : 6, 0, 0, 0, 1f));
         box.addView(row);
+    }
+
+    private static int fadeIdx(long[] vals, long v) {
+        for (int i = 0; i < vals.length; i++) if (vals[i] == v) return i;
+        return 0;
     }
 
     /** «≈ 85 МБ» / «≈ 1,2 ГБ». */

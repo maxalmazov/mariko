@@ -1146,6 +1146,8 @@ public final class VideoExporter {
                 for (int k = 0; k < take; k++) {
                     long left = totalFrames - (f + k);
                     float g = vol * (left >= FADE ? 1f : Math.max(0f, left / (float) FADE));
+                    if (it.fadeInUs > 0 || it.fadeOutUs > 0)   // появление/затухание дорожки, как в предпросмотре
+                        g *= AudioItem.fadeGain((f + k - sf) * 1_000_000L / RATE, (ef - sf) * 1_000_000L / RATE, it.fadeInUs, it.fadeOutUs);
                     int d = (int) (f + k - pos);
                     acc[d * 2] += s16(raw, k * 4) * g;
                     acc[d * 2 + 1] += s16(raw, k * 4 + 2) * g;

@@ -353,6 +353,11 @@ public final class PlayerController {
             if (ap.mp == null || !ap.ready) continue;
             boolean active = wantPlay && t >= it.startUs && t < it.endUs(total);
             if (active && it.muteVideo) mute = true;
+            if (active && (it.fadeInUs > 0 || it.fadeOutUs > 0) && !recMute) {
+                // та же огибающая, что в экспорте: громкость обновляется каждые ~33 мс
+                float g = Math.min(1f, it.volPct / 100f) * AudioItem.fadeGain(t - it.startUs, it.endUs(total) - it.startUs, it.fadeInUs, it.fadeOutUs);
+                try { ap.mp.setVolume(g, g); } catch (Exception ignored) { }
+            }
             try {
                 if (active && !ap.playing) {
                     int d = ap.mp.getDuration();
