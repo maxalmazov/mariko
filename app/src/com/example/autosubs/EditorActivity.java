@@ -437,7 +437,7 @@ public class EditorActivity extends Activity {
             @Override public void onItemDragEnd() {
                 updateUndoUi();
                 scheduleAutosave();
-                if ("sound".equals(panel) || "stickers".equals(panel) || "overlay".equals(panel)) showPanel(panel);
+                if ("sound".equals(panel) || "stickers".equals(panel) || "overlay".equals(panel) || "text".equals(panel)) showPanel(panel);
             }
             @Override public void onTrimEnd(Clip c, boolean left) {
                 setPos(offsetOf(c) + (left ? 1000 : Math.max(1000, c.durationUs - 150000)), false);
@@ -621,6 +621,7 @@ public class EditorActivity extends Activity {
         st.add(new TourOverlay.Step("Субтитры", "Субтитры создаются по голосу без интернета. Добавить, разбить и удалить субтитр можно крупными кнопками. Выберите субтитр на таймлайне: появятся точные время и кнопки сдвига, а края можно тянуть пальцем. Кнопка со значком списка: список всех субтитров, правка всего текста, .srt, сдвиг подсветки слов. Вторая вкладка «Оформление» задаёт шаблоны, подсветку слов, шрифт, цвет, фон, обводку и позицию.", () -> bottomHost, () -> showPanel("captions")));
         st.add(new TourOverlay.Step("Звук", "Добавьте музыку из файла или запишите голос с микрофоном (с паузой). Дорожки идут списком, выбранная подсвечена. Для каждой настраиваются громкость, обработка звука (чистый голос, бас и другое), повтор до конца видео и приглушение звука видео. Дорожку можно двигать по таймлайну.", () -> bottomHost, () -> showPanel("sound")));
         st.add(new TourOverlay.Step("Наложение", "Второе видео маленьким окошком поверх основного: реакция, лицо в углу, вставка. Двигайте его по кадру, меняйте форму и размер, обрезайте и разрезайте на таймлайне. Кнопка со значком списка: фильтры, скорость, кадр и движение.", () -> bottomHost, () -> showPanel("overlay")));
+        st.add(new TourOverlay.Step("Текст", "Надписи отдельно от субтитров: «Добавить текст», напишите что угодно, выберите шрифт, цвет, обводку и фон. В кадре текст двигается пальцем, двумя пальцами — размер и поворот.", () -> bottomHost, () -> showPanel("text")));
         st.add(new TourOverlay.Step("Стикеры", "Библиотека: наборы по темам и анимированные стикеры, они двигаются сами. Свои картинки и GIF добавляются во вкладке «Мои / GIF». После выбора открывается «Настройка»: время показа, анимация, размер, прозрачность и движение по ключевым точкам.", () -> bottomHost, () -> showPanel("stickers")));
         st.add(new TourOverlay.Step("Фильтры", "Цветовые фильтры и «Стилизация» (комикс, эскиз, неон и другие). Ползунок регулирует силу. Переключатель «Для всех частей» применяет фильтр ко всему видео.", () -> bottomHost, () -> showPanel("filters")));
         st.add(new TourOverlay.Step("Верхняя панель", "Название проекта открывает список проектов: можно вести несколько, создавать новые и сохранять черновики. Стрелки отменяют и повторяют действия. Кнопка с видео делает «Проверку»: быстрый черновик в низком качестве. Шестерёнка — настройки и это руководство. Розовая стрелка вниз — экспорт: сохраняет готовое видео.", () -> topBar, () -> showToolbar()));
@@ -1111,6 +1112,7 @@ public class EditorActivity extends Activity {
         row.addView(Ui.toolItem(this, R.drawable.ic_text, "Субтитры", v -> showPanel("captions")), new LinearLayout.LayoutParams(0, -2, 1));
         row.addView(Ui.toolItem(this, R.drawable.ic_music, "Звук", v -> showPanel("sound")), new LinearLayout.LayoutParams(0, -2, 1));
         row.addView(Ui.toolItem(this, R.drawable.ic_overlay, "Наложение", v -> showPanel("overlay")), new LinearLayout.LayoutParams(0, -2, 1));
+        row.addView(Ui.toolItem(this, R.drawable.ic_title, "Текст", v -> showPanel("text")), new LinearLayout.LayoutParams(0, -2, 1));
         row.addView(Ui.toolItem(this, R.drawable.ic_sticker, "Стикеры", v -> showPanel("stickers")), new LinearLayout.LayoutParams(0, -2, 1));
         row.addView(Ui.toolItem(this, R.drawable.ic_filter, "Фильтры", v -> showPanel("filters")), new LinearLayout.LayoutParams(0, -2, 1));
         bottomHost.addView(row);
@@ -1181,6 +1183,7 @@ public class EditorActivity extends Activity {
             case "captions": title = "Субтитры"; content = withSubTabs(buildCaptionsPanel(), 0); break;
             case "style": title = "Субтитры"; content = withSubTabs(buildStylePanel(), 1); break;
             case "stickers": title = "Стикеры"; content = buildStickersPanel(); break;
+            case "text": title = "Текст"; content = buildTextPanel(); break;
             case "overlay": title = "Наложение"; content = buildOverlayPanel(); break;
             case "filters": title = "Фильтры"; content = buildFiltersPanel(); break;
             default: title = "Звук"; content = buildSoundPanel(); break;
@@ -1192,9 +1195,9 @@ public class EditorActivity extends Activity {
         LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
         String act = "style".equals(name) ? "captions" : "trim".equals(name) ? "video" : name;
-        String[] keys = {"video", "captions", "sound", "overlay", "stickers", "filters"};
-        String[] labels = {"Видео", "Субтитры", "Звук", "Наложение", "Стикеры", "Фильтры"};
-        int[] icons = {R.drawable.ic_video, R.drawable.ic_text, R.drawable.ic_music, R.drawable.ic_overlay, R.drawable.ic_sticker, R.drawable.ic_filter};
+        String[] keys = {"video", "captions", "sound", "overlay", "text", "stickers", "filters"};
+        String[] labels = {"Видео", "Субтитры", "Звук", "Наложение", "Текст", "Стикеры", "Фильтры"};
+        int[] icons = {R.drawable.ic_video, R.drawable.ic_text, R.drawable.ic_music, R.drawable.ic_overlay, R.drawable.ic_title, R.drawable.ic_sticker, R.drawable.ic_filter};
         for (int i = 0; i < keys.length; i++) {
             final String k = keys[i];
             head.addView(Ui.toolTab(this, icons[i], labels[i], k.equals(act), v -> {
@@ -1261,7 +1264,7 @@ public class EditorActivity extends Activity {
                 bigAction(R.drawable.ic_delete, "Удалить часть", true, v -> deleteClipAtPos()),
                 bigAction(R.drawable.ic_add, "Добавить видео", false, v -> pickVideo())), Ui.lp(this, -1, -2, 0, 10, 0, 0));
         col.addView(tiles(bigAction(R.drawable.ic_speed, "Скорость " + spd(cl.speed), false, v -> showSpeedSheet(cl.speed, k -> setSpeed(SPEEDS[k]))),
-                bigAction(R.drawable.ic_text, "Убрать слова-паразиты", false, v -> smartFillers()),
+                bigAction(R.drawable.ic_text, "Слова-паразиты", false, v -> smartFillers()),
                 bigAction(R.drawable.ic_cut, "Монтаж по тексту", false, v -> showTranscriptEditor())), Ui.lp(this, -1, -2, 0, 8, 0, 0));
         col.addView(Ui.actionChip(this, R.drawable.ic_list, "Кадр, переходы, вырезать паузы…", false, v -> showVideoMore(cl, idx)), Ui.lp(this, -1, -2, 0, 10, 0, 0));
         hint("hintSplit", "Края выделенной части на таймлайне можно тянуть пальцем — так обрезаются начало и конец.");
@@ -1370,6 +1373,7 @@ public class EditorActivity extends Activity {
 
     private java.util.Set<String> pendingFillers;
     private Runnable pendingTextEdit;
+    private View clearRef;
 
     /** Монтаж по тексту: слова субтитров плиткой, выделенные вырезаются из видео вместе со звуком. */
     private void showTranscriptEditor() {
@@ -1418,6 +1422,7 @@ public class EditorActivity extends Activity {
             }
             cutBtn.setText(n == 0 ? "Выделите слова" : "Вырезать: " + n + " сл. · " + String.format(Locale.ROOT, "%.1f", len / 1e6) + " с");
             cutBtn.setEnabled(n > 0);
+            if (clearRef != null) clearRef.setVisibility(n > 0 ? View.VISIBLE : View.GONE);
             cutBtn.setAlpha(n > 0 ? 1f : 0.5f);
         };
         long off = 0;
@@ -1463,11 +1468,15 @@ public class EditorActivity extends Activity {
             }
             off += c.durationUs;
         }
-        bar.addView(Ui.chip(this, "Снять выделение", false, v -> {
+        final ImageView clearBtn = Ui.iconButton(this, R.drawable.ic_close, Ui.TEXT, v -> {
             for (boolean[][] a : sel) for (boolean[] r : a) java.util.Arrays.fill(r, false);
             refresh[0].run();
-        }));
-        bar.addView(cutBtn, Ui.lp(this, 0, Ui.dp(this, 46), 10, 0, 0, 0, 1f));
+        });
+        clearBtn.setBackground(Ui.ripple(this, Ui.SURFACE2, 26));
+        clearBtn.setContentDescription("Снять выделение");
+        bar.addView(clearBtn, Ui.lp(this, Ui.dp(this, 52), Ui.dp(this, 52), 0, 0, 10, 0));
+        bar.addView(cutBtn, new LinearLayout.LayoutParams(0, Ui.dp(this, 52), 1f));
+        clearRef = clearBtn;
         cutBtn.setOnClickListener(v -> {
             final List<List<SmartCut.Range>> found = new ArrayList<>();
             for (int ci = 0; ci < snap.size(); ci++) found.add(TranscriptCut.ranges(snap.get(ci).cues, sel[ci]));
@@ -2145,6 +2154,14 @@ public class EditorActivity extends Activity {
 
     // ------------------------------------------------------------------ Стикеры
     private void selectSticker(Sticker st) {
+        if (st != null && TextTitle.is(st.key)) {   // текст в кадре — своя вкладка
+            selSticker = st;
+            selAudio = null;
+            timeline.setSelection(null, st);
+            showPanel("text");
+            updateStageStickers();
+            return;
+        }
         if (st != null && StickerStore.isOverlay(st.key)) {
             for (AudioItem a : Project.audios) if (a.id == StickerStore.overlayId(st.key)) { selectOverlay(a); return; }
         }
@@ -2160,7 +2177,7 @@ public class EditorActivity extends Activity {
         Project.syncOverlays();
         List<Sticker> act = new ArrayList<>();
         for (Sticker st : Project.stickers) if (posUs >= st.startUs && posUs < st.endUs) act.add(st);
-        stage.ov.setStickers(act, "stickers".equals(panel) || "overlay".equals(panel) ? selSticker : null);
+        stage.ov.setStickers(act, "stickers".equals(panel) || "overlay".equals(panel) || "text".equals(panel) ? selSticker : null);
         stage.ov.setTime(posUs);
         stage.ov.invalidate();
     }
@@ -2195,10 +2212,247 @@ public class EditorActivity extends Activity {
         return iv;
     }
 
+    // ------------------------------------------------------------------ Текст в кадре
+    private boolean textPushed;
+
+    /** Новый текст у линии времени: 3 секунды, чуть ниже прошлого, если они пересекаются. */
+    private void addTextTitle() {
+        if (Project.clips.isEmpty()) {
+            Toast.makeText(this, "Сначала добавьте видео", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        player.pause();
+        updatePlayUi();
+        Project.push();
+        Sticker st = new Sticker();
+        TextTitle t = new TextTitle();
+        st.key = t.key();
+        st.startUs = Math.min(posUs, Math.max(0, total() - 500000));
+        st.endUs = Math.min(total(), st.startUs + 3000000L);
+        st.cx = 0.5f;
+        st.cy = 0.3f;
+        for (Sticker o : Project.stickers)
+            if (TextTitle.is(o.key) && o.endUs > st.startUs && o.startUs < st.startUs + 3000000L) st.cy = Math.min(0.9f, Math.max(st.cy, o.cy + 0.12f));
+        st.scale = 0.42f;
+        st.anim = 0;
+        Project.stickers.add(st);
+        selSticker = st;
+        selAudio = null;
+        timeline.setSelection(null, st);
+        timeline.refreshLanes();
+        updateUndoUi();
+        showPanel("text");
+        updateStageStickers();
+        scheduleAutosave();
+    }
+
+    /** Меняет текст или оформление выбранного текста; push — один шаг отмены. */
+    private void editTitle(Sticker st, boolean push, java.util.function.Consumer<TextTitle> change) {
+        TextTitle t = TextTitle.parse(st.key);
+        change.accept(t);
+        String k = t.key();
+        if (k.equals(st.key)) return;
+        if (push) Project.push();
+        st.key = k;
+        updateUndoUi();
+        timeline.invalidate();
+        updateStageStickers();
+        scheduleAutosave();
+    }
+
+    private View buildTextPanel() {
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        final Sticker st = selSticker != null && TextTitle.is(selSticker.key) && Project.stickers.contains(selSticker) ? selSticker : null;
+        textPushed = false;
+        if (st == null) {
+            col.addView(Ui.text(this, "Текст в кадре отдельно от субтитров: любая надпись, в любом месте, на любое время.", 13, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 8, 0, 0));
+            col.addView(addTextCard(), Ui.lp(this, -1, -2, 0, 10, 0, 0));
+            List<Sticker> all = new ArrayList<>();
+            for (Sticker o : Project.stickers) if (TextTitle.is(o.key)) all.add(o);
+            if (!all.isEmpty()) {
+                col.addView(section("Тексты в проекте"));
+                for (final Sticker o : all) {
+                    LinearLayout row = new LinearLayout(this);
+                    row.setGravity(Gravity.CENTER_VERTICAL);
+                    row.setMinimumHeight(Ui.dp(this, 56));
+                    row.setBackground(cardBg(false));
+                    row.setPadding(Ui.dp(this, 12), Ui.dp(this, 6), Ui.dp(this, 12), Ui.dp(this, 6));
+                    row.addView(Ui.icon(this, R.drawable.ic_title, 22, Ui.TEXT2), Ui.lp(this, Ui.dp(this, 22), Ui.dp(this, 22), 0, 0, 12, 0));
+                    LinearLayout tx = new LinearLayout(this);
+                    tx.setOrientation(LinearLayout.VERTICAL);
+                    TextView nm = Ui.text(this, TextTitle.label(o.key), 15, Ui.TEXT, false);
+                    nm.setSingleLine();
+                    nm.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                    tx.addView(nm);
+                    tx.addView(Ui.text(this, Ui.fmtHund(o.startUs) + " – " + Ui.fmtHund(o.endUs), 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 2, 0, 0));
+                    row.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
+                    row.setOnClickListener(v -> {
+                        if (posUs < o.startUs || posUs >= o.endUs) setPos(o.startUs + 1000, false);
+                        selectSticker(o);
+                    });
+                    col.addView(row, Ui.lp(this, -1, -2, 0, 6, 0, 0));
+                }
+            }
+            return col;
+        }
+        final TextTitle t = TextTitle.parse(st.key);
+        // текст: правится прямо здесь, одна отмена на одно открытие панели
+        final EditText et = new EditText(this);
+        et.setText(t.text);
+        et.setTextColor(Ui.TEXT);
+        et.setHintTextColor(Ui.TEXT2);
+        et.setHint("Текст");
+        et.setTextSize(16);
+        et.setMinLines(1);
+        et.setMaxLines(4);
+        et.setBackground(Ui.round(this, Ui.SURFACE2, 14));
+        et.setPadding(Ui.dp(this, 14), Ui.dp(this, 12), Ui.dp(this, 14), Ui.dp(this, 12));
+        et.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        et.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void afterTextChanged(android.text.Editable s) {
+                final String v = s.toString();
+                editTitle(st, !textPushed, x -> x.text = v);
+                textPushed = true;
+            }
+        });
+        col.addView(et, Ui.lp(this, -1, -2, 0, 8, 0, 0));
+        col.addView(Ui.text(this, "На видео с " + Ui.fmtHund(st.startUs) + " до " + Ui.fmtHund(st.endUs), 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 4, 6, 0, 0));
+
+        col.addView(tiles(bigAction(R.drawable.ic_back, "Начать здесь", false, v -> {
+            if (posUs >= st.endUs - 200000) {
+                Toast.makeText(this, "Поставьте линию левее конца текста", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            Project.push();
+            st.startUs = posUs;
+            afterStickerEdit();
+        }), bigAction(R.drawable.ic_forward, "Закончить здесь", false, v -> {
+            if (posUs <= st.startUs + 200000) {
+                Toast.makeText(this, "Поставьте линию правее начала текста", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            Project.push();
+            st.endUs = posUs;
+            afterStickerEdit();
+        }), bigAction(R.drawable.ic_overlay, "Копия", false, v -> {
+            Project.push();
+            Sticker c = st.copy();
+            c.id = new Sticker().id;
+            long len = st.endUs - st.startUs;
+            c.startUs = Math.min(st.endUs, Math.max(0, total() - 200000));
+            c.endUs = Math.min(total(), c.startUs + len);
+            for (Sticker.Key k : c.keys) k.t = Math.min(k.t, Math.max(0, c.endUs - c.startUs));
+            Project.stickers.add(c);
+            selSticker = c;
+            timeline.setSelection(null, c);
+            afterStickerEdit();
+        }), bigAction(R.drawable.ic_delete, "Удалить", true, v -> {
+            Project.push();
+            Project.stickers.remove(st);
+            selSticker = null;
+            afterStickerEdit();
+        })), Ui.lp(this, -1, -2, 0, 10, 0, 0));
+
+        col.addView(section("Шрифт"));
+        LinearLayout fr = new LinearLayout(this);
+        for (String[] f : FONTS) {
+            final String fam = f[1];
+            TextView ch = Ui.chip(this, f[0], fam.equals(t.family), v -> {
+                editTitle(st, true, x -> x.family = fam);
+                showPanel("text");
+            });
+            StyleSettings ss = new StyleSettings();
+            ss.family = fam;
+            ss.bold = t.bold();
+            ch.setTypeface(SubtitleRenderer.typeface(ss));
+            fr.addView(ch, Ui.lp(this, -2, -2, 0, 0, 6, 0));
+        }
+        col.addView(Ui.hscroll(this, fr), Ui.lp(this, -1, -2, 0, 2, 0, 0));
+        LinearLayout tg = new LinearLayout(this);
+        String[] tn = {"Обводка", "Жирный", "Курсив"};
+        int[] tf = {TextTitle.OUTLINE, TextTitle.BOLD, TextTitle.ITALIC};
+        for (int i = 0; i < tn.length; i++) {
+            final int fl = tf[i];
+            tg.addView(Ui.chip(this, tn[i], (t.flags & fl) != 0, v -> {
+                editTitle(st, true, x -> x.flags ^= fl);
+                showPanel("text");
+            }), Ui.lp(this, -2, -2, 0, 0, 6, 0));
+        }
+        col.addView(Ui.hscroll(this, tg), Ui.lp(this, -1, -2, 0, 8, 0, 0));
+
+        col.addView(section("Цвет текста"));
+        col.addView(Ui.swatches(this, t.color, c -> {
+            editTitle(st, true, x -> x.color = c);
+            showPanel("text");
+        }), Ui.lp(this, -1, -2, 0, 2, 0, 0));
+        if (t.outline()) {
+            col.addView(Ui.text(this, "Цвет обводки", 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 8, 0, 4));
+            col.addView(Ui.swatches(this, t.outlineColor, c -> {
+                editTitle(st, true, x -> x.outlineColor = c);
+                showPanel("text");
+            }));
+        }
+        col.addView(section("Фон"));
+        col.addView(Ui.slider(this, "Плотность фона", 0, 100, t.boxOpacity, "%", v -> {
+            editTitle(st, !textPushed, x -> x.boxOpacity = v);
+            textPushed = true;
+        }), Ui.lp(this, -1, -2, 0, 2, 0, 0));
+        col.addView(Ui.swatches(this, t.boxColor, c -> {
+            editTitle(st, true, x -> { x.boxColor = c; if (x.boxOpacity == 0) x.boxOpacity = 70; });
+            showPanel("text");
+        }), Ui.lp(this, -1, -2, 0, 6, 0, 0));
+
+        col.addView(section("Вид"));
+        col.addView(settingRow(R.drawable.ic_sticker, "Анимация", StickerStore.ANIM_NAMES[st.anim], v -> {
+            int[] ic = new int[StickerStore.ANIM_NAMES.length];
+            java.util.Arrays.fill(ic, R.drawable.ic_sticker);
+            Ui.sheet(this, "Анимация текста", ic, StickerStore.ANIM_NAMES, null, null, st.anim, k -> {
+                Project.push();
+                st.anim = k;
+                updateUndoUi();
+                updateStageStickers();
+                showPanel("text");
+            });
+        }), Ui.lp(this, -1, -2, 0, 4, 0, 0));
+        col.addView(Ui.slider(this, "Размер", 8, 100, Math.round(st.scale * 100), "%", v -> {
+            if (!textPushed) { Project.push(); textPushed = true; updateUndoUi(); }
+            st.scale = v / 100f;
+            if (!st.keys.isEmpty()) st.setKey(posUs - st.startUs);
+            updateStageStickers();
+            scheduleAutosave();
+        }), Ui.lp(this, -1, -2, 0, 6, 0, 0));
+        col.addView(Ui.slider(this, "Прозрачность", 10, 100, Math.round(st.alpha * 100), "%", v -> {
+            if (!textPushed) { Project.push(); textPushed = true; updateUndoUi(); }
+            st.alpha = v / 100f;
+            if (!st.keys.isEmpty()) st.setKey(posUs - st.startUs);
+            updateStageStickers();
+            scheduleAutosave();
+        }), Ui.lp(this, -1, -2, 0, 4, 0, 0));
+        col.addView(Ui.text(this, "Текст в кадре двигается пальцем, двумя пальцами меняются размер и поворот.", 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 6, 0, 0));
+        addMotionSection(col, st);
+        col.addView(addTextCard(), Ui.lp(this, -1, -2, 0, 12, 0, 4));
+        return col;
+    }
+
+    private View addTextCard() {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(Ui.dp(this, 52));
+        row.setBackground(cardBg(false));
+        row.setPadding(Ui.dp(this, 12), Ui.dp(this, 6), Ui.dp(this, 12), Ui.dp(this, 6));
+        row.addView(Ui.icon(this, R.drawable.ic_add, 22, Ui.ACCENT), Ui.lp(this, Ui.dp(this, 22), Ui.dp(this, 22), 0, 0, 12, 0));
+        row.addView(Ui.text(this, "Добавить текст", 15, Ui.ACCENT, true), new LinearLayout.LayoutParams(0, -2, 1));
+        row.setOnClickListener(v -> addTextTitle());
+        return row;
+    }
+
     private View buildStickersPanel() {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        final Sticker st = selSticker != null && StickerStore.isOverlay(selSticker.key) ? null : selSticker;
+        final Sticker st = selSticker != null && (StickerStore.isOverlay(selSticker.key) || TextTitle.is(selSticker.key)) ? null : selSticker;
         if (st == null) {
             // нет выбранного стикера: только библиотека
             buildStickerLibrary(col);
@@ -2820,7 +3074,7 @@ public class EditorActivity extends Activity {
         updateUndoUi();
         timeline.refreshLanes();
         updateStageStickers();
-        if ("stickers".equals(panel) || "overlay".equals(panel)) showPanel(panel);
+        if ("stickers".equals(panel) || "overlay".equals(panel) || "text".equals(panel)) showPanel(panel);
     }
 
     /** Видео в маленьком окошке поверх основного: дорожка со звуком + стикер-окошко, связанные по номеру. */
@@ -3191,8 +3445,10 @@ public class EditorActivity extends Activity {
     /** Ряд равных крупных плиток-действий. */
     private View tiles(View... vs) {
         LinearLayout r = new LinearLayout(this);
+        // без выравнивания по базовой линии: иначе плитка с подписью в две строки «съезжает» вниз
+        r.setBaselineAligned(false);
         for (int i = 0; i < vs.length; i++)
-            r.addView(vs[i], Ui.lp(this, 0, -2, i == 0 ? 0 : 8, 0, 0, 0, 1f));
+            r.addView(vs[i], Ui.lp(this, 0, -1, i == 0 ? 0 : 8, 0, 0, 0, 1f));   // одна высота у всех плиток ряда
         return r;
     }
 
@@ -3202,8 +3458,15 @@ public class EditorActivity extends Activity {
         b.setGravity(Gravity.CENTER);
         b.setBackground(Ui.ripple(this, Ui.SURFACE2, 16));
         b.setPadding(0, Ui.dp(this, 10), 0, Ui.dp(this, 10));
+        b.setMinimumHeight(Ui.dp(this, 72));
         b.addView(Ui.icon(this, icon, 24, danger ? Ui.DANGER : Ui.TEXT));
-        b.addView(Ui.text(this, label, 13, danger ? Ui.DANGER : Ui.TEXT, false), Ui.lp(this, -2, -2, 0, 4, 0, 0));
+        TextView lb = Ui.text(this, label, 13, danger ? Ui.DANGER : Ui.TEXT, false);
+        lb.setGravity(Gravity.CENTER);
+        lb.setMaxLines(2);
+        lb.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        lb.setLineSpacing(0, 0.95f);
+        lb.setPadding(Ui.dp(this, 4), 0, Ui.dp(this, 4), 0);
+        b.addView(lb, Ui.lp(this, -1, -2, 0, 4, 0, 0));
         b.setOnClickListener(l);
         return b;
     }

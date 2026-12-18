@@ -595,7 +595,7 @@ public class TimelineView extends View {
             cv.save();
             cv.clipRect(r);
             tp.setColor(0xFFFFFFFF);
-            String lab = st.key.startsWith("e:") ? st.key.substring(2) : "▣";
+            String lab = st.key.startsWith("e:") ? st.key.substring(2) : TextTitle.is(st.key) ? "T " + TextTitle.label(st.key) : "▣";
             cv.drawText(lab, r.left + 5 * dp, r.centerY() + 4 * dp, tp);
             cv.restore();
         }

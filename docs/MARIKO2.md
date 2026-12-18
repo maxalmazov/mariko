@@ -174,6 +174,18 @@ transcript editing, voice-quality analysis, clip duplicate/reverse/freeze.
   not continuous; transitions inside a ramp are not offered.
 - Tested in `SpeedRampTest`.
 
+### Text titles (4.9.16, parity with mariko-ios)
+- New «Текст» tab: free text anywhere for any time, separate from subtitles (iOS `TextTitle`).
+- Stored as a sticker with key `x:1|font|flags|color|outline|box|boxOpacity|text` (`TextTitle`),
+  so it reuses sticker timing, timeline lane, drag/pinch/rotate, animation, motion keys, undo,
+  drafts and export. Rendered by `SubtitleRenderer` (same fonts, outline, background as subtitles)
+  at roughly the requested pixel width.
+- Panel: inline text field (one undo step per visit), start/end here, copy, delete, font chips
+  drawn in their own typeface, outline/bold/italic, text and outline colour, background density
+  and colour, animation, size, opacity, motion. List of all texts when nothing is selected.
+- Tested in `TextTitleTest`. Differences from iOS: animations are the sticker set (iOS has
+  fade/rise/pop entry and exit); size is the block width, not a font size.
+
 ## 4. Acceptance status
 
 | Increment | Builds | JVM tests | Undo/redo | Saved/restored | Device-tested |
@@ -190,6 +202,7 @@ transcript editing, voice-quality analysis, clip duplicate/reverse/freeze.
 | Chroma key / soft mask | yes | yes | yes | yes | **no** |
 | Transcript editing | yes | yes | yes | yes (cuts) | **no** |
 | Speed ramps (presets) | yes | yes | yes | yes (parts) | **no** |
+| Text titles | yes | yes | yes | yes | **no** |
 
 UI strings are Russian, matching the rest of the app; there is no resource-based localisation yet.
 
@@ -238,6 +251,8 @@ JVM tests for the pure logic, no heavy work on the UI thread, user guide updated
 - [ ] Volume points cannot exceed 100 %; consider a gain stage for preview.
 - [ ] Beats are simple onset detection; add tempo tracking.
 - [ ] Speed ramps show as several parts; group them on the timeline.
+
+- [ ] Text titles: entry/exit animations like iOS (fade, rise, pop with length).
 
 ### Release and quality
 - [ ] **Device testing.** Nothing has been run on a phone or emulator. First check: chroma key

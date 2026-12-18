@@ -223,6 +223,17 @@ final class Ui {
         return t;
     }
 
+    /** Подпись в одну строку по центру; длинная («Наложение») чуть уменьшается, а не обрезается. */
+    static void fitLabel(TextView t, int minSp, int maxSp) {
+        t.setSingleLine();
+        t.setGravity(Gravity.CENTER);
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            t.setAutoSizeTextTypeUniformWithConfiguration(minSp, maxSp, 1, TypedValue.COMPLEX_UNIT_SP);
+        } else {
+            t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        }
+    }
+
     static LinearLayout toolItem(Context c, int iconRes, String label, View.OnClickListener l) {
         LinearLayout v = new LinearLayout(c);
         v.setOrientation(LinearLayout.VERTICAL);
@@ -233,7 +244,9 @@ final class Ui {
         v.setBackgroundResource(tv.resourceId);
         ImageView ic = icon(c, iconRes, 28, TEXT);
         v.addView(ic);
-        v.addView(text(c, label, 12, TEXT2, false), lp(c, -2, -2, 0, 3, 0, 0));
+        TextView lb = text(c, label, 12, TEXT2, false);
+        fitLabel(lb, 9, 12);
+        v.addView(lb, lp(c, -1, -2, 0, 3, 0, 0));
         v.setOnClickListener(l);
         return v;
     }
@@ -255,8 +268,8 @@ final class Ui {
         if (active) pill.setBackground(round(c, SURFACE2, 12));
         pill.addView(icon(c, iconRes, 20, active ? ACCENT : TEXT2));
         TextView t = text(c, label, 10, active ? TEXT : TEXT2, active);
-        t.setSingleLine();
-        pill.addView(t, lp(c, -2, -2, 0, 1, 0, 0));
+        fitLabel(t, 7, 10);
+        pill.addView(t, lp(c, -1, -2, 0, 1, 0, 0));
         v.addView(pill, new LinearLayout.LayoutParams(-1, -2));
         View bar = new View(c);
         bar.setBackground(round(c, active ? ACCENT : 0x00000000, 2));

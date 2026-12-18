@@ -75,6 +75,7 @@ public final class StickerStore {
     public static int defaultAnim(String key) {
         if (key.startsWith("g:") || key.startsWith("a:")) return 0;
         if (key.startsWith("t:")) return 3;
+        if (TextTitle.is(key)) return 0;
         int[] pool = {1, 2, 3, 5};
         return pool[Math.abs(key.hashCode()) % pool.length];
     }
@@ -306,6 +307,31 @@ public final class StickerStore {
         return "o:" + id + ":" + shape;
     }
 
+    /** Картинка текста шириной около px: тем же рисовальщиком, что и субтитры (шрифт, обводка, фон). */
+    static Bitmap renderTitle(TextTitle t, int px) {
+        StyleSettings s = new StyleSettings();
+        s.family = t.family;
+        s.bold = t.bold();
+        s.italic = t.italic();
+        s.outline = t.outline();
+        s.outlineColor = t.outlineColor;
+        s.textColor = t.color;
+        s.boxColor = t.boxColor;
+        s.boxOpacity = t.boxOpacity;
+        s.hlMode = 0;
+        s.sizePct = 10f;
+        s.maxWidthPct = 85;
+        String text = t.text == null || t.text.trim().isEmpty() ? " " : t.text;
+        // первый проход — узнать ширину блока, второй — нарисовать так, чтобы ширина вышла около px
+        SubtitleRenderer.Result r = SubtitleRenderer.render(text, s, 1000, 1000);
+        if (r == null || r.bmp == null) return Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888);
+        int bw = r.bmp.getWidth();
+        r.bmp.recycle();
+        int side = Math.max(100, Math.min(4000, Math.round(1000f * px / Math.max(1, bw))));
+        SubtitleRenderer.Result q = SubtitleRenderer.render(text, s, side, side);
+        return q != null && q.bmp != null ? q.bmp : Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888);
+    }
+
     public static Bitmap frame(String key, int px, long tUs) {
         if (isOverlay(key)) return OverlayFrames.frame(key, tUs, px, false);
         if (key.startsWith("a:")) return StickerArt.animated(key.substring(2), px, tUs);
@@ -324,7 +350,9 @@ public final class StickerStore {
         String ck = key + "@" + px;
         Bitmap b = CACHE.get(ck);
         if (b != null && !b.isRecycled()) return b;
-        if (key.startsWith("e:")) {
+        if (TextTitle.is(key)) {
+            b = renderTitle(TextTitle.parse(key), px);
+        } else if (key.startsWith("e:")) {
             b = StickerArt.emoji(key.substring(2), px);
         } else if (key.startsWith("v:")) {
             b = StickerArt.vector(key.substring(2), px);
