@@ -1663,6 +1663,36 @@ public class EditorActivity extends Activity {
             Project.origVolPct = v;
             player.setVolumes(Project.origVolPct);
         }));
+        // приглушение музыки под речь: пресеты, дальше — тонкая настройка
+        exportTiles(col, "Музыка под речью", Ducking.PRESET_NAMES, new String[]{"как есть", "−3 дБ", "−7 дБ", "−13 дБ"}, Project.duckPreset, k -> {
+            Project.duckPreset = k;
+            Project.duckPct = Ducking.PRESET_LEVEL[k];
+            if (k > 0) {
+                Project.duckAttackMs = Ducking.PRESET_ATTACK_MS[k];
+                Project.duckReleaseMs = Ducking.PRESET_RELEASE_MS[k];
+            }
+            player.refreshDucking();
+            scheduleAutosave();
+            showPanel("sound");
+        });
+        if (Project.duckPreset > 0) {
+            col.addView(Ui.text(this, "Речь берётся из субтитров видео и дорожек голоса. Работает и в предпросмотре, и в готовом видео.", 11, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 6, 0, 0));
+            col.addView(Ui.slider(this, "Уровень музыки под речью", 5, 95, Project.duckPct, "%", v -> {
+                Project.duckPct = v;
+                player.refreshDucking();
+                scheduleAutosave();
+            }), Ui.lp(this, -1, -2, 0, 4, 0, 0));
+            col.addView(Ui.slider(this, "Опускание перед речью", 50, 1000, Project.duckAttackMs, " мс", v -> {
+                Project.duckAttackMs = v;
+                player.refreshDucking();
+                scheduleAutosave();
+            }), Ui.lp(this, -1, -2, 0, 2, 0, 0));
+            col.addView(Ui.slider(this, "Возврат после речи", 100, 2000, Project.duckReleaseMs, " мс", v -> {
+                Project.duckReleaseMs = v;
+                player.refreshDucking();
+                scheduleAutosave();
+            }), Ui.lp(this, -1, -2, 0, 2, 0, 0));
+        }
         col.addView(fxButton("Обработка звука видео", Project.clips.isEmpty() ? 0 : Project.clips.get(0).fx, v -> {
             Project.push();
             for (Clip c : Project.clips) c.fx = v;

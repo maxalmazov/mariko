@@ -9,6 +9,8 @@ public final class Project {
     public static final List<AudioItem> audios = new ArrayList<>();
     public static final List<Sticker> stickers = new ArrayList<>();
     public static int origVolPct = 100;
+    /** Приглушение музыки под речь: уровень % (100 — выкл), скорость опускания и возврата, мс. */
+    public static int duckPct = 100, duckAttackMs = 180, duckReleaseMs = 450, duckPreset = 0;
     public static boolean burn = true;
     public static int aspectIdx = 0;     // см. OutputSpec.ASPECT_LABELS
     public static int quality = 1080;
@@ -90,6 +92,7 @@ public final class Project {
     }
 
     public static void clearAll() {
+        duckPct = 100; duckAttackMs = 180; duckReleaseMs = 450; duckPreset = 0;
         clips.clear();
         audios.clear();
         stickers.clear();

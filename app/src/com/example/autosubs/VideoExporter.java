@@ -1005,6 +1005,10 @@ public final class VideoExporter {
         RandomAccessFile[] rafs = new RandomAccessFile[clips.size()];
         RandomAccessFile[] arafs = new RandomAccessFile[audios.size()];
         aFrames = new long[audios.size()];
+        long totUs = 0;
+        for (Clip c : clips) totUs += c.durationUs;
+        ducker = new Ducking(Project.duckPct, Project.duckAttackMs * 1000L, Project.duckReleaseMs * 1000L,
+                Ducking.speechOf(clips, audios, totUs));
         boolean started = false;
         try {
             enc.configure(f, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
@@ -1090,6 +1094,8 @@ public final class VideoExporter {
     }
 
     private long[] aFrames;
+    /** Приглушение музыки под речь — та же функция, что в предпросмотре. */
+    private Ducking ducker;
     private float duck = 1f;
 
     private void mixChunk(long pos, int n, RandomAccessFile[] rafs, RandomAccessFile[] arafs,
@@ -1137,6 +1143,8 @@ public final class VideoExporter {
             if (ef <= pos || sf >= end) continue;
             long a = Math.max(sf, pos), b = Math.min(ef, end);
             float vol = it.volPct / 100f;
+            boolean duckIt = ducker != null && ducker.active() && Ducking.applies(it);
+            float dg = 1f;
             long f = a;
             while (f < b) {
                 long ip = (f - sf) % len;
@@ -1148,6 +1156,10 @@ public final class VideoExporter {
                     float g = vol * (left >= FADE ? 1f : Math.max(0f, left / (float) FADE));
                     if (it.fadeInUs > 0 || it.fadeOutUs > 0)   // появление/затухание дорожки, как в предпросмотре
                         g *= AudioItem.fadeGain((f + k - sf) * 1_000_000L / RATE, (ef - sf) * 1_000_000L / RATE, it.fadeInUs, it.fadeOutUs);
+                    if (duckIt) {
+                        if ((k & 127) == 0) dg = ducker.gain((f + k) * 1_000_000L / RATE);   // пересчёт каждые ~3 мс
+                        g *= dg;
+                    }
                     int d = (int) (f + k - pos);
                     acc[d * 2] += s16(raw, k * 4) * g;
                     acc[d * 2 + 1] += s16(raw, k * 4 + 2) * g;

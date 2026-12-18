@@ -241,6 +241,7 @@ public final class PlayerController {
 
     public void play() {
         if (clips().isEmpty()) return;
+        refreshDucking();   // субтитры и дорожки могли измениться, пока стояла пауза
         if (!requestFocus()) {   // идёт звонок или другое приложение не отдаёт звук
             Listener l = listener;
             if (l != null) l.onError("Сейчас звук занят другим приложением (звонок?). Попробуйте позже.");
@@ -345,6 +346,10 @@ public final class PlayerController {
     }
 
     /** Включает и выключает дорожки в зависимости от положения линии. */
+    /** Приглушение музыки под речь для предпросмотра; пересобирается при изменении проекта. */
+    private Ducking duck;
+    public void refreshDucking() { duck = Ducking.ofProject(total()); }
+
     private void audioTick(long t) {
         long total = total();
         boolean mute = false;
@@ -353,9 +358,11 @@ public final class PlayerController {
             if (ap.mp == null || !ap.ready) continue;
             boolean active = wantPlay && t >= it.startUs && t < it.endUs(total);
             if (active && it.muteVideo) mute = true;
-            if (active && (it.fadeInUs > 0 || it.fadeOutUs > 0) && !recMute) {
+            boolean duckIt = duck != null && duck.active() && Ducking.applies(it);
+            if (active && (it.fadeInUs > 0 || it.fadeOutUs > 0 || duckIt) && !recMute) {
                 // та же огибающая, что в экспорте: громкость обновляется каждые ~33 мс
                 float g = Math.min(1f, it.volPct / 100f) * AudioItem.fadeGain(t - it.startUs, it.endUs(total) - it.startUs, it.fadeInUs, it.fadeOutUs);
+                if (duckIt) g *= duck.gain(t);
                 try { ap.mp.setVolume(g, g); } catch (Exception ignored) { }
             }
             try {

@@ -194,6 +194,7 @@ public final class Drafts {
     static final class Snapshot {
         long posUs, savedAt;
         int vol, aspect, quality, fps;
+        int[] duck;
         boolean burn;
         String name;
         final List<Object[]> clips = new java.util.ArrayList<>();   // {Clip-поля..., cues}
@@ -206,6 +207,7 @@ public final class Drafts {
         sn.posUs = posUs;
         sn.savedAt = System.currentTimeMillis();
         sn.vol = Project.origVolPct;
+        sn.duck = new int[]{Project.duckPct, Project.duckAttackMs, Project.duckReleaseMs, Project.duckPreset};
         sn.burn = Project.burn;
         sn.aspect = Project.aspectIdx;
         sn.quality = Project.quality;
@@ -235,7 +237,8 @@ public final class Drafts {
         JSONObject root = new JSONObject();
         root.put("v", 1).put("pos", sn.posUs).put("vol", sn.vol).put("burn", sn.burn)
                 .put("aspect", sn.aspect).put("quality", sn.quality).put("fps", sn.fps)
-                .put("saved", sn.savedAt).put("name", sn.name);
+                .put("saved", sn.savedAt).put("name", sn.name)
+                .put("duck", new JSONArray().put(sn.duck[0]).put(sn.duck[1]).put(sn.duck[2]).put(sn.duck[3]));
         JSONArray cl = new JSONArray();
         for (Object[] c : sn.clips) {
             float[] cr = (float[]) c[10];
@@ -396,6 +399,11 @@ public final class Drafts {
         Project.cleared = false;
         Project.clips.addAll(clips);
         Project.origVolPct = r.optInt("vol", 100);
+        JSONArray dk = r.optJSONArray("duck");   // старые черновики — без приглушения
+        Project.duckPct = dk != null ? dk.optInt(0, 100) : 100;
+        Project.duckAttackMs = dk != null ? dk.optInt(1, 180) : 180;
+        Project.duckReleaseMs = dk != null ? dk.optInt(2, 450) : 450;
+        Project.duckPreset = dk != null ? dk.optInt(3, 0) : 0;
         Project.burn = r.optBoolean("burn", true);
         Project.aspectIdx = r.optInt("aspect", 0);
         Project.quality = r.optInt("quality", 1080);
