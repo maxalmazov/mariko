@@ -195,6 +195,7 @@ public final class Drafts {
         long posUs, savedAt;
         int vol, aspect, quality, fps;
         int[] duck;
+        long[] vkT; int[] vkV;   // точки громкости звука видео
         boolean burn;
         String name;
         final List<Object[]> clips = new java.util.ArrayList<>();   // {Clip-поля..., cues}
@@ -220,6 +221,7 @@ public final class Drafts {
         sn.savedAt = System.currentTimeMillis();
         sn.vol = Project.origVolPct;
         sn.duck = new int[]{Project.duckPct, Project.duckAttackMs, Project.duckReleaseMs, Project.duckPreset};
+        sn.vkT = Project.videoSound.kfT.clone(); sn.vkV = Project.videoSound.kfV.clone();
         sn.burn = Project.burn;
         sn.aspect = Project.aspectIdx;
         sn.quality = Project.quality;
@@ -250,7 +252,8 @@ public final class Drafts {
         root.put("v", 1).put("pos", sn.posUs).put("vol", sn.vol).put("burn", sn.burn)
                 .put("aspect", sn.aspect).put("quality", sn.quality).put("fps", sn.fps)
                 .put("saved", sn.savedAt).put("name", sn.name)
-                .put("duck", new JSONArray().put(sn.duck[0]).put(sn.duck[1]).put(sn.duck[2]).put(sn.duck[3]));
+                .put("duck", new JSONArray().put(sn.duck[0]).put(sn.duck[1]).put(sn.duck[2]).put(sn.duck[3]))
+                .put("vkt", longsJson(sn.vkT)).put("vkv", adjJson(sn.vkV));
         JSONArray cl = new JSONArray();
         for (Object[] c : sn.clips) {
             float[] cr = (float[]) c[10];
@@ -419,6 +422,11 @@ public final class Drafts {
         Project.duckAttackMs = dk != null ? dk.optInt(1, 180) : 180;
         Project.duckReleaseMs = dk != null ? dk.optInt(2, 450) : 450;
         Project.duckPreset = dk != null ? dk.optInt(3, 0) : 0;
+        Project.videoSound.kfT = new long[0]; Project.videoSound.kfV = new int[0];
+        JSONArray vkt = r.optJSONArray("vkt"), vkv = r.optJSONArray("vkv");   // необязательно
+        if (vkt != null && vkv != null && vkt.length() == vkv.length()) {
+            for (int q = 0; q < vkt.length(); q++) Project.videoSound.setKey(vkt.optLong(q), vkv.optInt(q, 100), -1);
+        }
         Project.burn = r.optBoolean("burn", true);
         Project.aspectIdx = r.optInt("aspect", 0);
         Project.quality = r.optInt("quality", 1080);

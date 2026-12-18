@@ -50,6 +50,8 @@ public final class VideoExporter {
     private final List<AudioItem> audios;
     private final List<Sticker> stickers;
     private final float origVol;
+    private final long[] vkT;
+    private final int[] vkV;
     private final Cancel cancel;
     private int bitrateLevel = 1;
 
@@ -116,6 +118,8 @@ public final class VideoExporter {
         this.audios = new java.util.ArrayList<>(audios);
         this.stickers = new java.util.ArrayList<>(stickers);
         this.origVol = origVolPct / 100f;
+        this.vkT = Project.videoSound.kfT.clone();   // снимок: проект можно править, пока идёт экспорт
+        this.vkV = Project.videoSound.kfV.clone();
         this.cancel = cancel;
     }
 
@@ -1115,6 +1119,7 @@ public final class VideoExporter {
         // видео: громкость оригинала с плавным приглушением, пока играет дорожка с «заглушить звук видео»
         float[] gv = new float[n];
         final float step = 1f / (0.02f * RATE);
+        float vk = 1f;
         for (int k = 0; k < n; k++) {
             long f = pos + k;
             boolean mute = false;
@@ -1127,7 +1132,8 @@ public final class VideoExporter {
             }
             float tgt = mute ? 0f : 1f;
             duck += Math.max(-step, Math.min(step, tgt - duck));
-            gv[k] = duck * origVol;
+            if (vkT.length > 0 && (k & 127) == 0) vk = AudioItem.keyGain(vkT, vkV, f * 1_000_000L / RATE);   // точки громкости звука видео
+            gv[k] = duck * origVol * vk;
         }
         for (int i = 0; i < clips.size(); i++) {
             if (rafs[i] == null) continue;

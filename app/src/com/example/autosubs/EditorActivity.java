@@ -433,8 +433,10 @@ public class EditorActivity extends Activity {
             }
             @Override public void onStickerSelect(Sticker st) { selectSticker(st); }
             @Override public void onStickerMoved(Sticker st) { updateStageStickers(); }
+            @Override public boolean videoKeysEditable() { return "sound".equals(panel); }
             @Override public void onItemDragEnd() {
                 updateUndoUi();
+                scheduleAutosave();
                 if ("sound".equals(panel) || "stickers".equals(panel) || "overlay".equals(panel)) showPanel(panel);
             }
             @Override public void onTrimEnd(Clip c, boolean left) {
@@ -1664,6 +1666,7 @@ public class EditorActivity extends Activity {
             Project.origVolPct = v;
             player.setVolumes(Project.origVolPct);
         }));
+        buildVolumeKeys(col, Project.videoSound, "Точки громкости звука видео");
         // приглушение музыки под речь: пресеты, дальше — тонкая настройка
         exportTiles(col, "Музыка под речью", Ducking.PRESET_NAMES, new String[]{"как есть", "−3 дБ", "−7 дБ", "−13 дБ"}, Project.duckPreset, k -> {
             Project.duckPreset = k;
@@ -4393,7 +4396,11 @@ public class EditorActivity extends Activity {
 
     /** Точки громкости дорожки: ставятся и меняются в месте курсора, линия видна на таймлайне. */
     private void buildVolumeKeys(LinearLayout col, final AudioItem a) {
-        col.addView(section("Точки громкости"));
+        buildVolumeKeys(col, a, "Точки громкости");
+    }
+
+    private void buildVolumeKeys(LinearLayout col, final AudioItem a, String title) {
+        col.addView(section(title));
         final long total = Project.total();
         final long local = posUs - a.startUs;
         boolean inside = posUs >= a.startUs && posUs < a.endUs(total);
@@ -4430,7 +4437,7 @@ public class EditorActivity extends Activity {
             }
             if (row.getChildCount() > 0) col.addView(row, Ui.lp(this, -2, -2, 0, 6, 0, 0));
         }
-        col.addView(Ui.text(this, "Сдвиньте курсор и поставьте ещё точку — громкость между точками меняется плавно. Действует поверх общей громкости дорожки.", 11, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 4, 0, 0));
+        col.addView(Ui.text(this, "Сдвиньте курсор и поставьте ещё точку — громкость между точками меняется плавно. Точку на таймлайне можно тянуть пальцем: вбок — время, вверх-вниз — громкость.", 11, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 4, 0, 0));
     }
 
     private static int fadeIdx(long[] vals, long v) {

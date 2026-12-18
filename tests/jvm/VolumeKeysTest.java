@@ -30,6 +30,17 @@ public class VolumeKeysTest {
         AudioItem r = new AudioItem();
         r.restore(c);
         check(r.kfT.length == 3 && r.kfV[0] == 80, "restore brings keys back");
+        // video sound keys live on Project and follow undo/redo
+        Project.clearAll();
+        Project.videoSound.setKey(1_000_000, 40, 150_000);
+        Project.push();
+        Project.videoSound.setKey(3_000_000, 10, 150_000);
+        check(Project.videoSound.kfT.length == 2, "video key added");
+        check(Project.pop() && Project.videoSound.kfT.length == 1 && Project.videoSound.kfV[0] == 40, "undo restores video keys");
+        check(Project.redo() && Project.videoSound.kfT.length == 2, "redo brings video key back");
+        check(Project.videoSound.endUs(5_000_000) == 5_000_000, "video sound spans the whole timeline");
+        Project.clearAll();
+        check(!Project.videoSound.hasKeys(), "clearAll drops video keys");
         System.out.println("VolumeKeysTest ok: " + ok);
     }
 }

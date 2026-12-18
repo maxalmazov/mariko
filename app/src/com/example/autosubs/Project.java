@@ -9,6 +9,18 @@ public final class Project {
     public static final List<AudioItem> audios = new ArrayList<>();
     public static final List<Sticker> stickers = new ArrayList<>();
     public static int origVolPct = 100;
+    /**
+     * Точки громкости собственного звука видео. Держатель того же вида, что у дорожек:
+     * время от начала ролика, звучит весь ролик (loop), поэтому подходят те же функции и панель.
+     */
+    public static final AudioItem videoSound = newVideoSound();
+
+    private static AudioItem newVideoSound() {
+        AudioItem a = new AudioItem();
+        a.name = "Звук видео";
+        a.loop = true;
+        return a;
+    }
     /** Приглушение музыки под речь: уровень % (100 — выкл), скорость опускания и возврата, мс. */
     public static int duckPct = 100, duckAttackMs = 180, duckReleaseMs = 450, duckPreset = 0;
     public static boolean burn = true;
@@ -93,6 +105,7 @@ public final class Project {
 
     public static void clearAll() {
         duckPct = 100; duckAttackMs = 180; duckReleaseMs = 450; duckPreset = 0;
+        videoSound.kfT = new long[0]; videoSound.kfV = new int[0];
         clips.clear();
         audios.clear();
         stickers.clear();
@@ -118,6 +131,7 @@ public final class Project {
         final List<Sticker> stickers = new ArrayList<>();
         final List<AudioItem> audioRefs = new ArrayList<>();
         final List<Sticker> stickerRefs = new ArrayList<>();
+        long[] vkT; int[] vkV;
     }
 
     private static final ArrayDeque<Snap> undo = new ArrayDeque<>();
@@ -149,6 +163,7 @@ public final class Project {
         }
         for (AudioItem a : audios) { sn.audioRefs.add(a); sn.audios.add(a.copy()); }
         for (Sticker s : stickers) { sn.stickerRefs.add(s); sn.stickers.add(s.copy()); }
+        sn.vkT = videoSound.kfT.clone(); sn.vkV = videoSound.kfV.clone();
         return sn;
     }
 
@@ -181,6 +196,7 @@ public final class Project {
             c.cues = st.cues;
             clips.add(c);
         }
+        videoSound.kfT = sn.vkT.clone(); videoSound.kfV = sn.vkV.clone();
         audios.clear();
         for (int i = 0; i < sn.audioRefs.size(); i++) {
             AudioItem a = sn.audioRefs.get(i);

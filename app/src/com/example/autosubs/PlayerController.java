@@ -350,8 +350,14 @@ public final class PlayerController {
     private Ducking duck;
     public void refreshDucking() { duck = Ducking.ofProject(total()); }
 
+    /** Множитель от точек громкости звука видео в текущем месте (как в экспорте). */
+    private float vkGain = 1f;
+
     private void audioTick(long t) {
         long total = total();
+        AudioItem vs = Project.videoSound;
+        float vg = vs.hasKeys() ? AudioItem.keyGain(vs.kfT, vs.kfV, t) : 1f;
+        if (Math.abs(vg - vkGain) > 0.004f) { vkGain = vg; applyVol(); }
         boolean mute = false;
         for (AP ap : aps.values()) {
             AudioItem it = ap.item;
@@ -396,7 +402,7 @@ public final class PlayerController {
 
     private void applyVol() {
         try {
-            float v = (mutedByItem || recMute) ? 0f : Math.min(1f, volOrig);
+            float v = (mutedByItem || recMute) ? 0f : Math.min(1f, volOrig) * vkGain;
             if (mp != null && prepared) mp.setVolume(v, v);
             for (AP ap : aps.values()) {
                 if (ap.mp != null && ap.ready) {

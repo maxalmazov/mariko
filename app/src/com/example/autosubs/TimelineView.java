@@ -45,6 +45,8 @@ public class TimelineView extends View {
         void onOverlayTrim(AudioItem a, long newInUs, long newStartUs, long newDurUs);
         void onOverlayTrimEnd(AudioItem a);
         void onItemDragEnd();
+        /** Можно ли тянуть точки громкости звука видео (открыта вкладка «Звук»). */
+        default boolean videoKeysEditable() { return false; }
     }
 
     private Listener listener;
@@ -275,6 +277,7 @@ public class TimelineView extends View {
     private final RectF waveRect = new RectF();
     private final Path fadePath = new Path();
     private final Path keyPath = new Path();
+    private final RectF vkRect = new RectF();
 
     /** Линия точек громкости поверх дорожки: верх — 100 %, низ — тишина. */
     private void drawVolumeKeys(Canvas cv, AudioItem a, RectF r, float x0) {
@@ -448,6 +451,15 @@ public class TimelineView extends View {
             cv.drawText(String.valueOf(n) + "  " + Ui.fmtClock(c.durationUs) + tag, Math.max(r.left, 0) + 6 * dp, r.top + 14 * dp, tp);
             tp.setFakeBoldText(false);
         }
+        // точки громкости звука видео — поверх основной дорожки
+        if (Project.videoSound.hasKeys() && total > 0) {
+            vkRect.set(Math.max(xOf(0), -10 * dp), clipY(), Math.min(xOf(total), w + 10 * dp), clipY() + clipH());
+            cv.save();
+            cv.clipRect(vkRect);
+            drawVolumeKeys(cv, Project.videoSound, vkRect, xOf(0));
+            cv.restore();
+        }
+
         // кнопка «+» в конце дорожки
         if (!Project.clips.isEmpty()) {
             r.set(lastEnd + 6 * dp, clipY(), lastEnd + 6 * dp + clipH(), clipY() + clipH());
@@ -678,6 +690,7 @@ public class TimelineView extends View {
 
     @Override
     public boolean onTouchEvent(MotionEvent e) {
+        if (keyTouch(e)) return true;
         if (cueTrimTouch(e)) return true;
         if (trimTouch(e)) return true;
         sgd.onTouchEvent(e);
@@ -740,6 +753,83 @@ public class TimelineView extends View {
             default:
                 return true;
         }
+    }
+
+    // ---- перетаскивание точек громкости пальцем ----
+    private AudioItem keyItem;
+    private int keyIdx;
+    private float keyX0, keyDownY;
+    private int keyV0;
+
+    /** Верх дорожки выбранного звука на таймлайне или NaN, если её не видно. */
+    private float audioLaneTop(AudioItem a) {
+        int idx = Project.audios.indexOf(a);
+        int[] al = audioLane();
+        if (idx < 0 || al[idx] < 0) return Float.NaN;
+        return audioY() + Math.min(3, al[idx]) * (laneH() + 3 * dp);
+    }
+
+    /** Ищет точку под пальцем у дорожки a в полосе top..top+h, начало дорожки в x0. */
+    private int keyHit(AudioItem a, float x0, float top, float h, float x, float y) {
+        if (!a.hasKeys() || y < top - 12 * dp || y > top + h + 12 * dp) return -1;
+        float in = top + 4 * dp, hh = h - 8 * dp, best = 18 * dp;
+        int bi = -1;
+        for (int i = 0; i < a.kfT.length; i++) {
+            float px = x0 + a.kfT[i] * pxPerSec / 1e6f, py = in + hh * (1f - a.kfV[i] / 100f);
+            float d = (float) Math.hypot(px - x, (py - y) * 0.6f);
+            if (d < best) { best = d; bi = i; }
+        }
+        return bi;
+    }
+
+    private boolean keyTouch(MotionEvent e) {
+        int act = e.getActionMasked();
+        if (act == MotionEvent.ACTION_DOWN) {
+            keyItem = null;
+            if (listener == null) return false;
+            float x = e.getX(), y = e.getY();
+            AudioItem a = selAudio;
+            if (a != null && !a.video) {
+                float top = audioLaneTop(a);
+                if (!Float.isNaN(top)) {
+                    int i = keyHit(a, xOf(a.startUs), top, laneH(), x, y);
+                    if (i >= 0) { keyItem = a; keyIdx = i; keyX0 = xOf(a.startUs); }
+                }
+            }
+            AudioItem vs = Project.videoSound;
+            if (keyItem == null && listener.videoKeysEditable()) {
+                int i = keyHit(vs, xOf(0), clipY(), clipH(), x, y);
+                if (i >= 0) { keyItem = vs; keyIdx = i; keyX0 = xOf(0); }
+            }
+            if (keyItem == null) return false;
+            keyDownY = y;
+            keyV0 = keyItem.kfV[keyIdx];
+            getParent().requestDisallowInterceptTouchEvent(true);
+            listener.onItemDragStart();
+            invalidate();
+            return true;
+        }
+        if (keyItem == null) return false;
+        AudioItem a = keyItem;
+        if (act == MotionEvent.ACTION_MOVE) {
+            if (keyIdx >= a.kfT.length) return true;
+            long t = (long) ((e.getX() - keyX0) / pxPerSec * 1e6f);
+            long lo = keyIdx > 0 ? a.kfT[keyIdx - 1] + 10_000 : 0;
+            long hi = keyIdx < a.kfT.length - 1 ? a.kfT[keyIdx + 1] - 10_000 : Long.MAX_VALUE;
+            a.kfT[keyIdx] = Math.max(lo, Math.min(hi, t));
+            // по вертикали — относительный ход: дорожка низкая, 60 dp пальцем = 100 %
+            int v = Math.round(keyV0 - (e.getY() - keyDownY) / (60 * dp) * 100f);
+            a.kfV[keyIdx] = Math.max(0, Math.min(100, v));
+            invalidate();
+            return true;
+        }
+        if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
+            keyItem = null;
+            listener.onItemDragEnd();
+            invalidate();
+            return true;
+        }
+        return true;
     }
 
     /** Перетаскивание краёв выбранной части. @return true, если событие обработано как обрезка */
