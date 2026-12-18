@@ -248,15 +248,27 @@ public class TimelineView extends View {
     // геометрия дорожек
     private float rulerH() { return 22 * dp; }
     private float clipY() { return rulerH() + 4 * dp; }
-    private float clipH() { return 52 * dp; }
+    /** Высота дорожек: 0,75 — компактно, 1 — обычно, 1,4 — крупно (выбирается ручкой над таймлайном). */
+    private float trackScale = 1f;
+
+    void setTrackScale(float s) {
+        if (Math.abs(s - trackScale) < 0.001f) return;
+        trackScale = s;
+        requestLayout();
+        invalidate();
+    }
+
+    float trackScale() { return trackScale; }
+
+    private float clipH() { return 52 * dp * trackScale; }
     private float subY() { return clipY() + clipH() + 6 * dp; }
-    private float subH() { return 28 * dp; }
-    private float ovH() { return 40 * dp; }
+    private float subH() { return 28 * dp * Math.max(0.85f, trackScale); }
+    private float ovH() { return 40 * dp * trackScale; }
     private int ovRows() { return Math.min(2, maxOf(ovLane()) + 1); }
     private float ovY() { return subY() + subH() + 6 * dp; }
     private float ovBlock() { int rr = ovRows(); return rr == 0 ? 0 : rr * (ovH() + 3 * dp) + 3 * dp; }
     private float stickerY() { return ovY() + ovBlock(); }
-    private float laneH() { return 22 * dp; }
+    private float laneH() { return 22 * dp * Math.max(0.85f, trackScale); }
     private float audioY() {
         int st = Math.min(3, maxOf(stickerLane()) + 1);
         return stickerY() + Math.max(1, st) * (laneH() + 3 * dp) + 4 * dp;

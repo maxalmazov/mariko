@@ -27,6 +27,7 @@ import android.text.InputType;
 import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.TextureView;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
@@ -435,9 +436,11 @@ public class EditorActivity extends Activity {
                 if ("video".equals(panel)) showPanel("video");
             }
         });
+        root.addView(buildTimelineGrip(), new LinearLayout.LayoutParams(-1, Ui.dp(this, 20)));
         FrameLayout tlWrap = new FrameLayout(this);
         tlWrap.addView(timeline, new FrameLayout.LayoutParams(-1, -2));
         root.addView(tlWrap, new LinearLayout.LayoutParams(-1, -2));
+        applyTimelineSize(getSharedPreferences("ui", MODE_PRIVATE).getInt("tlSize", 1), false);
 
         // --- нижняя область: инструменты / панели
         bottomHost = new FrameLayout(this);
@@ -483,6 +486,82 @@ public class EditorActivity extends Activity {
     // ====================================================================================
     private View topBar, stageFrameV, controlsV;
     private TourOverlay tour;
+
+    // ---- размер таймлайна: компактный / обычный / крупный
+    private static final float[] TL_SCALES = {0.72f, 1f, 1.4f};
+    private static final String[] TL_NAMES = {"Компактный таймлайн", "Обычный таймлайн", "Крупный таймлайн"};
+    private int tlSize = 1;
+    private android.animation.ValueAnimator tlAnim;
+
+    /** Плавно меняет высоту дорожек; превью при этом плавно подстраивается (StageView). */
+    private void applyTimelineSize(int size, boolean animate) {
+        tlSize = Math.max(0, Math.min(2, size));
+        getSharedPreferences("ui", MODE_PRIVATE).edit().putInt("tlSize", tlSize).apply();
+        final float to = TL_SCALES[tlSize];
+        if (tlAnim != null) tlAnim.cancel();
+        if (!animate) {
+            timeline.setTrackScale(to);
+            return;
+        }
+        final float from = timeline.trackScale();
+        tlAnim = android.animation.ValueAnimator.ofFloat(0f, 1f);
+        tlAnim.setDuration(220);
+        tlAnim.setInterpolator(new android.view.animation.DecelerateInterpolator(1.5f));
+        tlAnim.addUpdateListener(va -> timeline.setTrackScale(from + (to - from) * (float) va.getAnimatedValue()));
+        tlAnim.start();
+        if (gripView != null) gripView.setContentDescription(TL_NAMES[tlSize] + ". Потяните вверх или вниз, чтобы изменить");
+    }
+
+    private View gripView;
+
+    /**
+     * Ручка над таймлайном: потянуть вверх — дорожки крупнее (меньше превью), вниз — компактнее,
+     * нажатие переключает по кругу. Позиция и выбор при этом не меняются.
+     */
+    private View buildTimelineGrip() {
+        final FrameLayout g = new FrameLayout(this);
+        View pill = new View(this);
+        pill.setBackground(Ui.round(this, 0x55FFFFFF, 3));
+        g.addView(pill, new FrameLayout.LayoutParams(Ui.dp(this, 36), Ui.dp(this, 4), Gravity.CENTER));
+        final float[] y0 = {0};
+        final boolean[] moved = {false};
+        g.setOnTouchListener((v, e) -> {
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    y0[0] = e.getRawY();
+                    moved[0] = false;
+                    pill.animate().scaleX(1.4f).setDuration(120).start();
+                    return true;
+                case MotionEvent.ACTION_MOVE: {
+                    float d = e.getRawY() - y0[0];
+                    int step = Ui.dp(this, 28);
+                    if (Math.abs(d) > step) {
+                        int ns = tlSize + (d < 0 ? 1 : -1);
+                        if (ns >= 0 && ns <= 2 && ns != tlSize) {
+                            applyTimelineSize(ns, true);
+                            g.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+                        }
+                        y0[0] = e.getRawY();
+                        moved[0] = true;
+                    }
+                    return true;
+                }
+                case MotionEvent.ACTION_UP:
+                    pill.animate().scaleX(1f).setDuration(120).start();
+                    if (!moved[0]) {
+                        applyTimelineSize((tlSize + 1) % 3, true);
+                        Toast.makeText(this, TL_NAMES[tlSize], Toast.LENGTH_SHORT).show();
+                    }
+                    return true;
+                default:
+                    pill.animate().scaleX(1f).setDuration(120).start();
+                    return true;
+            }
+        });
+        g.setContentDescription(TL_NAMES[tlSize] + ". Потяните вверх или вниз, чтобы изменить");
+        gripView = g;
+        return g;
+    }
 
     /** Интерактивный тур по редактору. */
     private void startTour() {
