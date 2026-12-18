@@ -152,6 +152,12 @@ public final class PlayerController {
             else doSeek(sm);
         } else if (mp != null && i == idx) {
             pendingLocalUs = local;
+        } else if (mp != null && prepared && idx >= 0 && idx < clips().size() && c.uri != null && c.uri.equals(clips().get(idx).uri)) {
+            // та же запись (куски одной части): перематываем без открытия файла заново
+            idx = i;
+            if (seeking) pendingSeekMs = sm;
+            else doSeek(sm);
+            applySpeed(true);
         } else {
             openClip(i, local);
         }
@@ -204,16 +210,26 @@ public final class PlayerController {
     private void startMp() {
         try {
             mp.start();
-            if (Build.VERSION.SDK_INT >= 23 && idx >= 0 && idx < clips().size()) {
-                float sp = clips().get(idx).speed;
-                if (Math.abs(sp - 1f) > 0.01f) {
-                    PlaybackParams pp = new PlaybackParams();
-                    pp.setSpeed(sp);
-                    pp.setPitch(1f);
-                    mp.setPlaybackParams(pp);
-                }
-            }
+            applySpeed(false);
         } catch (Exception ignored) { }
+    }
+
+    /** Скорость текущей части; force — выставить и обычную (при бесшовном переходе с другой скорости). */
+    private void applySpeed(boolean force) {
+        if (Build.VERSION.SDK_INT < 23 || mp == null || idx < 0 || idx >= clips().size()) return;
+        float sp = clips().get(idx).speed;
+        if (!force && Math.abs(sp - 1f) <= 0.01f) return;
+        try {
+            PlaybackParams pp = new PlaybackParams();
+            pp.setSpeed(sp);
+            pp.setPitch(1f);
+            mp.setPlaybackParams(pp);
+        } catch (Exception ignored) { }
+    }
+
+    /** Следующая часть продолжает тот же файл с того же места (куски плавной скорости, разрезанная часть). */
+    static boolean continues(Clip a, Clip b) {
+        return a.uri != null && a.uri.equals(b.uri) && Math.abs(b.srcStartUs - (a.srcStartUs + a.srcSpanUs())) < 50_000L;
     }
 
     private void doSeek(long ms) {
@@ -227,6 +243,13 @@ public final class PlayerController {
     }
 
     private void onComplete() {
+        if (idx + 1 < clips().size() && prepared && !seeking && wantPlay && continues(clips().get(idx), clips().get(idx + 1))) {
+            // тот же файл дальше: не открываем заново, только меняем скорость — без паузы на стыке
+            idx++;
+            lastPos = offset(idx);
+            applySpeed(true);
+            return;
+        }
         if (idx + 1 < clips().size()) {
             lastPos = offset(idx + 1);
             openClip(idx + 1, 0);

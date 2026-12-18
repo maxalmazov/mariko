@@ -160,6 +160,20 @@ transcript editing, voice-quality analysis, clip duplicate/reverse/freeze.
 - Not yet: playing a selection before cutting, selection across clips by long-press.
 - Tested in `TranscriptCutTest`.
 
+### Speed ramps (4.9.14, P1, presets)
+- Video → list → «Плавная скорость»: ramp up (1→3×), ramp down (3→1×), fast middle, slow middle.
+  Multiplies the clip's current speed; result clamped to 0.25..4× and rounded to 0.05.
+- Implemented by baking: the clip is split into 4–12 pieces of equal source length, each with a
+  constant speed from the curve (`SpeedRamp.plan`). Every existing path then works unchanged:
+  preview speed, export frame timing, pitch-preserving audio (WSOLA per piece), subtitles.
+- Preview: when the next part continues the same file from the same place, the player keeps
+  the decoder and only switches speed (`PlayerController.continues`), and seeking between such
+  parts no longer reopens the file — no stall at each piece.
+- Export: a 3 ms gain ramp at every clip edge removes clicks at cuts and between pieces.
+- One undo step. Limits: pieces show as separate parts on the timeline; the curve is stepped,
+  not continuous; transitions inside a ramp are not offered.
+- Tested in `SpeedRampTest`.
+
 ## 4. Acceptance status
 
 | Increment | Builds | JVM tests | Undo/redo | Saved/restored | Device-tested |
@@ -175,5 +189,6 @@ transcript editing, voice-quality analysis, clip duplicate/reverse/freeze.
 | Volume keyframes (+drag, video sound) | yes | yes | yes | yes | **no** |
 | Chroma key / soft mask | yes | yes | yes | yes | **no** |
 | Transcript editing | yes | yes | yes | yes (cuts) | **no** |
+| Speed ramps (presets) | yes | yes | yes | yes (parts) | **no** |
 
 UI strings are Russian, matching the rest of the app; there is no resource-based localisation yet.

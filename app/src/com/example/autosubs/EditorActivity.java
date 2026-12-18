@@ -3229,9 +3229,9 @@ public class EditorActivity extends Activity {
     }
 
     private void showVideoMore(final Clip cl, final int idx) {
-        final String[] names = {"Обрезать кадр", idx == 0 ? "Появление" : "Переход перед частью", "Вырезать паузы"};
-        final String[] subs = {cl.hasCrop() ? "Кадр изменён" : "Показать только часть кадра", "Сейчас: " + Trans.NAMES[cl.trans], "Ищу по звуку и показываю, сколько уйдёт"};
-        final int[] ics = {R.drawable.ic_crop, R.drawable.ic_video, R.drawable.ic_cut};
+        final String[] names = {"Обрезать кадр", idx == 0 ? "Появление" : "Переход перед частью", "Вырезать паузы", "Плавная скорость"};
+        final String[] subs = {cl.hasCrop() ? "Кадр изменён" : "Показать только часть кадра", "Сейчас: " + Trans.NAMES[cl.trans], "Ищу по звуку и показываю, сколько уйдёт", "Разгон, торможение, замедление"};
+        final int[] ics = {R.drawable.ic_crop, R.drawable.ic_video, R.drawable.ic_cut, R.drawable.ic_speed};
         Ui.sheet(this, "Видео", ics, names, subs, null, -1, i -> {
             switch (i) {
                 case 0: showCrop(); break;
@@ -3256,9 +3256,45 @@ public class EditorActivity extends Activity {
                     });
                     break;
                 }
-                default: smartPauses();
+                case 2: smartPauses(); break;
+                default: showRampSheet();
             }
         }, true);
+    }
+
+    private void showRampSheet() {
+        int[] ic = new int[SpeedRamp.NAMES.length];
+        java.util.Arrays.fill(ic, R.drawable.ic_speed);
+        Ui.sheet(this, "Плавная скорость", ic, SpeedRamp.NAMES, SpeedRamp.SUBS, null, -1, this::applyRamp);
+    }
+
+    /** Кривая скорости: часть под линией делится на куски с плавно меняющейся скоростью. */
+    private void applyRamp(int preset) {
+        Clip c = clipAt(posUs);
+        if (c == null) return;
+        if (c.durationUs < SpeedRamp.MIN_CLIP_US) {
+            Toast.makeText(this, "Часть слишком короткая для плавной скорости (нужно от 1,2 с)", Toast.LENGTH_LONG).show();
+            return;
+        }
+        player.pause();
+        Project.push();
+        float[] sp = SpeedRamp.plan(preset, c.speed, c.durationUs);
+        int at = Project.clips.indexOf(c);
+        long piece = Math.round(c.srcSpanUs() / (double) sp.length);
+        List<Clip> parts = new ArrayList<>();
+        Clip cur = c;
+        for (int k = 0; k < sp.length - 1; k++) {
+            Clip tail = cur.splitAt(Math.round(piece / (double) cur.speed));
+            parts.add(cur);
+            cur = tail;
+        }
+        parts.add(cur);
+        for (int k = 1; k < parts.size(); k++) Project.clips.add(at + k, parts.get(k));
+        for (int k = 0; k < parts.size(); k++) if (Math.abs(parts.get(k).speed - sp[k]) > 0.001f) parts.get(k).changeSpeed(sp[k]);
+        posUs = offsetOf(parts.get(0));
+        onClipsChanged();
+        showPanel("video");
+        Toast.makeText(this, SpeedRamp.NAMES[preset] + ": часть разделена на " + parts.size() + " кусков с плавной скоростью", Toast.LENGTH_LONG).show();
     }
 
     /** Кнопка «Обработка звука»: показывает текущий режим, по нажатию открывает шторку. */

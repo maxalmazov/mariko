@@ -1134,6 +1134,9 @@ public final class VideoExporter {
     private Ducking ducker;
     private float duck = 1f;
 
+    /** Кадров звука на плавный край у стыка частей (~3 мс). */
+    private static final int EDGE = 128;
+
     private void mixChunk(long pos, int n, RandomAccessFile[] rafs, RandomAccessFile[] arafs,
                           byte[] raw, float[] acc) throws IOException {
         Arrays.fill(acc, 0, n * 2, 0f);
@@ -1167,6 +1170,10 @@ public final class VideoExporter {
             int dst = (int) (a - pos);
             for (int k = 0; k < cnt; k++) {
                 float g = gv[dst + k];
+                // 3 мс плавно на стыках частей: без щелчков на резах и между кусками плавной скорости
+                long fi = a + k - cs, fo = ce - (a + k);
+                if (fi < EDGE) g *= fi / (float) EDGE;
+                else if (fo < EDGE) g *= fo / (float) EDGE;
                 acc[(dst + k) * 2] += s16(raw, k * 4) * g;
                 acc[(dst + k) * 2 + 1] += s16(raw, k * 4 + 2) * g;
             }
