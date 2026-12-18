@@ -115,7 +115,7 @@ public class EditorActivity extends Activity {
     private Sticker selSticker;
     private int stickerPack = 0;
     private int stickerTab = 0;
-    /** Открытый подраздел вкладки «Поверх»: null, "filter" или "motion". */
+    /** Открытый подраздел вкладки «Наложение»: null, "filter" или "motion". */
     private String ovSection = null;
     private boolean forceTop;
     private int filterTab = 0;
@@ -611,14 +611,14 @@ public class EditorActivity extends Activity {
         updatePlayUi();
         List<TourOverlay.Step> st = new ArrayList<>();
         st.add(new TourOverlay.Step("Добро пожаловать в Mariko", "Это короткий тур по редактору. Он займёт пару минут: я подсвечу каждую часть экрана и объясню, что она делает. Можно в любой момент нажать «Пропустить».", null, () -> showToolbar()));
-        st.add(new TourOverlay.Step("Предпросмотр", "Здесь видно результат: субтитры, стикеры, фильтры и окошки «Поверх» уже наложены. Касание — пуск и пауза. Субтитр и стикеры можно двигать пальцем, а двумя пальцами менять размер и поворот.", () -> stageFrameV, null));
+        st.add(new TourOverlay.Step("Предпросмотр", "Здесь видно результат: субтитры, стикеры, фильтры и окошки «Наложение» уже наложены. Касание — пуск и пауза. Субтитр и стикеры можно двигать пальцем, а двумя пальцами менять размер и поворот.", () -> stageFrameV, null));
         st.add(new TourOverlay.Step("Управление", "Слева время с сотыми долями секунды и общая длина. Справа пуск и пауза, а также выбор формата кадра (Reels, квадрат и другие).", () -> controlsV, null));
-        st.add(new TourOverlay.Step("Таймлайн", "Тяните линию времени для перемотки. Края части видео тяните пальцем, чтобы обрезать начало и конец. Удерживайте часть и тяните, чтобы поменять порядок. Ниже идут дорожки субтитров, звука, стикеров и окон «Поверх»: нажмите на элемент, чтобы выбрать его, удерживайте и тяните, чтобы сдвинуть.", () -> timeline, null));
-        st.add(new TourOverlay.Step("Инструменты", "Внизу шесть вкладок: Видео, Субтитры, Звук, Поверх, Стикеры, Фильтры. Сейчас пройдёмся по каждой.", () -> bottomHost, () -> showToolbar()));
+        st.add(new TourOverlay.Step("Таймлайн", "Тяните линию времени для перемотки. Края части видео тяните пальцем, чтобы обрезать начало и конец. Удерживайте часть и тяните, чтобы поменять порядок. Ниже идут дорожки субтитров, звука, стикеров и окон «Наложение»: нажмите на элемент, чтобы выбрать его, удерживайте и тяните, чтобы сдвинуть.", () -> timeline, null));
+        st.add(new TourOverlay.Step("Инструменты", "Внизу шесть вкладок: Видео, Субтитры, Звук, Наложение, Стикеры, Фильтры. Сейчас пройдёмся по каждой.", () -> bottomHost, () -> showToolbar()));
         st.add(new TourOverlay.Step("Видео", "Разрезать часть в месте линии, удалить часть, добавить ещё видео из галереи. Ниже скорость части (от 0,25× до 4×) и «Убрать слова-паразиты». Кнопка со значком списка открывает кадр, переходы между частями и вырезание пауз.", () -> bottomHost, () -> showPanel("video")));
         st.add(new TourOverlay.Step("Субтитры", "Субтитры создаются по голосу без интернета. Добавить, разбить и удалить субтитр можно крупными кнопками. Выберите субтитр на таймлайне: появятся точные время и кнопки сдвига, а края можно тянуть пальцем. Кнопка со значком списка: список всех субтитров, правка всего текста, .srt, сдвиг подсветки слов. Вторая вкладка «Оформление» задаёт шаблоны, подсветку слов, шрифт, цвет, фон, обводку и позицию.", () -> bottomHost, () -> showPanel("captions")));
         st.add(new TourOverlay.Step("Звук", "Добавьте музыку из файла или запишите голос с микрофоном (с паузой). Дорожки идут списком, выбранная подсвечена. Для каждой настраиваются громкость, обработка звука (чистый голос, бас и другое), повтор до конца видео и приглушение звука видео. Дорожку можно двигать по таймлайну.", () -> bottomHost, () -> showPanel("sound")));
-        st.add(new TourOverlay.Step("Поверх", "Второе видео маленьким окошком поверх основного: реакция, лицо в углу, вставка. Двигайте его по кадру, меняйте форму и размер, обрезайте и разрезайте на таймлайне. Кнопка со значком списка: фильтры, скорость, кадр и движение.", () -> bottomHost, () -> showPanel("overlay")));
+        st.add(new TourOverlay.Step("Наложение", "Второе видео маленьким окошком поверх основного: реакция, лицо в углу, вставка. Двигайте его по кадру, меняйте форму и размер, обрезайте и разрезайте на таймлайне. Кнопка со значком списка: фильтры, скорость, кадр и движение.", () -> bottomHost, () -> showPanel("overlay")));
         st.add(new TourOverlay.Step("Стикеры", "Библиотека: наборы по темам и анимированные стикеры, они двигаются сами. Свои картинки и GIF добавляются во вкладке «Мои / GIF». После выбора открывается «Настройка»: время показа, анимация, размер, прозрачность и движение по ключевым точкам.", () -> bottomHost, () -> showPanel("stickers")));
         st.add(new TourOverlay.Step("Фильтры", "Цветовые фильтры и «Стилизация» (комикс, эскиз, неон и другие). Ползунок регулирует силу. Переключатель «Для всех частей» применяет фильтр ко всему видео.", () -> bottomHost, () -> showPanel("filters")));
         st.add(new TourOverlay.Step("Верхняя панель", "Название проекта открывает список проектов: можно вести несколько, создавать новые и сохранять черновики. Стрелки отменяют и повторяют действия. Кнопка с видео делает «Проверку»: быстрый черновик в низком качестве. Шестерёнка — настройки и это руководство. Розовая стрелка вниз — экспорт: сохраняет готовое видео.", () -> topBar, () -> showToolbar()));
@@ -1108,7 +1108,7 @@ public class EditorActivity extends Activity {
         row.addView(Ui.toolItem(this, R.drawable.ic_video, "Видео", v -> showPanel("video")), new LinearLayout.LayoutParams(0, -2, 1));
         row.addView(Ui.toolItem(this, R.drawable.ic_text, "Субтитры", v -> showPanel("captions")), new LinearLayout.LayoutParams(0, -2, 1));
         row.addView(Ui.toolItem(this, R.drawable.ic_music, "Звук", v -> showPanel("sound")), new LinearLayout.LayoutParams(0, -2, 1));
-        row.addView(Ui.toolItem(this, R.drawable.ic_overlay, "Поверх", v -> showPanel("overlay")), new LinearLayout.LayoutParams(0, -2, 1));
+        row.addView(Ui.toolItem(this, R.drawable.ic_overlay, "Наложение", v -> showPanel("overlay")), new LinearLayout.LayoutParams(0, -2, 1));
         row.addView(Ui.toolItem(this, R.drawable.ic_sticker, "Стикеры", v -> showPanel("stickers")), new LinearLayout.LayoutParams(0, -2, 1));
         row.addView(Ui.toolItem(this, R.drawable.ic_filter, "Фильтры", v -> showPanel("filters")), new LinearLayout.LayoutParams(0, -2, 1));
         bottomHost.addView(row);
@@ -1179,7 +1179,7 @@ public class EditorActivity extends Activity {
             case "captions": title = "Субтитры"; content = withSubTabs(buildCaptionsPanel(), 0); break;
             case "style": title = "Субтитры"; content = withSubTabs(buildStylePanel(), 1); break;
             case "stickers": title = "Стикеры"; content = buildStickersPanel(); break;
-            case "overlay": title = "Видео поверх"; content = buildOverlayPanel(); break;
+            case "overlay": title = "Наложение"; content = buildOverlayPanel(); break;
             case "filters": title = "Фильтры"; content = buildFiltersPanel(); break;
             default: title = "Звук"; content = buildSoundPanel(); break;
         }
@@ -1191,7 +1191,7 @@ public class EditorActivity extends Activity {
         head.setGravity(Gravity.CENTER_VERTICAL);
         String act = "style".equals(name) ? "captions" : "trim".equals(name) ? "video" : name;
         String[] keys = {"video", "captions", "sound", "overlay", "stickers", "filters"};
-        String[] labels = {"Видео", "Субтитры", "Звук", "Поверх", "Стикеры", "Фильтры"};
+        String[] labels = {"Видео", "Субтитры", "Звук", "Наложение", "Стикеры", "Фильтры"};
         int[] icons = {R.drawable.ic_video, R.drawable.ic_text, R.drawable.ic_music, R.drawable.ic_overlay, R.drawable.ic_sticker, R.drawable.ic_filter};
         for (int i = 0; i < keys.length; i++) {
             final String k = keys[i];
@@ -2311,7 +2311,7 @@ public class EditorActivity extends Activity {
         for (AudioItem x : Project.audios) if (x.video) ovs.add(x);
         if (ovs.isEmpty()) {
             col.addView(Ui.text(this, "Добавьте второе видео в маленьком окошке поверх основного: реакция, лицо в углу, вставка. Его можно двигать, менять форму и размер, обрезать, разрезать, ускорять и накладывать фильтры.", 13, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 6, 0, 10));
-            col.addView(Ui.primaryButton(this, "Добавить видео из галереи", v -> pickOverlay()), Ui.lp(this, -1, Ui.dp(this, 46), 0, 0, 0, 4));
+            col.addView(addOverlayCard(), Ui.lp(this, -1, -2, 0, 0, 0, 4));
             return col;
         }
         if (selAudio != null && !selAudio.video) selAudio = null;
@@ -2322,13 +2322,14 @@ public class EditorActivity extends Activity {
         }
         final AudioItem a = selAudio;
         final Sticker st = overlaySticker(a);
-        LinearLayout pick = new LinearLayout(this);
-        for (int i = 0; i < ovs.size(); i++) {
-            final AudioItem o = ovs.get(i);
-            pick.addView(Ui.chip(this, "Окошко " + (i + 1), o == a, v -> selectOverlay(o)), Ui.lp(this, -2, -2, 0, 0, 6, 0));
+        if (ovSection == null) {   // выбор наложения — карточками, как дорожки во вкладке «Звук»
+            col.addView(section("Наложения"));
+            for (int i = 0; i < ovs.size(); i++) {
+                final AudioItem o = ovs.get(i);
+                col.addView(overlayCard(o, i + 1, o == a), Ui.lp(this, -1, -2, 0, 6, 0, 0));
+            }
+            col.addView(addOverlayCard(), Ui.lp(this, -1, -2, 0, 6, 0, 4));
         }
-        pick.addView(Ui.chip(this, "+ Добавить", false, v -> pickOverlay()));
-        col.addView(Ui.hscroll(this, pick), Ui.lp(this, -1, -2, 0, 2, 0, 4));
         if (st == null) return col;
         if (ovSection != null) {
             LinearLayout hd = new LinearLayout(this);
@@ -2353,7 +2354,7 @@ public class EditorActivity extends Activity {
                     timeline.refreshLanes();
                 }), bigAction(R.drawable.ic_delete, "Удалить", true, v -> deleteOverlay(a))));
 
-        col.addView(section("Окошко"));
+        col.addView(section("Вид"));
         if (StickerStore.isOverlay(st.key)) {
             String[] nm = {"Прямоуг.", "Скруглённое", "Круг"};
             col.addView(Ui.segmented(this, nm, StickerStore.overlayShape(st.key), qq -> {
@@ -3100,6 +3101,48 @@ public class EditorActivity extends Activity {
     }
 
     /** Карточка дорожки: выбранная подсвечена рамкой и галочкой. */
+    private android.graphics.drawable.GradientDrawable cardBg(boolean sel) {
+        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+        g.setColor(sel ? (Ui.ACCENT & 0x00FFFFFF) | 0x33000000 : Ui.SURFACE2);
+        g.setCornerRadius(Ui.dp(this, 16));
+        if (sel) g.setStroke(Ui.dp(this, 2), Ui.ACCENT);
+        return g;
+    }
+
+    /** Карточка наложения: значок, название, место на таймлайне, галочка у выбранного. */
+    private View overlayCard(final AudioItem a, int n, boolean sel) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(Ui.dp(this, 56));
+        row.setBackground(cardBg(sel));
+        row.setPadding(Ui.dp(this, 12), Ui.dp(this, 6), Ui.dp(this, 12), Ui.dp(this, 6));
+        row.addView(Ui.icon(this, R.drawable.ic_overlay, 22, sel ? Ui.ACCENT : Ui.TEXT2), Ui.lp(this, Ui.dp(this, 22), Ui.dp(this, 22), 0, 0, 12, 0));
+        LinearLayout tx = new LinearLayout(this);
+        tx.setOrientation(LinearLayout.VERTICAL);
+        TextView nm = Ui.text(this, "Наложение " + n + (a.name != null ? " · " + shortName(a.name) : ""), 15, Ui.TEXT, sel);
+        nm.setSingleLine();
+        nm.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        tx.addView(nm);
+        tx.addView(Ui.text(this, Ui.fmtHund(a.startUs) + " – " + Ui.fmtHund(a.startUs + a.durUs) + " · " + Ui.fmtClock(a.durUs), 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 2, 0, 0));
+        row.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
+        if (sel) row.addView(Ui.icon(this, R.drawable.ic_check, 22, Ui.ACCENT));
+        row.setOnClickListener(v -> selectOverlay(a));
+        row.setContentDescription("Наложение " + n + (sel ? ", выбрано" : ""));
+        return row;
+    }
+
+    private View addOverlayCard() {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(Ui.dp(this, 48));
+        row.setBackground(cardBg(false));
+        row.setPadding(Ui.dp(this, 12), Ui.dp(this, 6), Ui.dp(this, 12), Ui.dp(this, 6));
+        row.addView(Ui.icon(this, R.drawable.ic_add, 22, Ui.ACCENT), Ui.lp(this, Ui.dp(this, 22), Ui.dp(this, 22), 0, 0, 12, 0));
+        row.addView(Ui.text(this, "Добавить наложение", 15, Ui.ACCENT, true), new LinearLayout.LayoutParams(0, -2, 1));
+        row.setOnClickListener(v -> pickOverlay());
+        return row;
+    }
+
     private View trackCard(final AudioItem a) {
         boolean sel = a == selAudio;
         LinearLayout row = new LinearLayout(this);
