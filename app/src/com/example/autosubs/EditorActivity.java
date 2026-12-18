@@ -617,7 +617,7 @@ public class EditorActivity extends Activity {
         st.add(new TourOverlay.Step("Управление", "Слева время с сотыми долями секунды и общая длина. Справа пуск и пауза, а также выбор формата кадра (Reels, квадрат и другие).", () -> controlsV, null));
         st.add(new TourOverlay.Step("Таймлайн", "Тяните линию времени для перемотки. Края части видео тяните пальцем, чтобы обрезать начало и конец. Удерживайте часть и тяните, чтобы поменять порядок. Ниже идут дорожки субтитров, звука, стикеров и окон «Наложение»: нажмите на элемент, чтобы выбрать его, удерживайте и тяните, чтобы сдвинуть.", () -> timeline, null));
         st.add(new TourOverlay.Step("Инструменты", "Внизу шесть вкладок: Видео, Субтитры, Звук, Наложение, Стикеры, Фильтры. Сейчас пройдёмся по каждой.", () -> bottomHost, () -> showToolbar()));
-        st.add(new TourOverlay.Step("Видео", "Разрезать часть в месте линии, удалить часть, добавить ещё видео из галереи. Ниже скорость части (от 0,25× до 4×) и «Убрать слова-паразиты». Кнопка со значком списка открывает кадр, переходы между частями и вырезание пауз.", () -> bottomHost, () -> showPanel("video")));
+        st.add(new TourOverlay.Step("Видео", "Разрезать часть в месте линии, удалить часть, добавить ещё видео из галереи. Ниже скорость части (от 0,25× до 4×), «Убрать слова-паразиты» и «Монтаж по тексту»: выделите слова — они вырежутся из видео. Кнопка со значком списка открывает кадр, переходы между частями и вырезание пауз.", () -> bottomHost, () -> showPanel("video")));
         st.add(new TourOverlay.Step("Субтитры", "Субтитры создаются по голосу без интернета. Добавить, разбить и удалить субтитр можно крупными кнопками. Выберите субтитр на таймлайне: появятся точные время и кнопки сдвига, а края можно тянуть пальцем. Кнопка со значком списка: список всех субтитров, правка всего текста, .srt, сдвиг подсветки слов. Вторая вкладка «Оформление» задаёт шаблоны, подсветку слов, шрифт, цвет, фон, обводку и позицию.", () -> bottomHost, () -> showPanel("captions")));
         st.add(new TourOverlay.Step("Звук", "Добавьте музыку из файла или запишите голос с микрофоном (с паузой). Дорожки идут списком, выбранная подсвечена. Для каждой настраиваются громкость, обработка звука (чистый голос, бас и другое), повтор до конца видео и приглушение звука видео. Дорожку можно двигать по таймлайну.", () -> bottomHost, () -> showPanel("sound")));
         st.add(new TourOverlay.Step("Наложение", "Второе видео маленьким окошком поверх основного: реакция, лицо в углу, вставка. Двигайте его по кадру, меняйте форму и размер, обрезайте и разрезайте на таймлайне. Кнопка со значком списка: фильтры, скорость, кадр и движение.", () -> bottomHost, () -> showPanel("overlay")));
@@ -1261,7 +1261,8 @@ public class EditorActivity extends Activity {
                 bigAction(R.drawable.ic_delete, "Удалить часть", true, v -> deleteClipAtPos()),
                 bigAction(R.drawable.ic_add, "Добавить видео", false, v -> pickVideo())), Ui.lp(this, -1, -2, 0, 10, 0, 0));
         col.addView(tiles(bigAction(R.drawable.ic_speed, "Скорость " + spd(cl.speed), false, v -> showSpeedSheet(cl.speed, k -> setSpeed(SPEEDS[k]))),
-                bigAction(R.drawable.ic_text, "Убрать слова-паразиты", false, v -> smartFillers())), Ui.lp(this, -1, -2, 0, 8, 0, 0));
+                bigAction(R.drawable.ic_text, "Убрать слова-паразиты", false, v -> smartFillers()),
+                bigAction(R.drawable.ic_cut, "Монтаж по тексту", false, v -> showTranscriptEditor())), Ui.lp(this, -1, -2, 0, 8, 0, 0));
         col.addView(Ui.actionChip(this, R.drawable.ic_list, "Кадр, переходы, вырезать паузы…", false, v -> showVideoMore(cl, idx)), Ui.lp(this, -1, -2, 0, 10, 0, 0));
         hint("hintSplit", "Края выделенной части на таймлайне можно тянуть пальцем — так обрезаются начало и конец.");
         return col;
@@ -1368,6 +1369,119 @@ public class EditorActivity extends Activity {
     }
 
     private java.util.Set<String> pendingFillers;
+    private Runnable pendingTextEdit;
+
+    /** Монтаж по тексту: слова субтитров плиткой, выделенные вырезаются из видео вместе со звуком. */
+    private void showTranscriptEditor() {
+        if (cueCount() == 0) {
+            Toast.makeText(this, "Сначала создайте субтитры: монтаж идёт по их тексту", Toast.LENGTH_LONG).show();
+            return;
+        }
+        player.pause();
+        updatePlayUi();
+        final List<Clip> snap = new ArrayList<>(Project.clips);
+        final boolean[][][] sel = new boolean[snap.size()][][];
+        final TextView[][][] views = new TextView[snap.size()][][];
+        final android.app.Dialog d = Ui.fullDialog(this);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(Ui.dp(this, 12), Ui.dp(this, 8), Ui.dp(this, 12), Ui.dp(this, 12));
+        LinearLayout hd = new LinearLayout(this);
+        hd.setGravity(Gravity.CENTER_VERTICAL);
+        hd.addView(Ui.iconButton(this, R.drawable.ic_back, Ui.TEXT, v -> d.dismiss()));
+        hd.addView(Ui.text(this, "Монтаж по тексту", 18, Ui.TEXT, true), new LinearLayout.LayoutParams(0, -2, 1));
+        root.addView(hd);
+        root.addView(Ui.text(this, "Нажмите на слова, которые нужно убрать из видео. Удерживайте слово — выделится всё от прошлого нажатого до него.", 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 4, 2, 4, 8));
+        android.widget.ScrollView sv = new android.widget.ScrollView(this);
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        sv.addView(body);
+        root.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        final TextView cutBtn = Ui.primaryButton(this, "Выделите слова", null);
+        final int[] anchor = {-1, -1, -1};
+        final Runnable[] refresh = new Runnable[1];
+        refresh[0] = () -> {
+            int n = 0;
+            long len = 0;
+            for (int ci = 0; ci < snap.size(); ci++) {
+                n += TranscriptCut.count(sel[ci]);
+                for (SmartCut.Range r : TranscriptCut.ranges(snap.get(ci).cues, sel[ci])) len += r.b - r.a;
+                for (int i = 0; i < views[ci].length; i++) for (int k = 0; k < views[ci][i].length; k++) {
+                    TextView tv = views[ci][i][k];
+                    boolean on = sel[ci][i][k];
+                    tv.setBackground(on ? Ui.round(this, (Ui.ACCENT & 0x00FFFFFF) | 0x55000000, 8) : null);
+                    tv.setTextColor(on ? Ui.TEXT2 : Ui.TEXT);
+                    tv.setPaintFlags(on ? tv.getPaintFlags() | android.graphics.Paint.STRIKE_THRU_TEXT_FLAG : tv.getPaintFlags() & ~android.graphics.Paint.STRIKE_THRU_TEXT_FLAG);
+                }
+            }
+            cutBtn.setText(n == 0 ? "Выделите слова" : "Вырезать: " + n + " сл. · " + String.format(Locale.ROOT, "%.1f", len / 1e6) + " с");
+            cutBtn.setEnabled(n > 0);
+            cutBtn.setAlpha(n > 0 ? 1f : 0.5f);
+        };
+        long off = 0;
+        for (int ci = 0; ci < snap.size(); ci++) {
+            Clip c = snap.get(ci);
+            sel[ci] = new boolean[c.cues.size()][];
+            views[ci] = new TextView[c.cues.size()][];
+            if (snap.size() > 1) body.addView(section("Часть " + (ci + 1)));
+            for (int i = 0; i < c.cues.size(); i++) {
+                Cue q = c.cues.get(i);
+                String[] w = Cue.words(q.text);
+                sel[ci][i] = new boolean[w.length];
+                views[ci][i] = new TextView[w.length];
+                body.addView(Ui.text(this, Ui.fmtClock(off + q.startUs), 11, Ui.TEXT2, false), Ui.lp(this, -2, -2, 4, 8, 0, 2));
+                FlowLayout fl = new FlowLayout(this, Ui.dp(this, 2), Ui.dp(this, 2));
+                for (int k = 0; k < w.length; k++) {
+                    final int fci = ci, fi = i, fk = k;
+                    TextView tv = Ui.text(this, w[k], 16, Ui.TEXT, false);
+                    tv.setPadding(Ui.dp(this, 5), Ui.dp(this, 4), Ui.dp(this, 5), Ui.dp(this, 4));
+                    tv.setOnClickListener(v -> {
+                        sel[fci][fi][fk] = !sel[fci][fi][fk];
+                        anchor[0] = fci; anchor[1] = fi; anchor[2] = fk;
+                        refresh[0].run();
+                    });
+                    tv.setOnLongClickListener(v -> {
+                        if (anchor[0] == fci) {   // диапазон внутри одной части: от прошлого нажатого до этого
+                            int a1 = anchor[1], a2 = anchor[2], b1 = fi, b2 = fk;
+                            if (a1 > b1 || (a1 == b1 && a2 > b2)) { int t = a1; a1 = b1; b1 = t; t = a2; a2 = b2; b2 = t; }
+                            for (int ii = a1; ii <= b1; ii++)
+                                for (int kk = ii == a1 ? a2 : 0; kk <= (ii == b1 ? b2 : sel[fci][ii].length - 1); kk++) sel[fci][ii][kk] = true;
+                        } else {
+                            sel[fci][fi][fk] = true;
+                        }
+                        anchor[0] = fci; anchor[1] = fi; anchor[2] = fk;
+                        v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+                        refresh[0].run();
+                        return true;
+                    });
+                    views[ci][i][k] = tv;
+                    fl.addView(tv);
+                }
+                body.addView(fl, new LinearLayout.LayoutParams(-1, -2));
+            }
+            off += c.durationUs;
+        }
+        bar.addView(Ui.chip(this, "Снять выделение", false, v -> {
+            for (boolean[][] a : sel) for (boolean[] r : a) java.util.Arrays.fill(r, false);
+            refresh[0].run();
+        }));
+        bar.addView(cutBtn, Ui.lp(this, 0, Ui.dp(this, 46), 10, 0, 0, 0, 1f));
+        cutBtn.setOnClickListener(v -> {
+            final List<List<SmartCut.Range>> found = new ArrayList<>();
+            for (int ci = 0; ci < snap.size(); ci++) found.add(TranscriptCut.ranges(snap.get(ci).cues, sel[ci]));
+            pendingTextEdit = () -> {
+                for (int ci = 0; ci < snap.size(); ci++) TranscriptCut.removeWords(snap.get(ci).cues, sel[ci]);
+            };
+            d.dismiss();
+            confirmCuts(snap, found, "слов");
+        });
+        root.addView(bar, Ui.lp(this, -1, -2, 0, 8, 0, 0));
+        refresh[0].run();
+        d.setContentView(root);
+        d.show();
+    }
 
     private void confirmCuts(final List<Clip> snap, final List<List<SmartCut.Range>> found, final String what) {
         long total = 0;
@@ -1381,6 +1495,7 @@ public class EditorActivity extends Activity {
         }
         if (n == 0) {
             pendingFillers = null;
+            pendingTextEdit = null;
             Toast.makeText(this, "Ничего подходящего не нашла", Toast.LENGTH_LONG).show();
             return;
         }
@@ -1389,13 +1504,17 @@ public class EditorActivity extends Activity {
                 .setMessage("Уйдёт " + String.format(Locale.ROOT, "%.1f", total / 1e6) + " с из " + Ui.fmtClock(all)
                         + " (" + Math.round(total * 100f / Math.max(1, all)) + "%). Звук и субтитры сдвинутся сами; музыку, голос и стикеры я тоже подтяну.")
                 .setPositiveButton("Вырезать", (d, w) -> applyCuts(snap, norm))
-                .setNegativeButton("Не надо", (d, w) -> pendingFillers = null).show();
+                .setNegativeButton("Не надо", (d, w) -> { pendingFillers = null; pendingTextEdit = null; }).show();
     }
 
     /** Вырезает диапазоны (время внутри каждой части) и подтягивает дорожки и стикеры. */
     private void applyCuts(List<Clip> snap, List<List<SmartCut.Range>> cuts) {
         player.pause();
         Project.push();
+        if (pendingTextEdit != null) {   // монтаж по тексту: слова убираются из субтитров в том же шаге отмены
+            pendingTextEdit.run();
+            pendingTextEdit = null;
+        }
         // слова-паразиты убираем из текста до резки
         if (pendingFillers != null) {
             for (Clip c : snap) {

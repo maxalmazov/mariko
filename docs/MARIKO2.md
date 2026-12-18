@@ -147,6 +147,19 @@ transcript editing, voice-quality analysis, clip duplicate/reverse/freeze.
   a GPU. Not yet: eyedropper from the frame, free-form/linear masks, mask keyframes.
 - Tested in `KeyingTest`.
 
+### Transcript-based editing (4.9.13, P3)
+- Video tab → «Монтаж по тексту»: full-screen transcript, words as tappable chips grouped by
+  subtitle line. Tap toggles a word; long-press selects everything from the last tapped word
+  (within one clip). The button shows the word count and the seconds that will go.
+- `TranscriptCut.ranges`: a word runs to the next word's start (last word: to the line end, capped
+  by an estimate), minimum 160 ms, neighbouring ranges closer than 250 ms merge.
+- Cutting reuses the smart-cut path (`confirmCuts` → `applyCuts`): ripple of tracks/stickers,
+  subtitle split, one undo step; the selected words are removed from the subtitle text inside the
+  same undo step.
+- Accuracy depends on word timings from recognition; imported .srt has estimated word times.
+- Not yet: playing a selection before cutting, selection across clips by long-press.
+- Tested in `TranscriptCutTest`.
+
 ## 4. Acceptance status
 
 | Increment | Builds | JVM tests | Undo/redo | Saved/restored | Device-tested |
@@ -161,5 +174,6 @@ transcript editing, voice-quality analysis, clip duplicate/reverse/freeze.
 | Colour correction | yes | yes | yes | yes | **no** |
 | Volume keyframes (+drag, video sound) | yes | yes | yes | yes | **no** |
 | Chroma key / soft mask | yes | yes | yes | yes | **no** |
+| Transcript editing | yes | yes | yes | yes (cuts) | **no** |
 
 UI strings are Russian, matching the rest of the app; there is no resource-based localisation yet.
