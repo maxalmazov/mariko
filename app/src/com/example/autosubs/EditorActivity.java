@@ -527,17 +527,18 @@ public class EditorActivity extends Activity {
         timeline.showWave = sp.getBoolean("tlWave", true);
         timeline.showSpeech = sp.getBoolean("tlSpeech", true);
         timeline.snapOn = sp.getBoolean("tlSnap", true);
+        timeline.showBeats = sp.getBoolean("tlBeats", true);
     }
 
     /** Переключатели видимости: волна звука, разметка речи, прилипание. */
     private void showTimelineOptions() {
-        final String[] keys = {"tlWave", "tlSpeech", "tlSnap"};
-        final boolean[] on = {timeline.showWave, timeline.showSpeech, timeline.snapOn};
-        String[] names = {"Волна звука", "Паузы и слова-паразиты", "Прилипание к краям"};
-        String[] subs = new String[3];
-        String[] hints = {"на частях видео и дорожках", "красным — паузы от 0,7 с, оранжевым — «э-э», «типа»…", "к стыкам частей, линии и другим элементам"};
-        for (int i = 0; i < 3; i++) subs[i] = (on[i] ? "Включено · " : "Выключено · ") + hints[i];
-        int[] icons = {R.drawable.ic_music, R.drawable.ic_text, R.drawable.ic_cut};
+        final String[] keys = {"tlWave", "tlSpeech", "tlSnap", "tlBeats"};
+        final boolean[] on = {timeline.showWave, timeline.showSpeech, timeline.snapOn, timeline.showBeats};
+        String[] names = {"Волна звука", "Паузы и слова-паразиты", "Прилипание к краям", "Доли музыки"};
+        String[] subs = new String[4];
+        String[] hints = {"на частях видео и дорожках", "красным — паузы от 0,7 с, оранжевым — «э-э», «типа»…", "к стыкам частей, линии и другим элементам", "жёлтые точки на музыке, к ним тоже прилипает"};
+        for (int i = 0; i < 4; i++) subs[i] = (on[i] ? "Включено · " : "Выключено · ") + hints[i];
+        int[] icons = {R.drawable.ic_music, R.drawable.ic_text, R.drawable.ic_cut, R.drawable.ic_speed};
         Ui.sheet(this, "Таймлайн", icons, names, subs, null, -1, k -> {
             getSharedPreferences("ui", MODE_PRIVATE).edit().putBoolean(keys[k], !on[k]).apply();
             loadTimelineOptions();

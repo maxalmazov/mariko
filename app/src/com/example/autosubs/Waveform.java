@@ -47,6 +47,7 @@ final class Waveform {
         LOADING.computeIfAbsent(k, key -> POOL.submit(() -> {
             try {
                 WaveData d = load(uri, key);
+                if (d != null) d.beats = Beats.detect(d);   // доли — по той же огибающей, отдельного декодирования нет
                 if (d == null) NONE.add(key);
                 else {
                     MEM.put(key, d);

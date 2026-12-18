@@ -602,6 +602,7 @@ public class TimelineView extends View {
             cv.save();
             cv.clipRect(r);
             if (showWave) drawWave(cv, Waveform.get(a.uri), r, x0, a.inUs, a.speed, a.loop ? a.durUs : 0, 0x66FFFFFF, false);
+            if (showBeats && Ducking.applies(a)) drawBeats(cv, a, r, x0, total);
             if (a.fadeInUs > 0 || a.fadeOutUs > 0) {   // появление/затухание — затемнённые клинья по краям
                 p.setColor(0x66000000);
                 fadePath.reset();
@@ -1085,6 +1086,44 @@ public class TimelineView extends View {
         invalidate();
     }
 
+    /** Доли музыки: отметки на дорожке и цели прилипания. */
+    boolean showBeats = true;
+
+    /** Перебирает доли дорожки a во времени таймлайна в окне [from, to] (с учётом обрезки, скорости и повтора). */
+    private int forBeats(AudioItem a, long total, long from, long to, java.util.function.LongPredicate out) {
+        WaveData wd = Waveform.get(a.uri);
+        if (wd == null || wd.beats.length == 0) return 0;
+        long[] b = wd.beats;
+        long len = a.loop ? a.durUs : a.endUs(total) - a.startUs;
+        if (len <= 0) return 0;
+        long end = a.endUs(total);
+        int n = 0;
+        for (long rep = a.startUs; rep < end && rep <= to; rep += len) {
+            for (long s : b) {
+                long t = rep + (long) ((s - a.inUs) / (double) a.speed);
+                if (t < rep || t >= Math.min(end, rep + len)) continue;
+                if (t < from) continue;
+                if (t > to) break;
+                n++;
+                if (!out.test(t)) return n;
+            }
+            if (!a.loop) break;
+        }
+        return n;
+    }
+
+    private void drawBeats(Canvas cv, AudioItem a, RectF lane, float x0, long total) {
+        long from = (long) (posUs - getWidth() / 2f / pxPerSec * 1e6f), to = (long) (posUs + getWidth() / 2f / pxPerSec * 1e6f);
+        // при сильном отдалении доли сливаются — не рисуем
+        if (pxPerSec < 12 * dp) return;
+        p.setColor(0xCCFFE14D);
+        forBeats(a, total, from, to, t -> {
+            float x = xOf(t);
+            cv.drawCircle(x, lane.top + 3 * dp, 1.6f * dp, p);
+            return true;
+        });
+    }
+
     /** Прилипание к краям: начало и конец видео, стыки частей, линия воспроизведения, края других элементов. */
     boolean snapOn = true;
     private long snapLineUs = -1;
@@ -1102,6 +1141,19 @@ public class TimelineView extends View {
         for (Clip c : Project.clips) { off += c.durationUs; n = addTg(n, off); }
         for (AudioItem a : Project.audios) if (a != self) { n = addTg(n, a.startUs); n = addTg(n, a.endUs(tot)); }
         for (Sticker s : Project.stickers) if (s != self) { n = addTg(n, s.startUs); n = addTg(n, s.endUs); }
+        if (showBeats) {   // доли музыки рядом с перетаскиваемым элементом
+            long win = (long) (getWidth() / pxPerSec * 1e6f);
+            for (AudioItem a : Project.audios) {
+                if (a == self || !Ducking.applies(a)) continue;
+                final int[] nn = {n};
+                forBeats(a, tot, start - win, start + len + win, t -> {
+                    if (nn[0] > 2000) return false;
+                    nn[0] = addTg(nn[0], t);
+                    return true;
+                });
+                n = nn[0];
+            }
+        }
         long tol = (long) (10 * dp / pxPerSec * 1e6f);
         TimelineSnap.snapRange(start, len, snapTg, n, tol, snapOut);
         if (snapOut[1] >= 0 && snapOut[1] != snapLineUs) performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
