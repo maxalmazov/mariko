@@ -448,6 +448,7 @@ public class EditorActivity extends Activity {
         tlWrap.addView(timeline, new FrameLayout.LayoutParams(-1, -2));
         root.addView(tlWrap, new LinearLayout.LayoutParams(-1, -2));
         applyTimelineSize(getSharedPreferences("ui", MODE_PRIVATE).getInt("tlSize", 1), false);
+        loadTimelineOptions();
 
         // --- нижняя область: инструменты / панели
         bottomHost = new FrameLayout(this);
@@ -521,6 +522,30 @@ public class EditorActivity extends Activity {
 
     private View gripView;
 
+    private void loadTimelineOptions() {
+        android.content.SharedPreferences sp = getSharedPreferences("ui", MODE_PRIVATE);
+        timeline.showWave = sp.getBoolean("tlWave", true);
+        timeline.showSpeech = sp.getBoolean("tlSpeech", true);
+        timeline.snapOn = sp.getBoolean("tlSnap", true);
+    }
+
+    /** Переключатели видимости: волна звука, разметка речи, прилипание. */
+    private void showTimelineOptions() {
+        final String[] keys = {"tlWave", "tlSpeech", "tlSnap"};
+        final boolean[] on = {timeline.showWave, timeline.showSpeech, timeline.snapOn};
+        String[] names = {"Волна звука", "Паузы и слова-паразиты", "Прилипание к краям"};
+        String[] subs = new String[3];
+        String[] hints = {"на частях видео и дорожках", "красным — паузы от 0,7 с, оранжевым — «э-э», «типа»…", "к стыкам частей, линии и другим элементам"};
+        for (int i = 0; i < 3; i++) subs[i] = (on[i] ? "Включено · " : "Выключено · ") + hints[i];
+        int[] icons = {R.drawable.ic_music, R.drawable.ic_text, R.drawable.ic_cut};
+        Ui.sheet(this, "Таймлайн", icons, names, subs, null, -1, k -> {
+            getSharedPreferences("ui", MODE_PRIVATE).edit().putBoolean(keys[k], !on[k]).apply();
+            loadTimelineOptions();
+            timeline.invalidate();
+            showTimelineOptions();   // остаёмся в шторке, видно новое состояние
+        });
+    }
+
     /**
      * Ручка над таймлайном: потянуть вверх — дорожки крупнее (меньше превью), вниз — компактнее,
      * нажатие переключает по кругу. Позиция и выбор при этом не меняются.
@@ -567,7 +592,15 @@ public class EditorActivity extends Activity {
         });
         g.setContentDescription(TL_NAMES[tlSize] + ". Потяните вверх или вниз, чтобы изменить");
         gripView = g;
-        return g;
+        // справа — что показывать на таймлайне
+        FrameLayout wrap = new FrameLayout(this);
+        wrap.addView(g, new FrameLayout.LayoutParams(-1, -1));
+        ImageView opt = Ui.iconButton(this, R.drawable.ic_settings, Ui.TEXT2, v -> showTimelineOptions());
+        opt.setContentDescription("Что показывать на таймлайне");
+        int pp = Ui.dp(this, 3);
+        opt.setPadding(pp, pp, pp, pp);
+        wrap.addView(opt, new FrameLayout.LayoutParams(Ui.dp(this, 36), Ui.dp(this, 20), Gravity.END | Gravity.CENTER_VERTICAL));
+        return wrap;
     }
 
     /** Интерактивный тур по редактору. */

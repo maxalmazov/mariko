@@ -217,6 +217,59 @@ public class TimelineView extends View {
         return getWidth() / 2f + (us - posUs) * pxPerSec / 1e6f;
     }
 
+    /** Разметка речи на дорожке субтитров: паузы (по промежуткам между субтитрами) и слова-паразиты. */
+    boolean showSpeech = true;
+    static final long PAUSE_US = 700_000;
+    private long speechSig = Long.MIN_VALUE;
+    private final ArrayList<long[]> pauses = new ArrayList<>(), fillers = new ArrayList<>();
+    private static final java.util.Set<String> STRONG = new java.util.HashSet<>(java.util.Arrays.asList(SmartCut.FILLERS));
+
+    /** Пересчитывает разметку, только когда изменились субтитры или части (дёшево сверяется каждый кадр). */
+    private void updateSpeechMarks() {
+        long sig = 17;
+        for (Clip c : Project.clips) {
+            sig = sig * 31 + c.durationUs + c.cues.size();
+            for (Cue q : c.cues) sig = sig * 31 + q.startUs + q.endUs * 7 + q.text.hashCode();
+        }
+        if (sig == speechSig) return;
+        speechSig = sig;
+        pauses.clear();
+        fillers.clear();
+        long off = 0;
+        for (Clip c : Project.clips) {
+            long prevEnd = -1;
+            for (Cue q : c.cues) {
+                if (prevEnd >= 0 && q.startUs - prevEnd >= PAUSE_US) pauses.add(new long[]{off + prevEnd, off + q.startUs});
+                prevEnd = Math.max(prevEnd, q.endUs);
+            }
+            for (SmartCut.Hit h : SmartCut.findFillers(c.cues, STRONG)) fillers.add(new long[]{off + h.startUs, off + h.endUs});
+            off += c.durationUs;
+        }
+    }
+
+    private void drawSpeechMarks(Canvas cv, int w) {
+        updateSpeechMarks();
+        float top = subY(), bot = subY() + subH();
+        for (long[] pz : pauses) {
+            float x0 = xOf(pz[0]), x1 = xOf(pz[1]);
+            if (x1 < 0 || x0 > w) continue;
+            r.set(x0 + 2 * dp, top + subH() * 0.3f, x1 - 2 * dp, bot - subH() * 0.3f);
+            if (r.width() < 2 * dp) continue;
+            p.setColor(0x26FF5A5A);
+            cv.drawRoundRect(r, 4 * dp, 4 * dp, p);
+            if (r.width() > 44 * dp) {
+                tp.setColor(0x99FF8A8A);
+                cv.drawText("пауза " + String.format(java.util.Locale.ROOT, "%.1f", (pz[1] - pz[0]) / 1e6).replace('.', ',') + " с", r.left + 4 * dp, r.centerY() + 4 * dp, tp);
+            }
+        }
+        p.setColor(0xFFFFA928);
+        for (long[] f : fillers) {
+            float x0 = xOf(f[0]), x1 = xOf(f[1]);
+            if (x1 < 0 || x0 > w) continue;
+            cv.drawRoundRect(x0, top - 1 * dp, Math.max(x0 + 3 * dp, x1), top + 2.5f * dp, dp, dp, p);
+        }
+    }
+
     /** Показывать огибающую звука на дорожках. */
     boolean showWave = true;
     private final RectF waveRect = new RectF();
@@ -408,6 +461,7 @@ public class TimelineView extends View {
             }
             off += c.durationUs;
         }
+        if (showSpeech && dragKind != 1) drawSpeechMarks(cv, w);
         for (AudioItem a : Project.audios) {   // субтитры звуковых дорожек — на той же дорожке, другим цветом
             if (!a.subs) continue;
             for (Cue q : a.cues) {
@@ -551,6 +605,13 @@ public class TimelineView extends View {
             cv.drawText((a.voice ? "● " : "♪ ") + a.name + (a.muteVideo ? "  ✕видео" : "") + (a.loop ? "  ⟳" : ""),
                     Math.max(r.left, 0) + 6 * dp, r.centerY() + 4 * dp, tp);
             cv.restore();
+        }
+
+        // линия прилипания
+        if (snapLineUs >= 0 && dragKind != 0) {
+            float sx = xOf(snapLineUs);
+            p.setColor(0xCCFFD43B);
+            cv.drawRect(sx - 0.75f * dp, 0, sx + 0.75f * dp, getHeight(), p);
         }
 
         // линия воспроизведения
@@ -986,6 +1047,8 @@ public class TimelineView extends View {
         } else if (dragKind == 5 && active != null) {
             long dur = active.endUs - active.startUs;
             long ns = Math.max(0, Math.min(dragCue0 + (long) ((x - dragDownX) / pxPerSec * 1e6f), Math.max(0, cueLen - dur)));
+            ns = snapItem(cueOff + ns, dur, active) - cueOff;
+            ns = Math.max(0, Math.min(ns, Math.max(0, cueLen - dur)));
             long d = ns - active.startUs;
             active.startUs = ns;
             active.endUs = ns + dur;
@@ -993,11 +1056,14 @@ public class TimelineView extends View {
             listener.onCueEdited(active);
         } else if (dragKind == 2 && dragAudio != null) {
             long ns = dragItemStart0 + (long) ((x - dragDownX) / pxPerSec * 1e6f);
+            ns = snapItem(ns, dragAudio.endUs(total()) - dragAudio.startUs, dragAudio);
             dragAudio.startUs = Math.max(0, Math.min(ns, Math.max(0, total() - 200000)));
             listener.onAudioMoved(dragAudio);
         } else if (dragKind == 3 && dragSticker != null) {
             long len = dragSticker.endUs - dragSticker.startUs;
-            long ns = Math.max(0, Math.min(dragItemStart0 + (long) ((x - dragDownX) / pxPerSec * 1e6f), Math.max(0, total() - 200000)));
+            long ns = dragItemStart0 + (long) ((x - dragDownX) / pxPerSec * 1e6f);
+            ns = snapItem(ns, len, dragSticker);
+            ns = Math.max(0, Math.min(ns, Math.max(0, total() - 200000)));
             dragSticker.startUs = ns;
             dragSticker.endUs = ns + len;
             listener.onStickerMoved(dragSticker);
@@ -1005,7 +1071,38 @@ public class TimelineView extends View {
         invalidate();
     }
 
+    /** Прилипание к краям: начало и конец видео, стыки частей, линия воспроизведения, края других элементов. */
+    boolean snapOn = true;
+    private long snapLineUs = -1;
+    private long[] snapTg = new long[64];
+    private final long[] snapOut = new long[2];
+
+    private long snapItem(long start, long len, Object self) {
+        if (!snapOn) { snapLineUs = -1; return start; }
+        int n = 0;
+        long tot = total();
+        n = addTg(n, 0);
+        n = addTg(n, tot);
+        n = addTg(n, posUs);
+        long off = 0;
+        for (Clip c : Project.clips) { off += c.durationUs; n = addTg(n, off); }
+        for (AudioItem a : Project.audios) if (a != self) { n = addTg(n, a.startUs); n = addTg(n, a.endUs(tot)); }
+        for (Sticker s : Project.stickers) if (s != self) { n = addTg(n, s.startUs); n = addTg(n, s.endUs); }
+        long tol = (long) (10 * dp / pxPerSec * 1e6f);
+        TimelineSnap.snapRange(start, len, snapTg, n, tol, snapOut);
+        if (snapOut[1] >= 0 && snapOut[1] != snapLineUs) performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+        snapLineUs = snapOut[1];
+        return snapOut[0];
+    }
+
+    private int addTg(int n, long t) {
+        if (n >= snapTg.length) snapTg = java.util.Arrays.copyOf(snapTg, n * 2);
+        snapTg[n] = t;
+        return n + 1;
+    }
+
     private void endDrag(boolean cancel) {
+        snapLineUs = -1;
         int kind = dragKind;
         Clip c = dragClip;
         int from = dragFrom, to = dragTo;
