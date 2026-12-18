@@ -215,6 +215,36 @@ public class TimelineView extends View {
         return getWidth() / 2f + (us - posUs) * pxPerSec / 1e6f;
     }
 
+    /** Показывать огибающую звука на дорожках. */
+    boolean showWave = true;
+    private final RectF waveRect = new RectF();
+
+    /**
+     * Огибающая звука столбиками через 2 dp. x0 — где на экране начало элемента, srcStart/speed переводят
+     * время на таймлайне во время исходного файла, loopUs > 0 — дорожка повторяется с таким периодом.
+     */
+    private void drawWave(Canvas cv, WaveData wd, RectF box, float x0, long srcStart, float speed, long loopUs, int color, boolean fromBottom) {
+        if (wd == null || box.width() < 2) return;
+        float step = 2 * dp;
+        float from = Math.max(box.left, 0), to = Math.min(box.right, getWidth());
+        float h = box.height();
+        p.setColor(color);
+        float usPerPx = 1e6f / pxPerSec;
+        for (float x = from; x < to; x += step) {
+            long l0 = (long) ((x - x0) * usPerPx), l1 = (long) ((x + step - x0) * usPerPx);
+            if (loopUs > 0) {
+                l0 %= loopUs;
+                l1 = l0 + (long) (step * usPerPx);
+            }
+            long s0 = srcStart + (long) (l0 * (double) speed), s1 = srcStart + (long) (l1 * (double) speed);
+            float v = wd.peak(s0, s1) / 255f;
+            if (v <= 0.02f) continue;
+            float bh = Math.max(1 * dp, v * h);
+            if (fromBottom) cv.drawRect(x, box.bottom - bh, x + step * 0.6f, box.bottom, p);
+            else cv.drawRect(x, box.centerY() - bh / 2, x + step * 0.6f, box.centerY() + bh / 2, p);
+        }
+    }
+
     // геометрия дорожек
     private float rulerH() { return 22 * dp; }
     private float clipY() { return rulerH() + 4 * dp; }
@@ -305,6 +335,11 @@ public class TimelineView extends View {
                 }
                 p.setColor(0x55000000);
                 cv.drawRect(r, p);
+                // звук части: огибающая в нижней трети плитки
+                if (c.hasAudio && showWave) {
+                    waveRect.set(r.left, r.bottom - r.height() * 0.42f, r.right, r.bottom - 2 * dp);
+                    drawWave(cv, Waveform.get(c.uri), waveRect, x0, c.srcStartUs, c.speed, 0, 0x99FFFFFF, true);
+                }
                 cv.restore();
             }
             if (c == selectedClip()) {
@@ -326,7 +361,7 @@ public class TimelineView extends View {
             tp.setColor(0xFFFFFFFF);
             tp.setFakeBoldText(true);
             String tag = (c.hasCrop() ? " ▣" : "") + (Math.abs(c.speed - 1f) > 0.01f ? " " + speedLabel(c.speed) : "") + (c.filter != 0 ? " ◐" : "");
-            cv.drawText(String.valueOf(n) + "  " + Ui.fmtClock(c.durationUs) + tag, Math.max(r.left, 0) + 6 * dp, r.bottom - 6 * dp, tp);
+            cv.drawText(String.valueOf(n) + "  " + Ui.fmtClock(c.durationUs) + tag, Math.max(r.left, 0) + 6 * dp, r.top + 14 * dp, tp);
             tp.setFakeBoldText(false);
         }
         // кнопка «+» в конце дорожки
@@ -497,6 +532,7 @@ public class TimelineView extends View {
             }
             cv.save();
             cv.clipRect(r);
+            if (showWave) drawWave(cv, Waveform.get(a.uri), r, x0, a.inUs, a.speed, a.loop ? a.durUs : 0, 0x66FFFFFF, false);
             tp.setColor(0xFFFFFFFF);
             cv.drawText((a.voice ? "● " : "♪ ") + a.name + (a.muteVideo ? "  ✕видео" : "") + (a.loop ? "  ⟳" : ""),
                     Math.max(r.left, 0) + 6 * dp, r.centerY() + 4 * dp, tp);

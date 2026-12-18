@@ -164,6 +164,8 @@ public class EditorActivity extends Activity {
         themeAtCreate = Ui.themeIdx;
         OverlayFrames.init(this);
         FilmStrip.init(this);
+        Waveform.init(this);
+        Waveform.onUpdate = () -> runOnUiThread(() -> { if (timeline != null) timeline.postInvalidate(); });
         FilmStrip.onUpdate = () -> runOnUiThread(() -> { if (timeline != null) timeline.postInvalidate(); });
         StickerStore.onGifReady = () -> runOnUiThread(() -> { if (!isDestroyed()) updateStageStickers(); });
         cleanAudioCache();
@@ -741,7 +743,7 @@ public class EditorActivity extends Activity {
         StickerStore.trimMemory(level);
         boolean hard = level >= TRIM_MEMORY_MODERATE || level == TRIM_MEMORY_RUNNING_CRITICAL;
         boolean bg = level >= TRIM_MEMORY_BACKGROUND || level == TRIM_MEMORY_RUNNING_LOW || level == TRIM_MEMORY_RUNNING_CRITICAL;
-        if (bg) FilmStrip.trim();
+        if (bg) { FilmStrip.trim(); Waveform.trim(); }
         if (bg && !player.isPlaying()) OverlayFrames.trim();
         boolean unloaded = hard && workDlg == null && SpeechEngine.unloadIfIdle();
         PerfMon.event("Нехватка памяти, уровень " + level + ": освобождено " + (bg ? "кэши, раскадровки" : "кэши")
@@ -792,6 +794,7 @@ public class EditorActivity extends Activity {
         Project.onChange = null;
         OverlayFrames.onFrame = null;
         FilmStrip.onUpdate = null;
+        Waveform.onUpdate = null;
         StickerStore.onGifReady = null;
         OverlayFrames.release();
         ui.removeCallbacks(tick);
@@ -918,6 +921,8 @@ public class EditorActivity extends Activity {
         for (Clip c : Project.clips) if (c.uri != null) live.add(c.uri.toString());
         for (AudioItem a : Project.audios) if (a.video && a.uri != null) live.add(a.uri.toString());
         FilmStrip.retain(live);
+        for (AudioItem a : Project.audios) if (a.uri != null) live.add(a.uri.toString());
+        Waveform.retain(live);
         Project.syncOverlays();
         loadOverlayThumbs();
         boolean empty = Project.clips.isEmpty();
