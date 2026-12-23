@@ -315,10 +315,10 @@ public class TimelineView extends View {
     }
 
     /**
-     * Огибающая звука столбиками через 2 dp. x0 — где на экране начало элемента, srcStart/speed переводят
-     * время на таймлайне во время исходного файла, loopUs > 0 — дорожка повторяется с таким периодом.
+     * Огибающая звука столбиками через 2 dp. x0 — где на экране начало элемента, src переводит
+     * время от его начала во время исходного файла, loopUs > 0 — дорожка повторяется с таким периодом.
      */
-    private void drawWave(Canvas cv, WaveData wd, RectF box, float x0, long srcStart, float speed, long loopUs, int color, boolean fromBottom) {
+    private void drawWave(Canvas cv, WaveData wd, RectF box, float x0, java.util.function.LongUnaryOperator src, long loopUs, int color, boolean fromBottom) {
         if (wd == null || box.width() < 2) return;
         float step = 2 * dp;
         float from = Math.max(box.left, 0), to = Math.min(box.right, getWidth());
@@ -331,7 +331,7 @@ public class TimelineView extends View {
                 l0 %= loopUs;
                 l1 = l0 + (long) (step * usPerPx);
             }
-            long s0 = srcStart + (long) (l0 * (double) speed), s1 = srcStart + (long) (l1 * (double) speed);
+            long s0 = src.applyAsLong(l0), s1 = src.applyAsLong(l1);
             float v = wd.peak(s0, s1) / 255f;
             if (v <= 0.02f) continue;
             float bh = Math.max(1 * dp, v * h);
@@ -427,7 +427,7 @@ public class TimelineView extends View {
                 for (; x < Math.min(r.right, w + tw); x += tw) {
                     // кадр из того места исходного файла, которое попадает в середину плитки
                     long local = (long) ((x + tw / 2 - x0) / pxPerSec * 1e6);
-                    long src = c.srcStartUs + (long) (Math.max(0, Math.min(c.durationUs, local)) * (double) c.speed);
+                    long src = c.map().source(Math.max(0, Math.min(c.durationUs, local)));
                     Bitmap f = c.photo ? null : FilmStrip.frame(c.uri, src);   // у фото везде одна картинка
                     tile.set(x, r.top, x + tw, r.bottom);
                     cv.drawBitmap(f != null ? f : t, null, tile, null);
@@ -437,7 +437,7 @@ public class TimelineView extends View {
                 // звук части: огибающая в нижней трети плитки
                 if (c.hasAudio && showWave) {
                     waveRect.set(r.left, r.bottom - r.height() * 0.42f, r.right, r.bottom - 2 * dp);
-                    drawWave(cv, Waveform.get(c.uri), waveRect, x0, c.srcStartUs, c.speed, 0, 0x99FFFFFF, true);
+                    drawWave(cv, Waveform.get(c.uri), waveRect, x0, c.map()::source, 0, 0x99FFFFFF, true);
                 }
                 cv.restore();
             }
@@ -459,7 +459,7 @@ public class TimelineView extends View {
             }
             tp.setColor(0xFFFFFFFF);
             tp.setFakeBoldText(true);
-            String tag = (c.hasCrop() ? " ▣" : "") + (Math.abs(c.speed - 1f) > 0.01f ? " " + speedLabel(c.speed) : "") + (c.filter != 0 ? " ◐" : "");
+            String tag = (c.hasCrop() ? " ▣" : "") + (c.curve != null ? " ∿" : Math.abs(c.speed - 1f) > 0.01f ? " " + speedLabel(c.speed) : "") + (c.filter != 0 ? " ◐" : "");
             cv.drawText(String.valueOf(n) + "  " + Ui.fmtClock(c.durationUs) + tag, Math.max(r.left, 0) + 6 * dp, r.top + 14 * dp, tp);
             tp.setFakeBoldText(false);
         }
@@ -638,7 +638,7 @@ public class TimelineView extends View {
             }
             cv.save();
             cv.clipRect(r);
-            if (showWave) drawWave(cv, Waveform.get(a.uri), r, x0, a.inUs, a.speed, a.loop ? a.durUs : 0, 0x66FFFFFF, false);
+            if (showWave) drawWave(cv, Waveform.get(a.uri), r, x0, t -> a.inUs + (long) (t * (double) a.speed), a.loop ? a.durUs : 0, 0x66FFFFFF, false);
             if (showBeats && Ducking.music(a)) drawBeats(cv, a, r, x0, total);
             if (a.fadeInUs > 0 || a.fadeOutUs > 0) {   // появление/затухание — затемнённые клинья по краям
                 p.setColor(0x66000000);
@@ -1095,7 +1095,7 @@ public class TimelineView extends View {
                 // начало липнет к своим субтитрам и к линии, как они стояли до обрезки
                 long want = TimelineSnap.trimClipStart(q, snapOn ? TimelineSnap.nearestOr(off + d, tg, snapTol()) - off : d);
                 boolean hit = snapOn && want != d && TimelineSnap.nearest(off + want, tg.t, tg.n, 0) >= 0;
-                listener.onTrim(c, q.srcStartUs + Math.round(want * (double) q.speed), q.durationUs - want, true);
+                listener.onTrim(c, q.map().source(want), q.durationUs - want, true);
                 snapped(hit, off);
                 // край остаётся под пальцем: прокручиваем таймлайн
                 posUs = Math.min(total(), (long) (off - (x - getWidth() / 2f) / pxPerSec * 1e6f));

@@ -24,7 +24,12 @@ public class Clip {
     public File pcm;            // 44.1 kHz stereo s16le, длина ровно frames()
     public List<Cue> cues = new ArrayList<>();
     public Bitmap thumb;
-    public float speed = 1f;        // 0.25..4: длина отрезка на таймлайне = длина в файле / speed
+    /** 0.25..4: длина отрезка на таймлайне = длина в файле / speed. С кривой — средняя скорость части. */
+    public float speed = 1f;
+    /** Кривая скорости или null: скорости в равноотстоящих местах отрезка файла [curveSrcUs, curveSrcUs + curveSpanUs]. См. TimeMap. */
+    public float[] curve;
+    public long curveSrcUs, curveSpanUs;
+    static final float MIN_SPEED = 0.25f, MAX_SPEED = 4f;
     public int filter = 0;          // см. Filters
     public int filterPct = 100;     // сила фильтра, %
     /** Цветокоррекция: яркость, контраст, насыщенность, температура, оттенок, светлые, тени (−100..100). */
@@ -51,7 +56,22 @@ public class Clip {
     public int dispW() { return rot % 180 == 0 ? rawW : rawH; }
     public int dispH() { return rot % 180 == 0 ? rawH : rawW; }
     /** Сколько файла занимает отрезок, мкс. */
-    public long srcSpanUs() { return Math.round(durationUs * (double) speed); }
+    public long srcSpanUs() { return curve == null ? Math.round(durationUs * (double) speed) : map().source(durationUs) - srcStartUs; }
+
+    /** Время части ↔ время файла. Всё, что переводит одно в другое, идёт через эту карту. */
+    TimeMap map() {
+        if (curve == null) return new TimeMap(srcStartUs, speed);
+        Object[] k = mapKey;
+        if (k != null && k[0] == curve && (long) k[1] == srcStartUs && (long) k[2] == curveSrcUs && (long) k[3] == curveSpanUs) return (TimeMap) k[4];
+        TimeMap m = new TimeMap(srcStartUs, speed, curve, curveSrcUs, curveSpanUs);
+        mapKey = new Object[]{curve, srcStartUs, curveSrcUs, curveSpanUs, m};
+        return m;
+    }
+
+    private Object[] mapKey;   // последняя карта: рисованию таймлайна она нужна много раз в кадре
+
+    /** После разреза или обрезки средняя скорость куска с кривой другая. */
+    private void average() { if (curve != null && durationUs > 0) speed = (float) (srcSpanUs() / (double) durationUs); }
     public long frames() { return durationUs * Resampler.OUT_RATE / 1000000L; }
 
     public boolean hasCrop() { return cropL > 0.001f || cropT > 0.001f || cropR < 0.999f || cropB < 0.999f; }
@@ -83,7 +103,7 @@ public class Clip {
         n.hasAudio = hasAudio;
         n.thumb = thumb;
         n.setCrop(cropL, cropT, cropR, cropB);
-        n.speed = speed; n.filter = filter; n.filterPct = filterPct; n.adj = adj.clone(); n.mask = mask.copy(); n.fx = fx; n.transUs = transUs; n.volPct = volPct;
+        n.speed = speed; n.curve = curve; n.curveSrcUs = curveSrcUs; n.curveSpanUs = curveSpanUs; n.filter = filter; n.filterPct = filterPct; n.adj = adj.clone(); n.mask = mask.copy(); n.fx = fx; n.transUs = transUs; n.volPct = volPct;
         n.photo = photo; n.photoFill = photoFill; n.photoMotion = photoMotion; n.motionUs = motionUs; n.motionOffUs = motionOffUs;
         return n;
     }
@@ -98,7 +118,7 @@ public class Clip {
     /** Разрезает отрезок: этот клип становится первой частью, возвращается вторая. */
     public Clip splitAt(long localUs) {
         Clip n = twin();
-        n.srcStartUs = srcStartUs + Math.round(localUs * (double) speed);
+        n.srcStartUs = map().source(localUs);
         n.durationUs = durationUs - localUs;
         List<Cue> head = new ArrayList<>(), tail = new ArrayList<>();
         for (Cue q : cues) {
@@ -116,30 +136,73 @@ public class Clip {
         n.cues = tail;
         if (photo) PhotoMotion.onSplit(this, n, localUs, durationUs);
         durationUs = localUs;
+        average();
+        n.average();
         dropPcm();
         return n;
     }
 
-    /** Меняет скорость; отрезок файла остаётся тем же, поэтому длина и субтитры пересчитываются. */
+    /** Постоянная скорость; отрезок файла остаётся тем же, поэтому длина и субтитры пересчитываются. */
     public void changeSpeed(float ns) {
         if (photo) return;   // у фото нет скорости, его длина задаётся прямо
-        ns = Math.max(0.25f, Math.min(4f, ns));
-        double k = speed / (double) ns;
-        durationUs = Math.round(durationUs * k);
-        for (Cue q : cues) {
-            q.startUs = Math.round(q.startUs * k);
-            q.endUs = Math.round(q.endUs * k);
-            if (q.wordStartUs != null) for (int i = 0; i < q.wordStartUs.length; i++) q.wordStartUs[i] = Math.round(q.wordStartUs[i] * k);
-        }
+        ns = Math.max(MIN_SPEED, Math.min(MAX_SPEED, ns));
+        TimeMap was = map();
+        long dur = Math.round((curve == null ? durationUs * (double) speed : srcSpanUs()) / ns);
+        curve = null;
+        curveSrcUs = curveSpanUs = 0;
         speed = ns;
+        retime(was, dur);
+    }
+
+    /** Скорость по точкам (см. SpeedCurve) на всём отрезке файла. Одинаковые точки — просто постоянная скорость. */
+    void changeCurve(float[] v) {
+        if (photo) return;
+        float[] n = v.clone();
+        for (int i = 0; i < n.length; i++) n[i] = Math.max(SpeedCurve.MIN, Math.min(SpeedCurve.MAX, n[i]));
+        if (SpeedCurve.constant(n)) {
+            changeSpeed(n[0]);
+            return;
+        }
+        if (curve != null && java.util.Arrays.equals(curve, n) && SpeedCurve.whole(this)) return;   // та же кривая на том же отрезке
+        TimeMap was = map();
+        long span = Math.max(1, srcSpanUs());
+        curve = n;
+        curveSrcUs = srcStartUs;
+        curveSpanUs = span;
+        retime(was, map().local(srcStartUs + span));
+        average();
+    }
+
+    /** Субтитры и слова остаются на своих местах в файле. */
+    private void retime(TimeMap was, long dur) {
+        TimeMap now = map();
+        durationUs = dur;
+        for (Cue q : cues) {
+            q.startUs = Math.round(now.localAt(was.sourceAt(q.startUs)));
+            q.endUs = Math.round(now.localAt(was.sourceAt(q.endUs)));
+            if (q.wordStartUs != null) for (int i = 0; i < q.wordStartUs.length; i++) q.wordStartUs[i] = Math.round(now.localAt(was.sourceAt(q.wordStartUs[i])));
+        }
         dropPcm();
+    }
+
+    /** Субтитры, распознанные по звуку отрезка с обычной скоростью: переводит их время во время части. */
+    List<Cue> fromSource(List<Cue> heard) {
+        TimeMap m = map();
+        for (Cue q : heard) {
+            q.startUs = Math.max(0, m.local(srcStartUs + q.startUs));
+            q.endUs = Math.min(durationUs, m.local(srcStartUs + q.endUs));
+            if (q.wordStartUs != null) for (int i = 0; i < q.wordStartUs.length; i++) q.wordStartUs[i] = m.local(srcStartUs + q.wordStartUs[i]);
+        }
+        heard.removeIf(q -> q.endUs <= q.startUs);
+        return heard;
     }
 
     /** Новые границы отрезка в файле; субтитры сдвигаются вместе с началом. */
     public void trimTo(long newSrcStartUs, long newDurUs) {
-        long shift = Math.round((newSrcStartUs - srcStartUs) / (double) speed);
+        long shift = map().local(newSrcStartUs);
         srcStartUs = newSrcStartUs;
         durationUs = newDurUs;
+        average();
         if (photo) PhotoMotion.onTrim(this, shift);
         if (shift != 0) for (Cue q : cues) q.shift(-shift);
         for (int i = cues.size() - 1; i >= 0; i--) {

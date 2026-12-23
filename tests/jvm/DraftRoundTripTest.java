@@ -46,7 +46,8 @@ public class DraftRoundTripTest {
         for (Field f : a.getClass().getFields()) {
             if (Modifier.isStatic(f.getModifiers()) || skip.contains(f.getName())) continue;
             Object x = f.get(a), y = f.get(b);
-            boolean eq = x instanceof long[] ? Arrays.equals((long[]) x, (long[]) y)
+            boolean eq = x instanceof float[] ? Arrays.equals((float[]) x, (float[]) y)
+                    : x instanceof long[] ? Arrays.equals((long[]) x, (long[]) y)
                     : x instanceof int[] ? Arrays.equals((int[]) x, (int[]) y)
                     : x instanceof java.util.List ? ((java.util.List<?>) x).size() == ((java.util.List<?>) y).size()
                     : java.util.Objects.equals(x, y);
@@ -105,6 +106,7 @@ public class DraftRoundTripTest {
         c.name = "clip";
         touch(c, CLIP_SKIP);
         c.volPct = 37;
+        c.curve = new float[]{0.5f, 0.3f, 4, 1, 1.8f}; c.curveSrcUs = 5_000; c.curveSpanUs = 40_000_000;
         c.adj = new int[]{1, -2, 3, -4, 5, 60, -70};
         c.mask = Mask.of(new double[]{2, 0.25, 0.75, 0.5, 1.25, -45, 0.125, 1});
         c.cues.add(new Cue(0, 1_000_000, "раз \"два\"\nтри"));
@@ -144,6 +146,7 @@ public class DraftRoundTripTest {
         Clip oc = Project.clips.get(0);
         check(Project.subMode == TimedText.BURNED && Project.subLang.equals("rus"), "old draft: burned in");
         check(!oc.photo, "old parts are videos");
+        check(oc.curve == null, "no curve");
         check(oc.volPct == 100, "old parts play at full volume");
         check(oc.srcStartUs == 1_000_000 && oc.durationUs == 4_000_000 && oc.speed == 2f && !oc.hasAdj(), "old clip unchanged");
         check(oc.adj.length == Tone.SIZE && !Project.audios.get(0).hasAdj() && !oc.mask.on() && !Project.audios.get(0).mask.on(), "old drafts have no highlights, shadows or window correction");

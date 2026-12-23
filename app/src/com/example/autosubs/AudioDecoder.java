@@ -20,23 +20,16 @@ import java.nio.ShortBuffer;
 public final class AudioDecoder {
     private AudioDecoder() {}
 
-    /** Гарантирует, что у клипа есть PCM-файл нужной длины (с учётом скорости). */
+    /** Звук отрезка файла с обычной скоростью, для распознавания: быструю или медленную речь модель понимает плохо. */
     public static void ensureClipPcm(Context c, Clip clip, Cancel cancel) throws IOException {
         if (!clip.hasAudio) return;
         if (clip.pcm != null && clip.pcm.exists()) return;
         File f = new File(c.getCacheDir(), "clip_" + clip.id + ".pcm");
-        boolean fast = Math.abs(clip.speed - 1f) > 0.005f;
-        long srcFrames = fast ? Math.round(clip.frames() * (double) clip.speed) : clip.frames();
-        File tmp = fast ? new File(c.getCacheDir(), "clip_" + clip.id + ".src") : f;
-        long n = decodeToFile(c, clip.uri, tmp, clip.srcStartUs, srcFrames, true, cancel);
+        long n = decodeToFile(c, clip.uri, f, clip.srcStartUs, SoundStore.frame(clip.srcSpanUs()), true, cancel);
         if (n < 0) {
             clip.hasAudio = false;
-            tmp.delete();
+            f.delete();
             return;
-        }
-        if (fast) {
-            TimeStretch.stretch(tmp, f, clip.frames(), cancel);
-            tmp.delete();
         }
         clip.pcm = f;
     }

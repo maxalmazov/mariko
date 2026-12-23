@@ -55,13 +55,29 @@ final class CutPlan {
         long off = 0;
         for (Clip c : clips) {
             float[] db = sound.get(c);
-            if (db != null) for (SmartCut.Range r : SmartCut.findPauses(db, c.srcSpanUs(), Math.round(minUs * (double) c.speed), Math.round(KEEP_US * (double) c.speed)))
-                p.add(c, off, Math.round(r.a / (double) c.speed), Math.round(r.b / (double) c.speed));
+            if (db != null) pauses(p, c, off, db, minUs);
             off += c.durationUs;
         }
         for (Item i : p.items) i.words = spoken(i.clip, i.a, i.b);
         if (was != null) for (Item o : was.items) if (!o.on) for (Item i : p.items) if (i.clip == o.clip && i.a < o.b && o.a < i.b) i.on = false;
         return p;
+    }
+
+    /** Длина паузы — как она слышна в ролике: с учётом скорости, постоянной или по кривой. */
+    private static void pauses(CutPlan p, Clip c, long off, float[] db, long minUs) {
+        TimeMap m = c.map();
+        long span = c.srcSpanUs();
+        if (!m.curved()) {
+            for (SmartCut.Range r : SmartCut.findPauses(db, span, Math.round(minUs * (double) c.speed), Math.round(KEEP_US * (double) c.speed)))
+                p.add(c, off, Math.round(r.a / (double) c.speed), Math.round(r.b / (double) c.speed));
+            return;
+        }
+        long min = Math.round(minUs * m.slowest(c.srcStartUs, c.srcStartUs + span));
+        for (SmartCut.Range r : SmartCut.findPauses(db, span, min, 0)) {
+            long a = m.local(c.srcStartUs + r.a), b = m.local(c.srcStartUs + r.b);
+            if (b - a < minUs) continue;
+            p.add(c, off, r.a == 0 ? 0 : a + KEEP_US, r.b >= span ? c.durationUs : b - KEEP_US);
+        }
     }
 
     static CutPlan fillers(List<Clip> clips, Set<String> enabled) {

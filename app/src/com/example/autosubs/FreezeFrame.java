@@ -13,7 +13,7 @@ final class FreezeFrame {
     /** Какое место исходного файла видно под линией. */
     static long sourceUs(Clip c, long localUs) {
         long l = Math.max(0, Math.min(localUs, c.durationUs - 1));
-        return c.srcStartUs + Math.round(l * (double) c.speed);
+        return c.map().source(l);
     }
 
     /** Часть-кадр: вписан как видео вокруг, с тем же кадрированием, фильтром, коррекцией и маской. */

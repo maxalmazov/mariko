@@ -43,6 +43,7 @@ public class UndoRedoTest {
         photoHistory();
         processingHistory();
         lookHistory();
+        speedHistory();
         System.out.println("UndoRedoTest ok: " + ok);
     }
 
@@ -165,6 +166,31 @@ public class UndoRedoTest {
         Project.pop(); Project.pop();
         check(!Project.canUndo(), "a mask put back leaves no step");
         check(Duplicates.window(w, 5_000_000).adj[Tone.HIGHLIGHTS] == -30, "window copy carries it");
+        Project.clearAll();
+    }
+
+    static void speedHistory() {
+        Project.clearAll();
+        Clip c = new Clip();
+        c.durationUs = 8_000_000;
+        c.cues.add(new Cue(4_000_000, 5_000_000, "слово"));
+        Project.clips.add(c);
+        Project.push(); c.changeCurve(SpeedCurve.PRESETS[1]);
+        long len = c.durationUs, at = c.cues.get(0).startUs;
+        Project.push(); Project.clips.add(c.splitAt(3_000_000));
+        Project.push(); c.changeCurve(SpeedCurve.PRESETS[2]);
+        check(Project.pop() && SpeedCurve.preset(c.curve) == 1 && c.durationUs == 3_000_000, "second curve undone");
+        check(Project.pop() && Project.clips.size() == 1 && c.durationUs == len && c.cues.get(0).startUs == at, "split undone");
+        check(Project.pop() && c.curve == null && c.speed == 1f && c.durationUs == 8_000_000 && c.cues.get(0).startUs == 4_000_000, "curve undone");
+        while (Project.redo()) { }
+        check(SpeedCurve.preset(c.curve) == 2 && Project.clips.get(1).curve != null, "all redone");
+        check(c.duplicate().curve != null && c.duplicate().durationUs == c.durationUs, "copy");
+        c.changeCurve(SpeedCurve.PRESETS[0]);
+        Project.clearUndo();
+        Project.beginGesture();
+        Project.gestureStep(); c.changeCurve(c.curve);
+        Project.endGesture();
+        check(!Project.canUndo(), "the same curve again leaves no step");
         Project.clearAll();
     }
 

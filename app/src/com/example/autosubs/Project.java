@@ -132,6 +132,8 @@ public final class Project {
         Clip c;
         long srcStart, dur;
         float l, t, r, b, speed;
+        float[] curve;
+        long curveSrc, curveSpan;
         int filter, filterPct, trans, fx, volPct, photoMotion;
         boolean photo, photoFill;
         long motion, motionOff;
@@ -181,6 +183,7 @@ public final class Project {
             st.adj = c.adj.clone();
             st.mask = c.mask.copy();
             st.photo = c.photo; st.photoFill = c.photoFill; st.photoMotion = c.photoMotion; st.motion = c.motionUs; st.motionOff = c.motionOffUs;
+            st.curve = c.curve; st.curveSrc = c.curveSrcUs; st.curveSpan = c.curveSpanUs;   // массив кривой не меняется, только заменяется
             st.speed = c.speed; st.filter = c.filter; st.filterPct = c.filterPct; st.trans = c.trans; st.transUs = c.transUs; st.fx = c.fx; st.volPct = c.volPct;
             st.cues = new ArrayList<>();
             for (Cue q : c.cues) st.cues.add(q.copy());
@@ -249,6 +252,7 @@ public final class Project {
         for (int i = 0; i < x.states.size(); i++) {
             State a = x.states.get(i), b = y.states.get(i);
             if (a.c != b.c || a.srcStart != b.srcStart || a.dur != b.dur || a.l != b.l || a.t != b.t || a.r != b.r || a.b != b.b || a.speed != b.speed
+                    || !Arrays.equals(a.curve, b.curve) || a.curveSrc != b.curveSrc || a.curveSpan != b.curveSpan
                     || a.filter != b.filter || a.filterPct != b.filterPct || a.trans != b.trans || a.fx != b.fx || a.volPct != b.volPct || a.transUs != b.transUs
                     || a.photo != b.photo || a.photoFill != b.photoFill || a.photoMotion != b.photoMotion || a.motion != b.motion || a.motionOff != b.motionOff
                     || !Arrays.equals(a.adj, b.adj) || !a.mask.equals(b.mask) || !Cue.same(a.cues, b.cues)) return false;
@@ -269,6 +273,7 @@ public final class Project {
             c.adj = st.adj.clone();
             c.mask = st.mask.copy();
             c.photo = st.photo; c.photoFill = st.photoFill; c.photoMotion = st.photoMotion; c.motionUs = st.motion; c.motionOffUs = st.motionOff;
+            c.curve = st.curve; c.curveSrcUs = st.curveSrc; c.curveSpanUs = st.curveSpan;
             c.speed = st.speed; c.filter = st.filter; c.filterPct = st.filterPct; c.trans = st.trans; c.transUs = st.transUs; c.fx = st.fx; c.volPct = st.volPct;
             c.setCrop(st.l, st.t, st.r, st.b);
             c.cues = st.cues;

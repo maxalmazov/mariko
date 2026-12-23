@@ -233,6 +233,20 @@ public final class Drafts {
         o.put("mask", r);
     }
 
+    private static void readCurve(JSONObject q, Clip c) {
+        JSONArray a = q == null ? null : q.optJSONArray("v");
+        long span = q == null ? 0 : q.optLong("span");
+        if (a == null || a.length() < 2 || span <= 0) return;   // до 4.9.22 кривых не было
+        float[] v = new float[a.length()];
+        for (int i = 0; i < v.length; i++) {
+            double x = a.optDouble(i);
+            v[i] = Double.isNaN(x) ? 1f : Math.max(SpeedCurve.MIN, Math.min(SpeedCurve.MAX, (float) x));
+        }
+        c.curve = v;
+        c.curveSrcUs = q.optLong("from");
+        c.curveSpanUs = span;
+    }
+
     private static Mask maskFrom(JSONObject o) {
         JSONArray q = o.optJSONArray("mask");   // до 4.9.21 масок не было
         double[] v = new double[q == null ? 0 : q.length()];
@@ -288,7 +302,8 @@ public final class Drafts {
             for (Cue q : c.cues) cues.add(q.copy());
             sn.clips.add(new Object[]{String.valueOf(c.uri), c.name, c.durationUs, c.srcStartUs, c.speed, c.filter, c.filterPct,
                     c.trans, c.transUs, c.fx, new float[]{c.cropL, c.cropT, c.cropR, c.cropB}, cues, c.adj.clone(), c.volPct,
-                    c.photo ? new long[]{c.photoFill ? 1 : 0, c.photoMotion, c.motionUs, c.motionOffUs} : null, c.mask.copy()});
+                    c.photo ? new long[]{c.photoFill ? 1 : 0, c.photoMotion, c.motionUs, c.motionOffUs} : null, c.mask.copy(),
+                    c.curve, c.curveSrcUs, c.curveSpanUs});
         }
         for (AudioItem a : Project.audios) {
             AudioItem x = a.copy();
@@ -322,6 +337,11 @@ public final class Drafts {
                     .put("adj", adjJson((int[]) c[12])).put("vol", c[13]);
             if (c[14] != null) o.put("photo", longsJson((long[]) c[14]));   // только у фото: видео пишется как раньше
             putMask(o, (Mask) c[15]);
+            if (c[16] != null) {   // только у части с кривой
+                JSONArray v = new JSONArray();
+                for (float x : (float[]) c[16]) v.put((double) x);
+                o.put("curve", new JSONObject().put("v", v).put("from", c[17]).put("span", c[18]));
+            }
             cl.put(o);
         }
         root.put("clips", cl);
@@ -512,6 +532,7 @@ public final class Drafts {
                 JSONArray adjA = o.optJSONArray("adj");   // в старых черновиках коррекции нет
                 k.adj = adjFrom(adjA);
                 k.mask = maskFrom(o);
+                readCurve(o.optJSONObject("curve"), k);
                 JSONArray cr = o.optJSONArray("crop");
                 if (cr != null && cr.length() == 4) k.setCrop((float) cr.getDouble(0), (float) cr.getDouble(1), (float) cr.getDouble(2), (float) cr.getDouble(3));
                 k.cues = cuesFrom(o.optJSONArray("cues"));

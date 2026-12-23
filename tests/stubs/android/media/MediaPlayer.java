@@ -17,9 +17,13 @@ public class MediaPlayer {
     public static long nowUs;
     public static final List<MediaPlayer> ALL = new ArrayList<>();
     public static int opened;
+    /** Real players report the position with an error: it swings by this much. */
+    public static long jitterUs;
+    private int asked;
 
     public String uri;
-    public float speed = 1f;
+    public float speed = 1f, pitch = 1f;
+    public int seeks, speedChanges;
     public boolean prepared, playing;
     public float volume = 1f;
     long baseUs, fromUs, readyAt = -1, seekAt = -1, seekTo;
@@ -40,7 +44,7 @@ public class MediaPlayer {
     private void need() { if (!prepared) throw new IllegalStateException(); }
     private long at() { return baseUs + (playing ? (long) ((nowUs - fromUs) * speed) : 0); }
 
-    public void reset() { prepared = playing = false; readyAt = seekAt = -1; baseUs = 0; speed = 1f; uri = null; }
+    public void reset() { prepared = playing = false; readyAt = seekAt = -1; baseUs = 0; speed = pitch = 1f; uri = null; }
     public void release() { reset(); ALL.remove(this); }
     public void setDataSource(Context c, Uri u) { uri = u.toString(); }
     public void setSurface(android.view.Surface s) { }
@@ -51,12 +55,12 @@ public class MediaPlayer {
     public void pause() { need(); baseUs = at(); playing = false; }
     public boolean isPlaying() { return playing; }
     public int getDuration() { return 60_000; }
-    public int getCurrentPosition() { return (int) (at() / 1000); }
-    public void seekTo(long ms, int mode) { need(); seekAt = nowUs + 60_000; seekTo = ms * 1000; }
+    public int getCurrentPosition() { return (int) (Math.max(0, at() + (playing ? jitterUs * ((asked++ * 7) % 5 - 2) / 2 : 0)) / 1000); }
+    public void seekTo(long ms, int mode) { need(); seeks++; seekAt = nowUs + 60_000; seekTo = ms * 1000; }
     public void seekTo(int ms) { seekTo(ms, 0); }
     public PlaybackParams getPlaybackParams() { return new PlaybackParams().setSpeed(speed); }
     /** Like the real one: a speed set on a paused player starts it. */
-    public void setPlaybackParams(PlaybackParams p) { need(); baseUs = at(); fromUs = nowUs; speed = p.speed; playing = true; }
+    public void setPlaybackParams(PlaybackParams p) { need(); baseUs = at(); fromUs = nowUs; speed = p.speed; pitch = p.pitch; speedChanges++; playing = true; }
     public void setOnPreparedListener(OnPreparedListener l) { onPrepared = l; }
     public void setOnSeekCompleteListener(OnSeekCompleteListener l) { onSeek = l; }
     public void setOnCompletionListener(OnCompletionListener l) { }

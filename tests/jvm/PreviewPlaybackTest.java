@@ -76,6 +76,71 @@ public class PreviewPlaybackTest {
         return null;
     }
 
+    static Clip curved(String u, long src, long span, float[] v) {
+        Clip c = video(u, src, span, 1);
+        c.changeCurve(v);
+        return c;
+    }
+
+    /** The picture follows the curve and the clock: within 40 ms of real time all the way. */
+    static void curves() {
+        for (float[] v : SpeedCurve.PRESETS) for (long at : new long[]{0, 1_500_000}) {
+            open(curved("a", 5_000_000, 20_000_000, v));
+            pl.seekGlobal(at);
+            for (int i = 0; i < 5; i++) tick();
+            check(Math.abs(pl.positionUs() - at) < 2_000, "paused at " + at + ": " + pl.positionUs());
+            pl.play();
+            long t0 = MediaPlayer.nowUs, worst = 0, last = pl.positionUs();
+            while (ended == 0) {
+                long p = tick();
+                if (ended > 0) break;
+                check(p > last && p - last < 2 * TICK, "smooth: " + (p - last));
+                worst = Math.max(worst, Math.abs(p - at - (MediaPlayer.nowUs - t0)));
+                Clip c = Project.clips.get(0);
+                check(Math.abs(mp().getCurrentPosition() * 1000L - c.map().source(p)) < 3_000, "the frame of this moment");
+                last = p;
+            }
+            check(worst <= 40_000, "in step with the clock, worst " + worst);
+            check(mp().speedChanges < 13 * (MediaPlayer.nowUs - t0) / 1_000_000, "the player is not flooded with speeds: " + mp().speedChanges);
+        }
+        // positions with an error of up to 15 ms: the picture itself (not what the player says) stays in step
+        for (float[] v : SpeedCurve.PRESETS) {
+            open(curved("a", 5_000_000, 20_000_000, v));
+            MediaPlayer.jitterUs = 15_000;
+            pl.play();
+            long t0 = MediaPlayer.nowUs, worst = 0;
+            while (true) {
+                tick();
+                if (ended > 0) break;
+                MediaPlayer.jitterUs = 0;
+                long real = Project.clips.get(0).map().local(mp().getCurrentPosition() * 1000L);
+                MediaPlayer.jitterUs = 15_000;
+                worst = Math.max(worst, Math.abs(real - (MediaPlayer.nowUs - t0)));
+            }
+            MediaPlayer.jitterUs = 0;
+            check(worst <= 40_000, "a trembling position does not throw it off: " + worst);
+        }
+        // a split curve plays on without a stop
+        open(curved("a", 5_000_000, 12_000_000, SpeedCurve.PRESETS[0]));
+        Project.clips.add(Project.clips.get(0).splitAt(3_000_000));
+        pl.reset();
+        MediaPlayer.advance(400_000);
+        MediaPlayer.advance(100_000);
+        int o = MediaPlayer.opened, s = mp().seeks;
+        check(playThrough(true) == 0 && MediaPlayer.opened == o && mp().seeks == s, "no seek at the join");
+        // curve, photo, constant speed
+        open(curved("a", 5_000_000, 4_000_000, SpeedCurve.PRESETS[4]), photo(1_000_000), video("a", 9_000_000, 1_000_000, 2));
+        check(playThrough(true) <= 3 * TICK && mp().speed == 2f, "next to other parts");
+        // the decoder hangs for half a second: goes on from where the picture is, does not race after the clock
+        open(curved("a", 5_000_000, 20_000_000, SpeedCurve.PRESETS[1]));
+        pl.play();
+        for (int i = 0; i < 30; i++) tick();
+        mp().pause();
+        for (int i = 0; i < 15; i++) MediaPlayer.advance(TICK);
+        mp().start();
+        for (int i = 0; i < 60; i++) { tick(); check(mp().speed < 1.2f, "no racing: " + mp().speed); }
+    }
+
     public static void main(String[] a) {
         // only photos: no video player at all, exact length
         open(photo(2_000_000), photo(500_000), photo(1_000_000));
@@ -134,6 +199,7 @@ public class PreviewPlaybackTest {
         pl.seekGlobal(500_000);
         for (int i = 0; i < 20; i++) tick();
         check(mp().uri.equals("content://a") && mpPlaying() && pl.positionUs() < 1_200_000, "back to the first video");
+        curves();
         Project.clearAll();
         System.out.println("PreviewPlaybackTest ok: " + ok);
     }
