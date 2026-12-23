@@ -102,6 +102,9 @@ public class EditorActivity extends Activity {
     private ImageView playBtn;
     private TextView timeLabel, aspectChip;
     private PlayerController player;
+    /** Обработанный звук для просмотра. */
+    SoundPrep soundPrep;
+    private TextView soundNote;
     private StyleSettings style;
     private AppPrefs app;
     private ImageView undoBtn;
@@ -185,6 +188,11 @@ public class EditorActivity extends Activity {
             Project.aspectIdx = app.aspectIdx;
         }
         player = new PlayerController(this);
+        soundPrep = new SoundPrep(this, player, t -> {
+            if (soundNote == null) return;
+            soundNote.setText(t == null ? "" : t);
+            soundNote.setVisibility(t == null ? View.GONE : View.VISIBLE);
+        });
         player.setListener(new PlayerController.Listener() {
             @Override public void onEnded() {
                 ui.post(() -> {
@@ -316,6 +324,14 @@ public class EditorActivity extends Activity {
             @Override public void onSurfaceTextureUpdated(SurfaceTexture st) { }
         });
         stageFrame.addView(stage, new FrameLayout.LayoutParams(-1, -1));
+        soundNote = Ui.text(this, "", 12, 0xFFFFFFFF, true);
+        soundNote.setBackground(Ui.round(this, 0x99000000, 12));
+        soundNote.setPadding(Ui.dp(this, 10), Ui.dp(this, 5), Ui.dp(this, 10), Ui.dp(this, 5));
+        soundNote.setVisibility(View.GONE);
+        soundNote.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        FrameLayout.LayoutParams np = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        np.topMargin = Ui.dp(this, 10);
+        stageFrame.addView(soundNote, np);
         emptyState = buildEmptyState();
         stageFrame.addView(emptyState, new FrameLayout.LayoutParams(-1, -1));
         root.addView(stageFrame, Ui.lp(this, -1, 0, 10, 0, 10, 6));
@@ -467,6 +483,7 @@ public class EditorActivity extends Activity {
             @Override public void onTrimEnd(Clip c, boolean left) {
                 Project.endGesture();
                 updateUndoUi();
+                soundPrep.refresh();
                 setPos(offsetOf(c) + (left ? 1000 : Math.max(1000, c.durationUs - 150000)), false);
                 syncActive(true);
                 if ("video".equals(panel)) showPanel("video");
@@ -958,6 +975,7 @@ public class EditorActivity extends Activity {
         OverlayFrames.release();
         ui.removeCallbacks(tick);
         abortRecording();
+        soundPrep.close();
         player.release();
         if (glPrev != null) {
             glPrev.release(null);
@@ -1135,6 +1153,7 @@ public class EditorActivity extends Activity {
         timeline.refreshLanes();
         player.setVolumes(Project.origVolPct);
         player.refreshAudio();
+        soundPrep.refresh();
         lastFilterKey = -1;
         applyFilterPreview();
         updateStageStickers();
@@ -2095,6 +2114,8 @@ public class EditorActivity extends Activity {
             Project.push();
             for (Clip c : Project.clips) c.fx = v;
             updateUndoUi();
+            soundPrep.refresh();
+            scheduleAutosave();
             showPanel("sound");
         }), Ui.lp(this, -1, -2, 0, 6, 0, 0));
         if (Project.audios.isEmpty()) {
@@ -2137,6 +2158,8 @@ public class EditorActivity extends Activity {
             Project.push();
             a.fx = v;
             updateUndoUi();
+            soundPrep.refresh();
+            scheduleAutosave();
             showPanel("sound");
         }), Ui.lp(this, -1, -2, 0, 6, 0, 0));
         col.addView(Ui.switchRow(this, "Выключать звук видео", "Пока играет эта дорожка", a.muteVideo, on -> {
@@ -2188,21 +2211,6 @@ public class EditorActivity extends Activity {
                     : "Субтитры дорожки сохранены, но сейчас показываются субтитры видео.", 11, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 4, 0, 0));
         }
         return col;
-    }
-
-    /** Ряд кнопок обработки звука; обработка применяется при сохранении видео, в предпросмотре её не слышно. */
-    private View fxRow(int cur, Ui.IntCb cb) {
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout r = new LinearLayout(this);
-        for (int i = 0; i < AudioFx.NAMES.length; i++) {
-            final int k = i;
-            r.addView(Ui.chip(this, AudioFx.NAMES[i], cur == i, v -> cb.on(k)), Ui.lp(this, -2, -2, 0, 0, 6, 0));
-        }
-        box.addView(Ui.hscroll(this, r));
-        box.addView(Ui.text(this, cur == 1 ? "Убирает гул и шум между словами, выравнивает громкость. Слышно только в готовом видео."
-                : cur == 0 ? "Применяется при сохранении видео, в предпросмотре не слышно." : "Применится при сохранении видео.", 11, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 4, 0, 0));
-        return box;
     }
 
     private void setSubSource(AudioItem a, boolean own) {
@@ -3849,7 +3857,7 @@ public class EditorActivity extends Activity {
         LinearLayout tx = new LinearLayout(this);
         tx.setOrientation(LinearLayout.VERTICAL);
         tx.addView(Ui.text(this, title, 15, Ui.TEXT, true));
-        tx.addView(Ui.text(this, AudioFx.NAMES[cur] + (cur == 0 ? "" : " · при сохранении"), 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 2, 0, 0));
+        tx.addView(Ui.text(this, AudioFx.NAMES[cur], 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 2, 0, 0));
         row.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
         row.addView(Ui.icon(this, R.drawable.ic_forward, 20, Ui.TEXT2));
         row.setOnClickListener(v -> Ui.sheet(this, "Обработка звука", ic, AudioFx.NAMES, sb, null, cur, cb));
@@ -4632,6 +4640,7 @@ public class EditorActivity extends Activity {
     private void insertPhotos(List<Clip> photos) {
         if (photos.isEmpty()) return;
         Project.push();
+        if (!Project.clips.isEmpty()) for (Clip c : photos) c.fx = Project.clips.get(0).fx;
         int at = clipIndexAtPos() + 1;   // пустой проект: −1 + 1
         Project.clips.addAll(at, photos);
         posUs = offsetOf(photos.get(0)) + 1000;
@@ -4773,6 +4782,7 @@ public class EditorActivity extends Activity {
     private void addLoaded(List<Clip> loaded) {
         Project.push();
         boolean wasEmpty = Project.clips.isEmpty();
+        if (!wasEmpty) for (Clip c : loaded) c.fx = Project.clips.get(0).fx;   // обработка звука видео — одна на всё
         Project.clips.addAll(loaded);
         if (wasEmpty) posUs = 0;
         onClipsChanged();

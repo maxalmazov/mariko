@@ -75,18 +75,29 @@ public final class AudioDecoder {
      */
     public static long decodeToFile(Context c, Uri uri, File out, long maxFrames, boolean pad, Cancel cancel)
             throws IOException {
-        return decodeRaw(c, uri, out, 0, maxFrames, pad, cancel, null);
+        return decodeRaw(c, uri, out, 0, maxFrames, pad, cancel, null, null);
     }
 
     /** То же, но с началом не с нуля: берётся отрезок файла, начиная с startUs. */
     public static long decodeToFile(Context c, Uri uri, File out, long startUs, long maxFrames, boolean pad, Cancel cancel)
             throws IOException {
-        if (startUs <= 0) return decodeRaw(c, uri, out, 0, maxFrames, pad, cancel, null);
+        return decodeToFile(c, uri, out, startUs, maxFrames, pad, cancel, null);
+    }
+
+    /** Отрезок исходного файла для SoundStore: без дополнения тишиной, конец файла — конец данных. */
+    static long decodeSpan(Context c, Uri uri, File out, long startUs, long frames, Cancel cancel, SoundStore.Part part) throws IOException {
+        if (startUs > 0) return decodeToFile(c, uri, out, startUs, frames, false, cancel, part);
+        return decodeRaw(c, uri, out, 0, frames, false, cancel, new long[]{-1}, part);   // звук, начинающийся позже картинки, остаётся на своём месте
+    }
+
+    private static long decodeToFile(Context c, Uri uri, File out, long startUs, long maxFrames, boolean pad, Cancel cancel, SoundStore.Part part)
+            throws IOException {
+        if (startUs <= 0) return decodeRaw(c, uri, out, 0, maxFrames, pad, cancel, null, part);
         File raw = new File(out.getPath() + ".raw");
         long[] first = {-1};
         final long margin = 2L * Resampler.OUT_RATE;
         try {
-            long n = decodeRaw(c, uri, raw, startUs, maxFrames < 0 ? -1 : maxFrames + margin, false, cancel, first);
+            long n = decodeRaw(c, uri, raw, startUs, maxFrames < 0 ? -1 : maxFrames + margin, false, cancel, first, part);
             if (n < 0) return -1;
             long skip = Math.max(0, (startUs - Math.max(0, first[0])) * Resampler.OUT_RATE / 1000000L);
             long want = maxFrames < 0 ? Long.MAX_VALUE : maxFrames;
@@ -124,7 +135,9 @@ public final class AudioDecoder {
         }
     }
 
-    private static long decodeRaw(Context c, Uri uri, File out, long startUs, long maxFrames, boolean pad, Cancel cancel, long[] firstPts)
+    private static final byte[] ZERO = new byte[4];
+
+    private static long decodeRaw(Context c, Uri uri, File out, long startUs, long maxFrames, boolean pad, Cancel cancel, long[] firstPts, SoundStore.Part part)
             throws IOException {
         MediaExtractor ex = new MediaExtractor();
         MediaCodec dec = null;
@@ -188,7 +201,11 @@ public final class AudioDecoder {
                     rs.setSourceRate(rate);
                 } else if (oi >= 0) {
                     if (info.size > 0) {
-                        if (firstPts != null && firstPts[0] < 0) firstPts[0] = info.presentationTimeUs;
+                        if (firstPts != null && firstPts[0] < 0) {
+                            firstPts[0] = info.presentationTimeUs;
+                            if (startUs <= 0) for (long z = Math.min(info.presentationTimeUs, 60_000_000L) * Resampler.OUT_RATE / 1000000L; z > 0; z--) os.write(ZERO);
+                        }
+                        if (part != null && maxFrames > 0) part.on(Math.min(1f, rs.written / (float) maxFrames));
                         ByteBuffer ob = dec.getOutputBuffer(oi);
                         ob.position(info.offset);
                         ob.limit(info.offset + info.size);

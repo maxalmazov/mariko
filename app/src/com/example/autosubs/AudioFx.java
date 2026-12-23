@@ -9,7 +9,11 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 
-/** Обработка звука при экспорте: чистка голоса, выравнивание громкости, тембр. PCM 44.1 кГц стерео s16le. Без зависимостей от Android. */
+/**
+ * Обработка звука: чистка голоса, выравнивание громкости, тембр. PCM 44.1 кГц стерео s16le. Без зависимостей от Android.
+ * Исходный файл обрабатывается целиком (SoundStore), поэтому на разрезах частей фильтры и уровень не начинаются заново.
+ * Тем же результатом пользуются просмотр, проверка 480p и экспорт.
+ */
 public final class AudioFx {
     private AudioFx() {}
 
@@ -60,8 +64,9 @@ public final class AudioFx {
     }
 
     /** Обрабатывает файл целиком: сначала измеряем громкость речи, потом применяем фильтры, шумовые ворота и усиление. */
-    public static void apply(File in, File out, int fx) throws IOException {
-        if (fx <= 0) throw new IllegalArgumentException("fx");
+    static void apply(File in, File out, SoundFx set, Cancel cancel, SoundStore.Part part) throws IOException {
+        final int fx = set.preset;
+        if (set.neutral()) throw new IllegalArgumentException("fx");
         long frames = in.length() / 4;
         // проход 1: громкость «живых» 20-мс кусочков
         final int win = 882;
@@ -70,6 +75,7 @@ public final class AudioFx {
         byte[] b = new byte[win * 4];
         try (DataInputStream di = new DataInputStream(new BufferedInputStream(new FileInputStream(in), 1 << 16))) {
             for (int i = 0; i < n; i++) {
+                if ((i & 511) == 0) cancel.check();
                 try { di.readFully(b); } catch (java.io.EOFException e) { n = i; break; }
                 double sum = 0;
                 for (int k = 0; k < win; k++) {
@@ -100,9 +106,11 @@ public final class AudioFx {
         try (DataInputStream di = new DataInputStream(new BufferedInputStream(new FileInputStream(in), 1 << 16));
              OutputStream os = new BufferedOutputStream(new FileOutputStream(out), 1 << 16)) {
             byte[] ob = new byte[8192 * 4];
+            long done = 0;
             while (true) {
+                cancel.check();
                 int got = 0;
-                while (got < b.length * 0 + ob.length) {
+                while (got < ob.length) {
                     int r = di.read(ob, got, ob.length - got);
                     if (r < 0) break;
                     got += r;
@@ -126,6 +134,8 @@ public final class AudioFx {
                     ob[f * 4 + 2] = (byte) ir; ob[f * 4 + 3] = (byte) (ir >> 8);
                 }
                 os.write(ob, 0, got);
+                done += got / 4;
+                if (part != null) part.on(done / (float) Math.max(1, frames));
             }
         }
     }

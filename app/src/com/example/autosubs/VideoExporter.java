@@ -49,9 +49,8 @@ public final class VideoExporter {
     private final boolean burn;
     private final List<AudioItem> audios;
     private final List<Sticker> stickers;
-    private final float origVol;
-    private final long[] vkT;
-    private final int[] vkV;
+    private final int origPct;
+    private final AudioItem sound;
     private final Cancel cancel;
     private int bitrateLevel = 1;
 
@@ -111,7 +110,6 @@ public final class VideoExporter {
     private final int[] solidTex = new int[2];
     private final FloatBuffer fullPos = buf(new float[]{-1, -1, 1, -1, -1, 1, 1, 1});
     private int fps = 30;
-    private File[] cPcm, aPcm;
     public void setFps(int f) { fps = f <= 0 ? 30 : Math.max(15, Math.min(60, f)); }
     private int subTex;
     private final FloatBuffer quadPos = buf(new float[]{-1, -1, 1, -1, -1, 1, 1, 1});
@@ -143,9 +141,8 @@ public final class VideoExporter {
         this.burn = burn;
         this.audios = new java.util.ArrayList<>(audios);
         this.stickers = new java.util.ArrayList<>(stickers);
-        this.origVol = origVolPct / 100f;
-        this.vkT = Project.videoSound.kfT.clone();   // снимок: проект можно править, пока идёт экспорт
-        this.vkV = Project.videoSound.kfV.clone();
+        this.origPct = origVolPct;
+        this.sound = Project.videoSound.copy();   // снимок: проект можно править, пока идёт экспорт
         this.cancel = cancel;
     }
 
@@ -193,46 +190,29 @@ public final class VideoExporter {
 
     private File exportIn(File work, Progress p) throws Exception {
 
+        // начала частей в кадрах звука — от общего времени: округление не копится
         offFrames = new long[clips.size()];
-        totalFrames = 0;
+        long us = 0;
         for (int i = 0; i < clips.size(); i++) {
-            offFrames[i] = totalFrames;
-            totalFrames += clips.get(i).frames();
+            offFrames[i] = SoundStore.frame(us);
+            us += clips.get(i).durationUs;
         }
+        totalFrames = SoundStore.frame(us);
         if (totalFrames <= 0) throw new IOException("Нет видео для экспорта");
 
-        for (int i = 0; i < clips.size(); i++) {
-            p.update("Подготовка звука " + (i + 1) + "/" + clips.size(), 0f);
-            AudioDecoder.ensureClipPcm(ctx, clips.get(i), cancel);
+        p.update("Подготовка звука", 0f);
+        SoundStore.Ready ready = SoundStore.get(ctx).prepare(clips, audios, SoundStore.Need.ALL, cancel,
+                f -> p.update("Подготовка звука " + Math.round(f * 100) + "%", f * 0.1f));
+        // файлы открыты до конца экспорта: даже если кэш почистят, они дочитаются
+        final SoundMix.Files files = new SoundMix.Files();
+        try {
+            return exportWith(work, p, ready.isEmpty() ? null : new SoundMix(clips, audios, sound, origPct, ready, files));
+        } finally {
+            files.close();
         }
-        for (int i = 0; i < audios.size(); i++) {
-            p.update("Подготовка звука: дорожки " + (i + 1) + "/" + audios.size(), 0f);
-            AudioDecoder.ensureAudioPcm(ctx, audios.get(i), cancel);
-        }
+    }
 
-        cPcm = new File[clips.size()];
-        aPcm = new File[audios.size()];
-        for (int i = 0; i < clips.size(); i++) {
-            Clip c = clips.get(i);
-            cPcm[i] = c.pcm;
-            if (c.fx > 0 && c.pcm != null && c.pcm.exists()) {
-                p.update("Обработка звука " + (i + 1) + "/" + clips.size(), 0f);
-                File f = new File(work, "fx_c" + i + ".pcm");
-                AudioFx.apply(c.pcm, f, c.fx);
-                cPcm[i] = f;
-            }
-        }
-        for (int i = 0; i < audios.size(); i++) {
-            AudioItem a = audios.get(i);
-            aPcm[i] = a.pcm;
-            if (a.fx > 0 && a.pcm != null && a.pcm.exists()) {
-                p.update("Обработка звука дорожки " + (i + 1) + "/" + audios.size(), 0f);
-                File f = new File(work, "fx_a" + i + ".pcm");
-                AudioFx.apply(a.pcm, f, a.fx);
-                aPcm[i] = f;
-            }
-        }
-
+    private File exportWith(File work, Progress p, SoundMix mix) throws Exception {
         Clip first = clips.get(0);
         int[] wh = OutputSpec.size(first.effW(), first.effH(), aspectIdx, quality);
         W = wh[0];
@@ -241,13 +221,10 @@ public final class VideoExporter {
         File vtmp = new File(work, "v.mp4");
         renderVideo(vtmp, p);
 
-        boolean anyAudio = false;
-        for (File f : aPcm) if (f != null) anyAudio = true;
-        for (File f : cPcm) if (f != null) anyAudio = true;
         File atmp = null;
-        if (anyAudio) {
+        if (mix != null) {
             atmp = new File(work, "a.m4a");
-            mixAudio(atmp, p);
+            mixAudio(atmp, mix, p);
         }
 
         p.update("Сборка файла", 0.97f);
@@ -1113,41 +1090,21 @@ public final class VideoExporter {
     }
 
     // ============================== ЗВУК ================================================
-    private void mixAudio(File out, Progress p) throws Exception {
+    private void mixAudio(File out, SoundMix mix, Progress p) throws Exception {
         MediaFormat f = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, RATE, 2);
         f.setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC);
         f.setInteger(MediaFormat.KEY_BIT_RATE, 160000);
         f.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 65536);
         MediaCodec enc = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC);
         MediaMuxer mux = null;
-        RandomAccessFile[] rafs = new RandomAccessFile[clips.size()];
-        RandomAccessFile[] arafs = new RandomAccessFile[audios.size()];
-        aFrames = new long[audios.size()];
-        long totUs = 0;
-        for (Clip c : clips) totUs += c.durationUs;
-        ducker = new Ducking(Project.duckPct, Project.duckAttackMs * 1000L, Project.duckReleaseMs * 1000L,
-                Ducking.speechOf(clips, audios, totUs));
         boolean started = false;
         try {
             enc.configure(f, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
             enc.start();
             mux = new MediaMuxer(out.getPath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
-            for (int i = 0; i < clips.size(); i++) {
-                Clip c = clips.get(i);
-                if (cPcm[i] != null && cPcm[i].exists()) rafs[i] = new RandomAccessFile(cPcm[i], "r");
-            }
-            for (int i = 0; i < audios.size(); i++) {
-                AudioItem a = audios.get(i);
-                if (aPcm[i] != null && aPcm[i].exists()) {
-                    arafs[i] = new RandomAccessFile(aPcm[i], "r");
-                    aFrames[i] = aPcm[i].length() / 4;
-                }
-            }
-
             final int CH = 4096;
-            byte[] raw = new byte[CH * 4];
             byte[] outb = new byte[CH * 4];
-            float[] acc = new float[CH * 2];
+            short[] pcm = new short[CH * 2];
             MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
             long pos = 0;
             int track = -1;
@@ -1168,13 +1125,10 @@ public final class VideoExporter {
                             inDone = true;
                         } else {
                             int n = (int) Math.min(Math.min(remain, CH), ib.capacity() / 4);
-                            mixChunk(pos, n, rafs, arafs, raw, acc);
+                            mix.render(pos, n, true, true, pcm);
                             for (int k = 0; k < n * 2; k++) {
-                                int s = Math.round(acc[k]);
-                                if (s > 32767) s = 32767;
-                                if (s < -32768) s = -32768;
-                                outb[k * 2] = (byte) s;
-                                outb[k * 2 + 1] = (byte) (s >> 8);
+                                outb[k * 2] = (byte) pcm[k];
+                                outb[k * 2 + 1] = (byte) (pcm[k] >> 8);
                             }
                             ib.put(outb, 0, n * 4);
                             enc.queueInputBuffer(ii, 0, n * 4, pts, 0);
@@ -1206,117 +1160,7 @@ public final class VideoExporter {
             try { enc.release(); } catch (Throwable ignored) { }
             try { if (started) mux.stop(); } catch (Throwable ignored) { }
             try { if (mux != null) mux.release(); } catch (Throwable ignored) { }
-            for (RandomAccessFile r : rafs) try { if (r != null) r.close(); } catch (IOException ignored) { }
-            for (RandomAccessFile r : arafs) try { if (r != null) r.close(); } catch (IOException ignored) { }
         }
-    }
-
-    private long[] aFrames;
-    /** Приглушение музыки под речь — та же функция, что в предпросмотре. */
-    private Ducking ducker;
-    private float duck = 1f;
-
-    /** Кадров звука на плавный край у стыка частей (~3 мс). */
-    private static final int EDGE = 128;
-
-    private void mixChunk(long pos, int n, RandomAccessFile[] rafs, RandomAccessFile[] arafs,
-                          byte[] raw, float[] acc) throws IOException {
-        Arrays.fill(acc, 0, n * 2, 0f);
-        long end = pos + n;
-        // видео: громкость оригинала с плавным приглушением, пока играет дорожка с «заглушить звук видео»
-        float[] gv = new float[n];
-        final float step = 1f / (0.02f * RATE);
-        float vk = 1f;
-        for (int k = 0; k < n; k++) {
-            long f = pos + k;
-            boolean mute = false;
-            for (int i = 0; i < audios.size(); i++) {
-                AudioItem a = audios.get(i);
-                if (!a.muteVideo || arafs[i] == null) continue;
-                long sf = a.startUs * RATE / 1000000L;
-                long ef = a.loop ? totalFrames : sf + aFrames[i];
-                if (f >= sf && f < ef) { mute = true; break; }
-            }
-            float tgt = mute ? 0f : 1f;
-            duck += Math.max(-step, Math.min(step, tgt - duck));
-            if (vkT.length > 0 && (k & 127) == 0) vk = AudioItem.keyGain(vkT, vkV, f * 1_000_000L / RATE);   // точки громкости звука видео
-            gv[k] = duck * origVol * vk;
-        }
-        for (int i = 0; i < clips.size(); i++) {
-            if (rafs[i] == null) continue;
-            long cs = offFrames[i], ce = cs + clips.get(i).frames();
-            if (ce <= pos || cs >= end) continue;
-            long a = Math.max(cs, pos), b = Math.min(ce, end);
-            int cnt = (int) (b - a);
-            readOrZero(rafs[i], (a - cs) * 4, raw, cnt * 4);
-            int dst = (int) (a - pos);
-            final float partVol = clips.get(i).volPct / 100f;
-            for (int k = 0; k < cnt; k++) {
-                float g = gv[dst + k] * partVol;
-                // 3 мс плавно на стыках частей: без щелчков на резах и между кусками плавной скорости
-                long fi = a + k - cs, fo = ce - (a + k);
-                if (fi < EDGE) g *= fi / (float) EDGE;
-                else if (fo < EDGE) g *= fo / (float) EDGE;
-                acc[(dst + k) * 2] += s16(raw, k * 4) * g;
-                acc[(dst + k) * 2 + 1] += s16(raw, k * 4 + 2) * g;
-            }
-        }
-        final long FADE = RATE;
-        for (int i = 0; i < audios.size(); i++) {
-            if (arafs[i] == null || aFrames[i] <= 0) continue;
-            AudioItem it = audios.get(i);
-            long sf = it.startUs * RATE / 1000000L;
-            long len = aFrames[i];
-            long ef = it.loop ? totalFrames : sf + len;
-            if (ef <= pos || sf >= end) continue;
-            long a = Math.max(sf, pos), b = Math.min(ef, end);
-            float vol = it.volPct / 100f;
-            boolean duckIt = ducker != null && ducker.active() && Ducking.applies(it);
-            float dg = 1f, kg = 1f;
-            boolean keys = it.hasKeys();
-            long f = a;
-            while (f < b) {
-                long ip = (f - sf) % len;
-                int take = (int) Math.min(b - f, len - ip);
-                take = Math.min(take, raw.length / 4);
-                readOrZero(arafs[i], ip * 4, raw, take * 4);
-                for (int k = 0; k < take; k++) {
-                    long left = totalFrames - (f + k);
-                    float g = vol * (left >= FADE ? 1f : Math.max(0f, left / (float) FADE));
-                    if (it.fadeInUs > 0 || it.fadeOutUs > 0)   // появление/затухание дорожки, как в предпросмотре
-                        g *= AudioItem.fadeGain((f + k - sf) * 1_000_000L / RATE, (ef - sf) * 1_000_000L / RATE, it.fadeInUs, it.fadeOutUs);
-                    if (keys) {   // точки громкости, как в предпросмотре
-                        if ((k & 127) == 0) kg = AudioItem.keyGain(it.kfT, it.kfV, (f + k - sf) * 1_000_000L / RATE);
-                        g *= kg;
-                    }
-                    if (duckIt) {
-                        if ((k & 127) == 0) dg = ducker.gain((f + k) * 1_000_000L / RATE);   // пересчёт каждые ~3 мс
-                        g *= dg;
-                    }
-                    int d = (int) (f + k - pos);
-                    acc[d * 2] += s16(raw, k * 4) * g;
-                    acc[d * 2 + 1] += s16(raw, k * 4 + 2) * g;
-                }
-                f += take;
-            }
-        }
-    }
-
-    private static short s16(byte[] b, int o) {
-        return (short) ((b[o] & 0xFF) | (b[o + 1] << 8));
-    }
-
-    private static void readOrZero(RandomAccessFile f, long off, byte[] dst, int len) throws IOException {
-        int got = 0;
-        if (off < f.length()) {
-            f.seek(off);
-            while (got < len) {
-                int r = f.read(dst, got, len - got);
-                if (r < 0) break;
-                got += r;
-            }
-        }
-        if (got < len) Arrays.fill(dst, got, len, (byte) 0);
     }
 
     // ============================== СБОРКА ==============================================

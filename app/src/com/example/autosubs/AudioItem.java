@@ -100,7 +100,7 @@ public class AudioItem {
     public android.graphics.Bitmap thumb;   // кадр для дорожки видео-окошка (не сохраняется)
     public long thumbIn = -1;
     public boolean thumbBusy;
-    public int fx = 0;             // обработка звука при экспорте, см. AudioFx
+    public int fx = 0;             // обработка звука, см. AudioFx
     public File pcm;               // 44.1 кГц стерео s16le, весь файл (для экспорта)
 
     /** Длина отрезка в исходном файле, который занимает окошко. */
@@ -126,6 +126,15 @@ public class AudioItem {
         a.uri = uri; a.name = name; a.voice = voice; a.startUs = startUs; a.durUs = durUs;
         a.volPct = volPct; a.muteVideo = muteVideo; a.loop = loop; a.pcm = pcm; a.subs = subs; a.fx = fx; a.video = video; a.inUs = inUs; a.fadeInUs = fadeInUs; a.fadeOutUs = fadeOutUs; a.kfT = kfT.clone(); a.kfV = kfV.clone(); a.keyOn = keyOn; a.keyColor = keyColor; a.keySim = keySim; a.keySmooth = keySmooth; a.feather = feather; a.srcDurUs = srcDurUs; a.filter = filter; a.filterPct = filterPct; a.speed = speed; a.cropL = cropL; a.cropT = cropT; a.cropR = cropR; a.cropB = cropB; a.thumb = thumb; a.thumbIn = thumbIn;
         for (Cue q : cues) a.cues.add(q.copy());
+        return a;
+    }
+
+    /** Копия без субтитров: для сведения звука нужны только настройки. */
+    AudioItem copySound() {
+        List<Cue> q = cues;
+        cues = new ArrayList<>();
+        AudioItem a = copy();
+        cues = q;
         return a;
     }
 

@@ -72,9 +72,10 @@ final class Ducking {
         return out;
     }
 
-    static Ducking ofProject(long totalUs) {
-        return new Ducking(Project.duckPct, Project.duckAttackMs * 1000L, Project.duckReleaseMs * 1000L,
-                speechOf(Project.clips, Project.audios, totalUs));
+    static Ducking ofProject(long totalUs) { return of(Project.clips, Project.audios, totalUs); }
+
+    static Ducking of(List<Clip> clips, List<AudioItem> audios, long totalUs) {
+        return new Ducking(Project.duckPct, Project.duckAttackMs * 1000L, Project.duckReleaseMs * 1000L, speechOf(clips, audios, totalUs));
     }
 
     /** Приглушается только музыка (не голос и не звук окошек). */

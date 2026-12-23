@@ -93,9 +93,24 @@ public final class PlayerController {
     private boolean mutedByItem, recMute;
     private final Map<Integer, AP> aps = new HashMap<>();
 
-    public PlayerController(Context c) {
+    /** Обработанный звук; без обработки не участвует. */
+    final PreviewSound sound;
+
+    public PlayerController(Context c) { this(c, new PreviewSound(TrackSink::new)); }
+
+    PlayerController(Context c, PreviewSound sound) {
         ctx = c.getApplicationContext();
+        this.sound = sound;
     }
+
+    /** Обработанный звук готов (или больше не нужен: null). Можно и во время воспроизведения. */
+    void setSounds(SoundStore.Ready r) {
+        sound.ready(r);
+        applyVol();
+    }
+
+    /** Картинка движется: видео играет или на экране фото. */
+    private boolean moving() { return wantPlay && (photo(idx) || (held == idx && prepared && !seeking)); }
 
     public void setListener(Listener l) { listener = l; }
 
@@ -169,6 +184,8 @@ public final class PlayerController {
 
     /** Список клипов изменился (добавление, порядок, удаление, скорость). */
     public void reset() {
+        sound.ready(null);   // части изменились: готовое соберут заново
+        sound.stop();
         gen++;
         idx = held = -1;
         primed = false;
@@ -193,6 +210,7 @@ public final class PlayerController {
         if (clips().isEmpty()) return;
         us = Math.max(0, Math.min(us, total()));
         lastPos = us;
+        if (wantPlay) sound.seek(us); else sound.stop();
         int i = clipIndexAt(us);
         Clip c = clips().get(i);
         long local = Math.max(0, Math.min(us - offset(i), c.durationUs - 1));
@@ -284,6 +302,7 @@ public final class PlayerController {
             mp.start();
             applySpeed(false);
         } catch (Exception ignored) { }
+        positionUs();   // звук запускаем сразу, не ждём следующего обновления экрана
     }
 
     /** Скорость, с которой плеер играет сейчас. */
@@ -347,6 +366,7 @@ public final class PlayerController {
             }
         } else {
             wantPlay = false;
+            sound.stop();
             still.stop(nano.getAsLong());
             try { if (mp != null && prepared && mp.isPlaying()) mp.pause(); } catch (Exception ignored) { }
             pauseAudio();
@@ -375,6 +395,7 @@ public final class PlayerController {
         abandonFocus();
         long p = positionUs();
         wantPlay = false;
+        sound.stop();
         still.stop(nano.getAsLong());
         try {
             if (mp != null && prepared && mp.isPlaying()) mp.pause();
@@ -386,6 +407,14 @@ public final class PlayerController {
     public boolean isPlaying() { return wantPlay; }
 
     public long positionUs() {
+        long p = position();
+        // запись голоса идёт в тишине
+        if (recMute || !wantPlay) sound.stop();
+        else if (!sound.tick(p, moving())) applyVol();
+        return p;
+    }
+
+    private long position() {
         if (photo(idx)) {
             long at = still.at(nano.getAsLong()), len = clips().get(idx).durationUs;
             if (wantPlay && at >= len) {
@@ -476,7 +505,10 @@ public final class PlayerController {
     /** Включает и выключает дорожки в зависимости от положения линии. */
     /** Приглушение музыки под речь для предпросмотра; пересобирается при изменении проекта. */
     private Ducking duck;
-    public void refreshDucking() { duck = Ducking.ofProject(total()); }
+    public void refreshDucking() {
+        duck = Ducking.ofProject(total());
+        sound.refresh();
+    }
 
     /** Множитель от точек громкости звука видео в текущем месте (как в экспорте). */
     private float vkGain = 1f;
@@ -491,7 +523,9 @@ public final class PlayerController {
             AudioItem it = ap.item;
             if (ap.mp == null || !ap.ready) continue;
             boolean active = wantPlay && t >= it.startUs && t < it.endUs(total);
+            boolean ours = sound.plays(it);
             if (active && it.muteVideo) mute = true;
+            if (ours) active = false;   // эту дорожку играет обработанный звук
             boolean duckIt = duck != null && duck.active() && Ducking.applies(it);
             if (active && (it.fadeInUs > 0 || it.fadeOutUs > 0 || duckIt || it.hasKeys()) && !recMute) {
                 // та же огибающая, что в экспорте: громкость обновляется каждые ~33 мс
@@ -540,6 +574,7 @@ public final class PlayerController {
 
     public void setVolumes(int origPct) {
         volOrig = origPct / 100f;
+        sound.refresh();
         applyVol();
     }
 
@@ -547,12 +582,16 @@ public final class PlayerController {
     static float videoGain(float orig, float part, float keys) { return Math.min(1f, orig * part * keys); }
 
     /** Громкость текущей части изменилась. */
-    public void refreshVolume() { applyVol(); }
+    public void refreshVolume() {
+        sound.refresh();
+        applyVol();
+    }
 
     private void applyVol() {
         try {
             float part = held >= 0 && held < clips().size() ? clips().get(held).volPct / 100f : 1f;
-            float v = (mutedByItem || recMute) ? 0f : videoGain(volOrig, part, vkGain);
+            boolean ours = held >= 0 && held < clips().size() && sound.plays(clips().get(held));
+            float v = (mutedByItem || recMute || ours) ? 0f : videoGain(volOrig, part, vkGain);
             if (mp != null && prepared) mp.setVolume(v, v);
             for (AP ap : aps.values()) {
                 if (ap.mp != null && ap.ready) {
@@ -571,6 +610,7 @@ public final class PlayerController {
 
     public void release() {
         abandonFocus();
+        sound.close();
         gen++;
         if (mp != null) {
             try { mp.release(); } catch (Exception ignored) { }

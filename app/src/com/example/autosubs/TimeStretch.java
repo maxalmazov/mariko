@@ -12,13 +12,25 @@ public final class TimeStretch {
 
     /** Растягивает/сжимает in в out так, чтобы длина стала outFrames. Возвращает out. */
     public static void stretch(File in, File out, long outFrames, Cancel cancel) throws IOException {
-        int L = (int) (in.length() / 4);
+        stretch(in, 0, in.length() / 4, out, outFrames, cancel);
+    }
+
+    /** То же для отрезка файла: srcFrames кадров, начиная с кадра from. */
+    static void stretch(File in, long from, long srcFrames, File out, long outFrames, Cancel cancel) throws IOException {
+        int L = (int) srcFrames;
         short[] x = new short[L * 2];
         try (RandomAccessFile r = new RandomAccessFile(in, "r")) {
+            r.seek(from * 4);
             byte[] b = new byte[1 << 16];
             int p = 0;
-            int n;
-            while (p < x.length && (n = r.read(b)) > 0) {
+            while (p < x.length) {
+                int n = 0;
+                while (n < b.length) {   // отсчёт не должен разорваться на границе чтения
+                    int k = r.read(b, n, b.length - n);
+                    if (k < 0) break;
+                    n += k;
+                }
+                if (n < 2) break;
                 for (int i = 0; i + 1 < n && p < x.length; i += 2) x[p++] = (short) ((b[i] & 0xFF) | (b[i + 1] << 8));
             }
         }
