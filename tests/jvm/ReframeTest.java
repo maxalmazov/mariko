@@ -78,6 +78,8 @@ public class ReframeTest {
         check(n.stream().allMatch(x -> x.faces.size() == 1 && x.faces.get(0)[2] == 0.2), "a face seen in one frame only is dropped");
         n = Reframe.steady(samples(5, t -> (int) (t * 3 + 1e-6) % 2 == 0 ? new double[][]{face(0.3 + t * 0.05)} : new double[0][]));
         check(n.stream().filter(x -> x.faces.size() == 1).count() == 8, "a real face that is missed now and then stays");
+        FaceTrack t = new FaceTrack(new long[]{0, 1_000_000}, new int[][]{{}, {}});
+        check(!t.any() && t.covers(500_000, 1_500_000) && !t.covers(0, 3_000_000), "no faces; a part longer than the search");
         System.out.println("ReframeTest ok: " + ok);
     }
 }
