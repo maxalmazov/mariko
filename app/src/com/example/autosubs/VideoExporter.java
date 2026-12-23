@@ -1168,8 +1168,9 @@ public final class VideoExporter {
             int cnt = (int) (b - a);
             readOrZero(rafs[i], (a - cs) * 4, raw, cnt * 4);
             int dst = (int) (a - pos);
+            final float partVol = clips.get(i).volPct / 100f;
             for (int k = 0; k < cnt; k++) {
-                float g = gv[dst + k];
+                float g = gv[dst + k] * partVol;
                 // 3 мс плавно на стыках частей: без щелчков на резах и между кусками плавной скорости
                 long fi = a + k - cs, fo = ce - (a + k);
                 if (fi < EDGE) g *= fi / (float) EDGE;

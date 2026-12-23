@@ -1000,6 +1000,8 @@ public class EditorActivity extends Activity {
         updateStageTrans();
         if (!fromPlayer) player.seekGlobal(posUs);
         syncActive(false);
+        // линия перешла на другую часть — панель показывает её скорость и громкость
+        if (!fromPlayer && "video".equals(panel) && c != null && c != shownClip) showPanel("video");
     }
 
     private void updateStageTrans() {
@@ -1270,6 +1272,8 @@ public class EditorActivity extends Activity {
         return c == null ? -1 : Project.clips.indexOf(c);
     }
 
+    private Clip shownClip;   // часть, чьи параметры сейчас на вкладке «Видео»
+
     private View buildVideoPanel() {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
@@ -1280,6 +1284,7 @@ public class EditorActivity extends Activity {
             return col;
         }
         Clip cl = Project.clips.get(idx);
+        shownClip = cl;
         String info = "Часть " + (idx + 1) + " из " + Project.clips.size() + " · " + Ui.fmtClock(cl.durationUs)
                 + " · " + cl.effW() + "×" + cl.effH() + (cl.hasCrop() ? " (кадр обрезан)" : "") + (cl.hasAudio ? "" : " · без звука");
         col.addView(Ui.text(this, info, 13, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 0, 0, 0));
@@ -1291,6 +1296,12 @@ public class EditorActivity extends Activity {
                 bigAction(R.drawable.ic_speed, "Скорость " + spd(cl.speed), false, v -> showSpeedSheet(cl.speed, k -> setSpeed(SPEEDS[k])))), Ui.lp(this, -1, -2, 0, 8, 0, 0));
         col.addView(tiles(bigAction(R.drawable.ic_text, "Слова-паразиты", false, v -> smartFillers()),
                 bigAction(R.drawable.ic_cut, "Монтаж по тексту", false, v -> showTranscriptEditor())), Ui.lp(this, -1, -2, 0, 8, 0, 0));
+        if (cl.hasAudio) {
+            col.addView(projectSlider("Громкость части " + (idx + 1), 0, 100, "%", () -> cl.volPct, v -> {
+                cl.volPct = v;
+                player.refreshVolume();
+            }), Ui.lp(this, -1, -2, 0, 8, 0, 0));
+        }
         col.addView(Ui.actionChip(this, R.drawable.ic_list, "Кадр, переходы, вырезать паузы…", false, v -> showVideoMore(cl, idx)), Ui.lp(this, -1, -2, 0, 10, 0, 0));
         hint("hintSplit", "Края выделенной части на таймлайне можно тянуть пальцем — так обрезаются начало и конец.");
         return col;

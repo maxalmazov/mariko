@@ -36,6 +36,7 @@ public class Clip {
     public int trans = 0;           // переход перед этой частью, см. Trans
     public long transUs = 500000L;  // длина перехода
     public int fx = 0;              // обработка звука при экспорте, см. AudioFx
+    public int volPct = 100;        // громкость звука части, 0..100 % от общей громкости видео
     // кадрирование: доли кадра (с учётом поворота), 0..1
     public float cropL = 0f, cropT = 0f, cropR = 1f, cropB = 1f;
 
@@ -74,7 +75,7 @@ public class Clip {
         n.hasAudio = hasAudio;
         n.thumb = thumb;
         n.setCrop(cropL, cropT, cropR, cropB);
-        n.speed = speed; n.filter = filter; n.filterPct = filterPct; n.adj = adj.clone(); n.fx = fx; n.transUs = transUs;
+        n.speed = speed; n.filter = filter; n.filterPct = filterPct; n.adj = adj.clone(); n.fx = fx; n.transUs = transUs; n.volPct = volPct;
         return n;
     }
 

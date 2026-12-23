@@ -63,6 +63,7 @@ public class DraftRoundTripTest {
         Clip c = load(Uri.parse("content://v/1"));
         c.name = "clip";
         touch(c, CLIP_SKIP);
+        c.volPct = 37;
         c.adj = new int[]{1, -2, 3, -4, 5};
         c.cues.add(new Cue(0, 1_000_000, "раз \"два\"\nтри"));
         c.cues.get(0).wordStartUs = new long[]{0, 300_000, 600_000};
@@ -89,6 +90,7 @@ public class DraftRoundTripTest {
                 + "\"audios\":[{\"uri\":\"content://a/2\",\"id\":4,\"name\":\"m\",\"start\":500000,\"dur\":9000000,\"vol\":60,\"loop\":true,\"cues\":[]}],\"stickers\":[]}");
         check(reload(old) == 5, "old draft opens");
         Clip oc = Project.clips.get(0);
+        check(oc.volPct == 100, "old parts play at full volume");
         check(oc.srcStartUs == 1_000_000 && oc.durationUs == 4_000_000 && oc.speed == 2f && !oc.hasAdj(), "old clip unchanged");
         AudioItem oa = Project.audios.get(0);
         check(oa.startUs == 500_000 && oa.durUs == 9_000_000 && oa.inUs == 0 && oa.loop && oa.volPct == 60, "old track unchanged");

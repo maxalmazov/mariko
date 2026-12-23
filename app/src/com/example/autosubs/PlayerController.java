@@ -159,6 +159,7 @@ public final class PlayerController {
             if (seeking) pendingSeekMs = sm;
             else doSeek(sm);
             applySpeed(true);
+            applyVol();   // у частей одного файла громкость может быть разной
         } else {
             openClip(i, local);
         }
@@ -249,6 +250,7 @@ public final class PlayerController {
             idx++;
             lastPos = offset(idx);
             applySpeed(true);
+            applyVol();
             return;
         }
         if (idx + 1 < clips().size()) {
@@ -439,9 +441,16 @@ public final class PlayerController {
         applyVol();
     }
 
+    /** Громкость звука видео: общая × части × точки. Как в экспорте, но плеер не умеет громче 100 %. */
+    static float videoGain(float orig, float part, float keys) { return Math.min(1f, orig * part * keys); }
+
+    /** Громкость текущей части изменилась. */
+    public void refreshVolume() { applyVol(); }
+
     private void applyVol() {
         try {
-            float v = (mutedByItem || recMute) ? 0f : Math.min(1f, volOrig) * vkGain;
+            float part = idx >= 0 && idx < clips().size() ? clips().get(idx).volPct / 100f : 1f;
+            float v = (mutedByItem || recMute) ? 0f : videoGain(volOrig, part, vkGain);
             if (mp != null && prepared) mp.setVolume(v, v);
             for (AP ap : aps.values()) {
                 if (ap.mp != null && ap.ready) {

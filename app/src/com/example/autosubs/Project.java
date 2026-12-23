@@ -123,7 +123,7 @@ public final class Project {
         Clip c;
         long srcStart, dur;
         float l, t, r, b, speed;
-        int filter, filterPct, trans, fx;
+        int filter, filterPct, trans, fx, volPct;
         int[] adj;
         long transUs;
         List<Cue> cues;
@@ -162,7 +162,7 @@ public final class Project {
             st.dur = c.durationUs;
             st.l = c.cropL; st.t = c.cropT; st.r = c.cropR; st.b = c.cropB;
             st.adj = c.adj.clone();
-            st.speed = c.speed; st.filter = c.filter; st.filterPct = c.filterPct; st.trans = c.trans; st.transUs = c.transUs; st.fx = c.fx;
+            st.speed = c.speed; st.filter = c.filter; st.filterPct = c.filterPct; st.trans = c.trans; st.transUs = c.transUs; st.fx = c.fx; st.volPct = c.volPct;
             st.cues = new ArrayList<>();
             for (Cue q : c.cues) st.cues.add(q.copy());
             sn.states.add(st);
@@ -227,7 +227,7 @@ public final class Project {
         for (int i = 0; i < x.states.size(); i++) {
             State a = x.states.get(i), b = y.states.get(i);
             if (a.c != b.c || a.srcStart != b.srcStart || a.dur != b.dur || a.l != b.l || a.t != b.t || a.r != b.r || a.b != b.b || a.speed != b.speed
-                    || a.filter != b.filter || a.filterPct != b.filterPct || a.trans != b.trans || a.fx != b.fx || a.transUs != b.transUs
+                    || a.filter != b.filter || a.filterPct != b.filterPct || a.trans != b.trans || a.fx != b.fx || a.volPct != b.volPct || a.transUs != b.transUs
                     || !Arrays.equals(a.adj, b.adj) || !Cue.same(a.cues, b.cues)) return false;
         }
         for (int i = 0; i < x.audios.size(); i++) if (!x.audios.get(i).same(y.audios.get(i))) return false;
@@ -244,7 +244,7 @@ public final class Project {
             c.srcStartUs = st.srcStart;
             c.durationUs = st.dur;
             c.adj = st.adj.clone();
-            c.speed = st.speed; c.filter = st.filter; c.filterPct = st.filterPct; c.trans = st.trans; c.transUs = st.transUs; c.fx = st.fx;
+            c.speed = st.speed; c.filter = st.filter; c.filterPct = st.filterPct; c.trans = st.trans; c.transUs = st.transUs; c.fx = st.fx; c.volPct = st.volPct;
             c.setCrop(st.l, st.t, st.r, st.b);
             c.cues = st.cues;
             clips.add(c);
