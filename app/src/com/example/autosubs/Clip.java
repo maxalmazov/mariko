@@ -24,12 +24,12 @@ public class Clip {
     public File pcm;            // 44.1 kHz stereo s16le, длина ровно frames()
     public List<Cue> cues = new ArrayList<>();
     public Bitmap thumb;
-    /** 0.25..4: длина отрезка на таймлайне = длина в файле / speed. С кривой — средняя скорость части. */
+    /** 0.25..10: длина отрезка на таймлайне = длина в файле / speed. С кривой — средняя скорость части. */
     public float speed = 1f;
     /** Кривая скорости или null: скорости в равноотстоящих местах отрезка файла [curveSrcUs, curveSrcUs + curveSpanUs]. См. TimeMap. */
     public float[] curve;
     public long curveSrcUs, curveSpanUs;
-    static final float MIN_SPEED = 0.25f, MAX_SPEED = 4f;
+    static final float MIN_SPEED = 0.25f, MAX_SPEED = 10f;
     public int filter = 0;          // см. Filters
     public int filterPct = 100;     // сила фильтра, %
     /** Цветокоррекция: яркость, контраст, насыщенность, температура, оттенок, светлые, тени (−100..100). */

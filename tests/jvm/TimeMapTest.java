@@ -124,7 +124,7 @@ public class TimeMapTest {
         c.changeCurve(new float[]{2, 2, 2, 2, 2});
         check(c.curve == null && c.speed == 2f && near(c.durationUs, 4 * S, 3), "equal points are a constant speed");
         c.changeSpeed(99);
-        check(c.speed == 4f && near(c.durationUs, 2_000_000, 2), "4 is the fastest");
+        check(c.speed == 10f && near(c.durationUs, 800_000, 2), "10 is the fastest");
         Clip ph = PhotoMotion.part(c.uri, "p", 10, 10);
         ph.changeCurve(SpeedCurve.PRESETS[0]);
         check(ph.curve == null && ph.speed == 1, "photos have no speed");

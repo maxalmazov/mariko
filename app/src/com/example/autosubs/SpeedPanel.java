@@ -11,7 +11,7 @@ import java.util.List;
 /** Скорость части под линией: постоянная, готовые кривые, свой график и высота голоса. */
 final class SpeedPanel {
     private final EditorActivity e;
-    static final float[] SPEEDS = {0.25f, 0.5f, 0.75f, 1f, 1.5f, 2f, 3f, 4f};
+    static final float[] SPEEDS = {0.25f, 0.5f, 0.75f, 1f, 1.5f, 2f, 3f, 4f, 8f, 10f};
     private CurveView graph;
     private Clip shown;
 
@@ -44,7 +44,9 @@ final class SpeedPanel {
             b.setContentDescription("Скорость " + name(v) + (on ? ", выбрана" : ""));
             t.add(b);
         }
-        col.addView(Ui.grid(e, 4, t));
+        col.addView(Ui.grid(e, 5, t));
+        if (c.curve == null && c.speed > PlayerController.MAX_SMOOTH)
+            col.addView(Ui.text(e, "При такой скорости просмотр показывает не все кадры, движение выглядит рывками. В готовом видео всё будет плавно и точно.", 12, Ui.ACCENT, false), Ui.lp(e, -2, -2, 0, 8, 0, 0));
 
         col.addView(e.section("Кривая скорости"));
         List<View> ps = new ArrayList<>();

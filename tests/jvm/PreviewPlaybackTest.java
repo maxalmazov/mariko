@@ -141,6 +141,41 @@ public class PreviewPlaybackTest {
         for (int i = 0; i < 60; i++) { tick(); check(mp().speed < 1.2f, "no racing: " + mp().speed); }
     }
 
+    /** 8x and 10x: the clock leads, frames are fetched by seeking. */
+    static void skipping() {
+        for (float v : new float[]{8, 10}) {
+            open(video("a", 0, 3_000_000, v));
+            check(!mpPlaying() && pl.skipping(), "marked as skipping");
+            int s0 = mp().seeks;
+            long t0 = MediaPlayer.nowUs;
+            check(playThrough(true) == 0, "time runs evenly");
+            check(Math.abs(MediaPlayer.nowUs - t0 - 3_000_000) <= 2 * TICK, "real time: " + (MediaPlayer.nowUs - t0));
+            check(mp().seeks - s0 > 15 && !mpPlaying(), "frames all the way: " + (mp().seeks - s0));
+        }
+        // between ordinary parts of the same file: not opened again
+        open(video("a", 0, 1_000_000, 1), video("a", 1_000_000, 1_000_000, 8), video("a", 9_000_000, 1_000_000, 1), photo(1_000_000), video("a", 10_000_000, 1_000_000, 10));
+        check(!pl.skipping(), "an ordinary part");
+        playThrough(false);
+        check(MediaPlayer.opened == 0, "one file, opened once: " + MediaPlayer.opened);
+        // pause, jump, go on
+        open(video("a", 0, 4_000_000, 8));
+        pl.seekGlobal(1_000_000);
+        for (int i = 0; i < 5; i++) check(tick() == 1_000_000 && pl.positionUs() == 1_000_000, "stands on pause");
+        check(mp().getCurrentPosition() == 8000 && pl.videoReady(), "on the right frame");
+        pl.play();
+        for (int i = 0; i < 30; i++) tick();
+        long p = pl.positionUs();
+        check(p > 1_850_000 && p < 2_100_000, "runs from there: " + p);
+        pl.pause();
+        p = pl.positionUs();
+        for (int i = 0; i < 5; i++) check(tick() == p, "and stops");
+        pl.play();
+        tick();
+        pl.seekGlobal(3_000_000);
+        for (int i = 0; i < 10; i++) tick();
+        check(pl.positionUs() > 3_100_000 && pl.positionUs() < 3_400_000, "jump on the move: " + pl.positionUs());
+    }
+
     public static void main(String[] a) {
         // only photos: no video player at all, exact length
         open(photo(2_000_000), photo(500_000), photo(1_000_000));
@@ -200,6 +235,7 @@ public class PreviewPlaybackTest {
         for (int i = 0; i < 20; i++) tick();
         check(mp().uri.equals("content://a") && mpPlaying() && pl.positionUs() < 1_200_000, "back to the first video");
         curves();
+        skipping();
         Project.clearAll();
         System.out.println("PreviewPlaybackTest ok: " + ok);
     }
