@@ -5,8 +5,10 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
 
+import static com.example.autosubs.Actions.Act;
+
 /** Вкладка «Звук»: запись голоса, звук видео, дорожки и их обработка. */
-final class SoundPanel {
+final class SoundPanel implements ActionBar.Host {
     private final EditorActivity e;
 
     SoundPanel(EditorActivity e) { this.e = e; }
@@ -39,6 +41,16 @@ final class SoundPanel {
             e.ui.post(e.recTick);
             return col;
         }
+        final AudioItem a = e.selAudio;
+        if (a != null) track(col, a);
+        boolean any = false;
+        for (final AudioItem x : Project.audios) {
+            if (x.video) continue;
+            if (!any) col.addView(e.section("Дорожки"));
+            any = true;
+            col.addView(e.trackCard(x), Ui.lp(e, -1, -2, 0, 6, 0, 0));
+        }
+        if (any && a == null) col.addView(Ui.text(e, "Выберите дорожку, чтобы настроить её.", 12, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 8, 0, 0));
         col.addView(e.section("Добавить"));
         col.addView(e.tiles(e.bigAction(R.drawable.ic_music, "Музыка из файла", false, v -> {
             Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("audio/*");
@@ -50,59 +62,115 @@ final class SoundPanel {
             e.player.setVolumes(Project.origVolPct);
         }));
         buildVolumeKeys(col, Project.videoSound, "Точки громкости звука видео");
-        if (Project.hasVideoSound()) processing(col, Project.videoSound, "Обработка звука видео", Project.clips.get(0).fx, v -> {
-            for (Clip c : Project.clips) c.fx = v;
-        });
         if (Project.hasVideoSound()) {
+            processing(col, Project.videoSound, "Обработка звука видео", Project.clips.get(0).fx, v -> {
+                for (Clip c : Project.clips) c.fx = v;
+            });
             View b = Ui.actionChip(e, R.drawable.ic_check, "Проверить звук", false, v -> e.speech.check());
             b.setContentDescription("Проверить звук: шум, тихая речь, искажения, разная громкость");
             col.addView(b, Ui.lp(e, -1, -2, 0, 10, 0, 0));
         }
-        if (Project.audios.isEmpty()) {
-            col.addView(Ui.text(e, "Добавленные дорожки появятся на таймлайне под видео. Чтобы подвинуть дорожку, нажмите на неё, подержите и тяните.", 12, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 10, 0, 0));
-            return col;
+        if (!any) col.addView(Ui.text(e, "Добавленные дорожки появятся на таймлайне под видео. Чтобы подвинуть дорожку, нажмите на неё, подержите и тяните.", 12, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 10, 0, 0));
+        return col;
+    }
+
+    // ---------------------------------------------------------------- выбранная дорожка
+    /** Открытый раздел под панелью действий. */
+    private Act section = Act.VOLUME;
+
+    private void track(LinearLayout col, final AudioItem a) {
+        if (section == Act.DUCK && !Ducking.music(a)) section = Act.VOLUME;
+        col.addView(Ui.text(e, "Выбрана: " + e.shortName(a.name) + " · с " + Ui.fmtHund(a.startUs) + " до " + Ui.fmtHund(a.startUs + a.durUs), 13, Ui.TEXT2, false));
+        col.addView(ActionBar.build(e, a.voice ? Actions.Kind.VOICE : Actions.Kind.MUSIC, this), Ui.lp(e, -1, -2, 0, 8, 0, 0));
+        if (section != Act.POINTS) col.addView(e.section(section.label));
+        switch (section) {
+            case FX: processing(col, a, "Обработка звука дорожки", a.fx, v -> a.fx = v); break;
+            case FADES: fades(col, a); break;
+            case POINTS: buildVolumeKeys(col, a, "Точки громкости"); break;
+            case DUCK: ducking(col, a); break;
+            case PLAYBACK: playback(col, a); break;
+            case SUBS: subtitles(col, a); break;
+            default:
+                col.addView(e.projectSlider("Громкость дорожки", 0, 200, "%", () -> a.volPct, v -> {
+                    a.volPct = v;
+                    e.player.setVolumes(Project.origVolPct);
+                }), Ui.lp(e, -1, -2, 0, 4, 0, 0));
         }
-        col.addView(e.section("Дорожки"));
-        for (final AudioItem x : Project.audios) {
-            if (x.video) continue;
-            col.addView(e.trackCard(x), Ui.lp(e, -1, -2, 0, 6, 0, 0));
+    }
+
+    @Override public String label(Act x) {
+        AudioItem a = e.selAudio;
+        return x == Act.VOLUME && a != null && a.volPct != 100 ? x.label + " " + a.volPct + "%" : x.label;
+    }
+
+    @Override public boolean active(Act x) {
+        AudioItem a = e.selAudio;
+        if (x == section) return true;
+        if (a == null) return false;
+        switch (x) {
+            case FX: return a.fx != 0 || a.eqLow != 0 || a.eqMid != 0 || a.eqHigh != 0 || a.noise != 0;
+            case FADES: return a.fadeInUs > 0 || a.fadeOutUs > 0;
+            case POINTS: return a.hasKeys();
+            case DUCK: return a.duckOn;
+            case PLAYBACK: return a.loop || a.muteVideo;
+            case SUBS: return !a.cues.isEmpty();
+            default: return false;
         }
+    }
+
+    @Override public void run(Act x) {
         final AudioItem a = e.selAudio;
-        if (a == null) {
-            col.addView(Ui.text(e, "Выберите дорожку, чтобы настроить её.", 12, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 8, 0, 0));
-            return col;
+        if (a == null) return;
+        switch (x) {
+            case SPLIT: e.splitTrack(a); break;
+            case START:
+                Project.push();
+                a.startUs = Math.min(e.posUs, Math.max(0, e.total() - 200000));
+                e.updateUndoUi();
+                e.timeline.refreshLanes();
+                e.showPanel("sound");
+                break;
+            case COPY: e.duplicateTrack(a); break;
+            case DELETE:
+                Project.push();
+                Project.audios.remove(a);
+                e.selAudio = null;
+                e.onClipsChanged();
+                e.showPanel("sound");
+                break;
+            case VOLUME:
+            case FX:
+            case FADES:
+            case POINTS:
+            case DUCK:
+            case PLAYBACK:
+            case SUBS: section = x; e.showPanel("sound"); break;
+            default: throw new IllegalArgumentException(x.name());
         }
-        col.addView(e.section("Выбрана: " + e.shortName(a.name)));
-        col.addView(e.projectSlider("Громкость дорожки", 0, 200, "%", () -> a.volPct, v -> {
-            a.volPct = v;
-            e.player.setVolumes(Project.origVolPct);
-        }), Ui.lp(e, -1, -2, 0, 4, 0, 0));
+    }
+
+    private void fades(LinearLayout col, final AudioItem a) {
         final long[] FADES = {0, 500_000, 1_000_000, 2_000_000, 3_000_000};
         final String[] FN = {"Нет", "0,5 с", "1 с", "2 с", "3 с"};
         e.exportTiles(col, "Плавное появление", FN, null, fadeIdx(FADES, a.fadeInUs), k -> {
             Project.push();
             a.fadeInUs = FADES[k];
-            e.updateUndoUi();
-            e.timeline.invalidate();
-            e.showPanel("sound");
+            fadeChanged();
         });
         e.exportTiles(col, "Плавное затухание", FN, null, fadeIdx(FADES, a.fadeOutUs), k -> {
             Project.push();
             a.fadeOutUs = FADES[k];
-            e.updateUndoUi();
-            e.timeline.invalidate();
-            e.showPanel("sound");
+            fadeChanged();
         });
-        buildVolumeKeys(col, a);
-        processing(col, a, "Обработка звука дорожки", a.fx, v -> a.fx = v);
-        if (Ducking.music(a)) ducking(col, a);
-        col.addView(Ui.switchRow(e, "Выключать звук видео", "Пока играет эта дорожка", a.muteVideo, on -> {
-            Project.push();
-            a.muteVideo = on;
-            e.updateUndoUi();
-            e.timeline.invalidate();
-            e.showPanel("sound");
-        }), Ui.lp(e, -1, -2, 0, 6, 0, 0));
+    }
+
+    private void fadeChanged() {
+        e.updateUndoUi();
+        e.timeline.invalidate();
+        e.showPanel("sound");
+    }
+
+    private void playback(LinearLayout col, final AudioItem a) {
         col.addView(Ui.switchRow(e, "Повторять до конца видео", "После окончания дорожки", a.loop, on -> {
             Project.push();
             a.loop = on;
@@ -110,27 +178,23 @@ final class SoundPanel {
             e.timeline.refreshLanes();
             e.showPanel("sound");
         }), Ui.lp(e, -1, -2, 0, 4, 0, 0));
+        col.addView(Ui.switchRow(e, "Выключать звук видео", "Пока играет эта дорожка", a.muteVideo, on -> {
+            Project.push();
+            a.muteVideo = on;
+            fadeChanged();
+        }), Ui.lp(e, -1, -2, 0, 6, 0, 0));
         col.addView(Ui.text(e, a.loop ? "Дорожка зацикливается до конца видео."
                 : (a.muteVideo ? "Пока дорожка играет, звук видео выключен; когда она закончится, звук видео включится."
                 : "Дорожка играет поверх звука видео и один раз."), 11, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 4, 0, 0));
-        col.addView(e.tiles(e.bigAction(R.drawable.ic_cut, "Разрезать", false, v -> e.splitTrack(a)), e.bigAction(R.drawable.ic_back, "Начать с линии", false, v -> {
-            Project.push();
-            a.startUs = Math.min(e.posUs, Math.max(0, e.total() - 200000));
-            e.updateUndoUi();
-            e.timeline.invalidate();
-            e.showPanel("sound");
-        }), e.bigAction(R.drawable.ic_overlay, "Копия", false, v -> e.duplicateTrack(a)), e.bigAction(R.drawable.ic_delete, "Удалить", true, v -> {
-            Project.push();
-            Project.audios.remove(a);
-            e.selAudio = null;
-            e.onClipsChanged();
-            e.showPanel("sound");
-        })), Ui.lp(e, -1, -2, 0, 10, 0, 0));
+    }
 
-        col.addView(e.section("Субтитры дорожки"));
+    private void subtitles(LinearLayout col, final AudioItem a) {
         View recBtn = e.bigAction(R.drawable.ic_mic, a.cues.isEmpty() ? "Создать по речи" : "Создать заново", false, v -> e.recognizeAudio(a));
-        if (a.cues.isEmpty()) col.addView(recBtn);
-        else col.addView(e.tiles(recBtn, e.bigAction(R.drawable.ic_close, "Убрать", true, v -> {
+        if (a.cues.isEmpty()) {
+            col.addView(recBtn);
+            return;
+        }
+        col.addView(e.tiles(recBtn, e.bigAction(R.drawable.ic_close, "Убрать", true, v -> {
             Project.push();
             a.cues.clear();
             e.updateUndoUi();
@@ -138,13 +202,10 @@ final class SoundPanel {
             e.syncActive(true);
             e.showPanel("sound");
         })));
-        if (!a.cues.isEmpty()) {
-            col.addView(Ui.text(e, "Там, где звучит эта дорожка, показывать субтитры:", 12, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 8, 0, 4));
-            col.addView(Ui.segmented(e, new String[]{"Дорожки", "Видео"}, a.subs ? 0 : 1, k -> setSubSource(a, k == 0)));
-            col.addView(Ui.text(e, a.subs ? "Субтитры видео в этих местах скрыты. Править текст — вкладка «Субтитры»."
-                    : "Субтитры дорожки сохранены, но сейчас показываются субтитры видео.", 11, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 4, 0, 0));
-        }
-        return col;
+        col.addView(Ui.text(e, "Там, где звучит эта дорожка, показывать субтитры:", 12, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 8, 0, 4));
+        col.addView(Ui.segmented(e, new String[]{"Дорожки", "Видео"}, a.subs ? 0 : 1, k -> setSubSource(a, k == 0)));
+        col.addView(Ui.text(e, a.subs ? "Субтитры видео в этих местах скрыты. Править текст — вкладка «Субтитры»."
+                : "Субтитры дорожки сохранены, но сейчас показываются субтитры видео.", 11, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 4, 0, 0));
     }
 
     private void setSubSource(AudioItem a, boolean own) {
@@ -181,11 +242,7 @@ final class SoundPanel {
     private static final long KEY_TOL_US = 150_000;
     private boolean keyPushed;
 
-    /** Точки громкости дорожки: ставятся и меняются в месте курсора, линия видна на таймлайне. */
-    private void buildVolumeKeys(LinearLayout col, final AudioItem a) {
-        buildVolumeKeys(col, a, "Точки громкости");
-    }
-
+    /** Точки громкости: ставятся и меняются в месте курсора, линия видна на таймлайне. */
     private void buildVolumeKeys(LinearLayout col, final AudioItem a, String title) {
         col.addView(e.section(title));
         final long all = Project.total();
@@ -238,7 +295,7 @@ final class SoundPanel {
 
     private void ducking(LinearLayout col, final AudioItem a) {
         final int now = Ducking.preset(a);
-        e.exportTiles(col, "Тише под речью", Ducking.PRESET_NAMES, new String[]{"как есть", "−3 дБ", "−7 дБ", "−13 дБ"}, now, k -> {
+        e.exportTiles(col, null, Ducking.PRESET_NAMES, new String[]{"как есть", "−3 дБ", "−7 дБ", "−13 дБ"}, now, k -> {
             if (k == now) return;
             Project.push();
             Ducking.setPreset(a, k);

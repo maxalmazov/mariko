@@ -60,7 +60,7 @@ import java.util.concurrent.Executors;
 
 public class EditorActivity extends Activity {
     static final int REQ_VIDEO = 1, REQ_MUSIC = 2, REQ_SAVE_VIDEO = 3, REQ_SAVE_SRT = 4, REQ_FONT = 5, REQ_MODEL = 6, REQ_STICKER = 7, REQ_PERM = 8, REQ_IMPORT_SRT = 10, REQ_OVERLAY = 13, REQ_PHOTO = 14;
-    private static final String[][] FONTS = {
+    static final String[][] FONTS = {
             {"Montserrat", "asset:fonts/Montserrat-ExtraBold.ttf"}, {"Inter", "asset:fonts/Inter-ExtraBold.ttf"},
             {"Manrope", "asset:fonts/Manrope-ExtraBold.ttf"}, {"Golos", "asset:fonts/GolosText-ExtraBold.ttf"},
             {"Nunito", "asset:fonts/Nunito-Black.ttf"}, {"Roboto Cond.", "asset:fonts/RobotoCondensed-ExtraBold.ttf"},
@@ -100,13 +100,17 @@ public class EditorActivity extends Activity {
     private FrameLayout bottomHost;
     private View emptyState;
     private ImageView playBtn;
-    private TextView timeLabel, aspectChip;
+    TextView timeLabel, aspectChip;
     PlayerController player;
     /** Обработанный звук для просмотра. */
     SoundPrep soundPrep;
     private final SoundPanel soundPanel = new SoundPanel(this);
-    private final LookPanel lookPanel = new LookPanel(this);
-    private final MaskPanel maskPanel = new MaskPanel(this);
+    final LookPanel lookPanel = new LookPanel(this);
+    final MaskPanel maskPanel = new MaskPanel(this);
+    final VideoPanel videoPanel = new VideoPanel(this);
+    final OverlayPanel overlayPanel = new OverlayPanel(this);
+    final StickerPanel stickerPanel = new StickerPanel(this);
+    final TitlePanel titlePanel = new TitlePanel(this);
     final SpeechTools speech = new SpeechTools(this);
     private TextView soundNote;
     private StyleSettings style;
@@ -119,11 +123,7 @@ public class EditorActivity extends Activity {
     private boolean glFailed;
     private int lastFilterKey = -1;
     AudioItem selAudio;
-    private Sticker selSticker;
-    private int stickerPack = 0;
-    private int stickerTab = 0;
-    /** Открытый подраздел вкладки «Наложение»: null, "filter" или "motion". */
-    private String ovSection = null;
+    Sticker selSticker;
     boolean forceTop;
     // запись голоса
     android.media.MediaRecorder recorder;
@@ -426,7 +426,8 @@ public class EditorActivity extends Activity {
                 selAudio = a;
                 selSticker = null;
                 timeline.setSelection(selAudio, selSticker);
-                if (!"sound".equals(panel)) showPanel("sound"); else showPanel("sound");
+                forceTop = true;
+                showPanel("sound");
             }
             @Override public void onAudioMoved(AudioItem a) {
                 if (a.video) {
@@ -1027,19 +1028,13 @@ public class EditorActivity extends Activity {
         return Project.clips.isEmpty() ? null : Project.clips.get(Project.clips.size() - 1);
     }
 
-    private long offsetOf(Clip target) {
+    long offsetOf(Clip target) {
         long o = 0;
         for (Clip c : Project.clips) {
             if (c == target) return o;
             o += c.durationUs;
         }
         return 0;
-    }
-
-    private Cue cueAt(Clip c, long local) {
-        if (c == null) return null;
-        for (Cue q : c.cues) if (local >= q.startUs && local < q.endUs) return q;
-        return null;
     }
 
     void setPos(long us, boolean fromPlayer) {
@@ -1097,7 +1092,7 @@ public class EditorActivity extends Activity {
         if (i < Project.clips.size() && Project.clips.get(i).photo) PhotoStore.preview(Project.clips.get(i));   // читаем заранее
     }
 
-    private void updateStageTrans() {
+    void updateStageTrans() {
         Clip c = clipAt(posUs);
         if (c == null) {
             stage.ov.setTransition(0f, 0f);
@@ -1304,18 +1299,17 @@ public class EditorActivity extends Activity {
         panel = name;
         shownClip = clipAt(posUs);
         stage.mask.show("mask".equals(name) ? maskPanel : null);
-        if (!"overlay".equals(name)) ovSection = null;
         cueEdit = null;
         bottomHost.removeAllViews();
         String title;
         View content;
         switch (name) {
-            case "video": title = "Видео"; content = buildVideoPanel(); break;
+            case "video": title = "Видео"; content = videoPanel.build(); break;
             case "captions": title = "Субтитры"; content = withSubTabs(buildCaptionsPanel(), 0); break;
             case "style": title = "Субтитры"; content = withSubTabs(buildStylePanel(), 1); break;
-            case "stickers": title = "Стикеры"; content = buildStickersPanel(); break;
-            case "text": title = "Текст"; content = buildTextPanel(); break;
-            case "overlay": title = "Наложение"; content = buildOverlayPanel(); break;
+            case "stickers": title = "Стикеры"; content = stickerPanel.build(); break;
+            case "text": title = "Текст"; content = titlePanel.build(); break;
+            case "overlay": title = "Наложение"; content = overlayPanel.build(); break;
             case "mask": title = "Маска"; content = maskPanel.build(); break;
             case "filters": title = "Фильтры"; content = lookPanel.build(); break;
             default: title = "Звук"; content = soundPanel.build(); break;
@@ -1373,157 +1367,12 @@ public class EditorActivity extends Activity {
     }
 
     // ------------------------------------------------------------------ Видео
-    private int clipIndexAtPos() {
+    int clipIndexAtPos() {
         Clip c = clipAt(posUs);
         return c == null ? -1 : Project.clips.indexOf(c);
     }
 
     private Clip shownClip;   // часть, чьи параметры сейчас в открытой панели
-
-    private View buildVideoPanel() {
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        int idx = clipIndexAtPos();
-        if (idx < 0) {
-            col.addView(Ui.text(this, "Пока нет видео.", 14, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 6, 0, 8));
-            col.addView(Ui.actionChip(this, R.drawable.ic_add, "Выбрать из галереи", false, v -> pickVideo()));
-            return col;
-        }
-        Clip cl = Project.clips.get(idx);
-        if (cl.photo) return buildPhotoPanel(col, cl, idx);
-        String info = "Часть " + (idx + 1) + " из " + Project.clips.size() + " · " + Ui.fmtClock(cl.durationUs)
-                + " · " + cl.effW() + "×" + cl.effH() + (cl.hasCrop() ? " (кадр обрезан)" : "") + (cl.hasAudio ? "" : " · без звука");
-        col.addView(Ui.text(this, info, 13, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 0, 0, 0));
-
-        col.addView(tiles(bigAction(R.drawable.ic_cut, "Разрезать", false, v -> splitClip()),
-                bigAction(R.drawable.ic_overlay, "Копия", false, v -> duplicateClip()),
-                bigAction(R.drawable.ic_delete, "Удалить часть", true, v -> deleteClipAtPos())), Ui.lp(this, -1, -2, 0, 10, 0, 0));
-        col.addView(tiles(bigAction(R.drawable.ic_add, "Добавить", false, v -> pickVideo()),
-                bigAction(R.drawable.ic_speed, "Скорость " + spd(cl.speed), false, v -> showSpeedSheet(cl.speed, k -> setSpeed(SPEEDS[k])))), Ui.lp(this, -1, -2, 0, 8, 0, 0));
-        col.addView(tiles(bigAction(R.drawable.ic_text, "Слова-паразиты", false, v -> speech.fillers()),
-                bigAction(R.drawable.ic_cut, "Монтаж по тексту", false, v -> speech.transcript()),
-                bigAction(R.drawable.ic_photo, "Стоп-кадр", false, v -> freezeFrame())), Ui.lp(this, -1, -2, 0, 8, 0, 0));
-        if (cl.hasAudio) {
-            col.addView(projectSlider("Громкость части " + (idx + 1), 0, 100, "%", () -> cl.volPct, v -> {
-                cl.volPct = v;
-                player.refreshVolume();
-            }), Ui.lp(this, -1, -2, 0, 8, 0, 0));
-        }
-        col.addView(Ui.actionChip(this, R.drawable.ic_list, "Кадр, переходы, вырезать паузы…", false, v -> showVideoMore(cl, idx)), Ui.lp(this, -1, -2, 0, 10, 0, 0));
-        hint("hintSplit", "Края выделенной части на таймлайне можно тянуть пальцем — так обрезаются начало и конец.");
-        return col;
-    }
-
-    /** Инструменты фото: длина, вписывание и движение. Скорости, звука, речи и пауз у фото нет. */
-    private View buildPhotoPanel(LinearLayout col, final Clip c, final int idx) {
-        col.addView(Ui.text(this, "Фото, часть " + (idx + 1) + " из " + Project.clips.size() + " · " + Ui.fmtHund(c.durationUs) + " · " + c.effW() + "×" + c.effH()
-                + (c.hasCrop() ? " (кадр обрезан)" : "") + " · без звука", 13, Ui.TEXT2, false));
-        col.addView(tiles(bigAction(R.drawable.ic_cut, "Разрезать", false, v -> splitClip()),
-                bigAction(R.drawable.ic_overlay, "Копия", false, v -> duplicateClip()),
-                bigAction(R.drawable.ic_delete, "Удалить часть", true, v -> deleteClipAtPos())), Ui.lp(this, -1, -2, 0, 10, 0, 0));
-        col.addView(tiles(bigAction(R.drawable.ic_add, "Добавить", false, v -> pickVideo()),
-                bigAction(R.drawable.ic_crop, "Обрезать кадр", false, v -> showCrop()),
-                bigAction(R.drawable.ic_video, idx == 0 ? "Появление" : "Переход", false, v -> showTransitions(c, idx))), Ui.lp(this, -1, -2, 0, 8, 0, 0));
-        // шаг ползунков — десятая доля секунды; одно движение — один шаг отмены
-        final List<Cue> cues = new ArrayList<>();   // укоротили и вернули обратно — субтитры на месте
-        for (Cue q : c.cues) cues.add(q.copy());
-        col.addView(secondsSlider("Длительность", PhotoMotion.MAX_US, () -> c.durationUs, us -> {
-            c.cues = new ArrayList<>();
-            for (Cue q : cues) c.cues.add(q.copy());
-            c.trimTo(c.srcStartUs, us);
-            posUs = Math.min(posUs, offsetOf(c) + us - 1000);   // линия остаётся на этом фото
-            photoChanged();
-        }), Ui.lp(this, -1, -2, 0, 8, 0, 0));
-        exportTiles(col, "Вписать", new String[]{"Заполнить кадр", "Фото целиком"}, null, c.photoFill ? 0 : 1, k -> editPhoto(c.photoFill != (k == 0), () -> c.photoFill = k == 0));
-        exportTiles(col, "Движение", PhotoMotion.NAMES, null, c.photoMotion, k -> editPhoto(c.photoMotion != k, () -> c.photoMotion = k));
-        if (c.photoMotion != PhotoMotion.NONE && c.durationUs > PhotoMotion.MIN_US)
-            col.addView(secondsSlider("Длина движения", c.durationUs, () -> Math.min(c.durationUs, PhotoMotion.lengthUs(c)), us -> {
-                PhotoMotion.setLength(c, us);
-                photoChanged();
-            }), Ui.lp(this, -1, -2, 0, 8, 0, 0));
-        return col;
-    }
-
-    private View secondsSlider(String title, long maxUs, final java.util.function.LongSupplier get, final java.util.function.LongConsumer set) {
-        int max = (int) Math.max(6, maxUs / 100_000L);
-        return Ui.sliderFmt(this, title, (int) (PhotoMotion.MIN_US / 100_000L), max, (int) Math.round(get.getAsLong() / 1e5),
-                v -> String.format(Locale.ROOT, "%.1f с", v / 10f).replace('.', ','), Project::beginGesture, () -> {
-                    endSettingsGesture();
-                    onClipsChanged();
-                }, v -> {
-                    long us = Math.min(maxUs, v * 100_000L);
-                    if (us == get.getAsLong()) return;
-                    Project.gestureStep();
-                    set.accept(us);
-                    updateUndoUi();
-                    scheduleAutosave();
-                });
-    }
-
-    /** Пока ползунок тянут, панель не пересобирается: обновляем только кадр и таймлайн. */
-    private void photoChanged() {
-        timeline.invalidate();
-        setPos(posUs, true);
-        timeLabel.setText(Ui.fmtHund(posUs) + " / " + Ui.fmtClock(total()));
-    }
-
-    private void editPhoto(boolean changed, Runnable edit) {
-        if (!changed) return;
-        Project.push();
-        edit.run();
-        updateUndoUi();
-        photoChanged();
-        showPanel("video");
-    }
-
-    /** Неподвижный кадр на 2 секунды из места под линией. */
-    private void freezeFrame() {
-        final Clip c = clipAt(posUs);
-        if (c == null || c.photo || busyElsewhere()) return;
-        player.pause();
-        updatePlayUi();
-        final long local = posUs - offsetOf(c), src = FreezeFrame.sourceUs(c, local);
-        showProgress("Стоп-кадр");
-        final Cancel cn = cancel;
-        pool.submit(() -> {
-            File f = null;
-            try {
-                progress("Снимаю кадр", -1f);
-                Bitmap b = FrameShot.take(this, c, src, cn);
-                f = PhotoStore.saveStill(this, b);
-                final Clip still = FreezeFrame.still(Uri.fromFile(f), b.getWidth(), b.getHeight(), c);
-                b.recycle();
-                still.thumb = PhotoStore.decode(f, 200, new int[2]);
-                cn.check();
-                final File made = f;
-                hideProgress();
-                ui.post(() -> {
-                    if (isDestroyed() || !Project.clips.contains(c)) {
-                        made.delete();
-                        return;
-                    }
-                    Project.push();
-                    FreezeFrame.insert(Project.clips, c, local, still);
-                    posUs = offsetOf(still) + 1000;
-                    onClipsChanged();
-                    Toast.makeText(this, "Стоп-кадр добавлен: 2 секунды", Toast.LENGTH_SHORT).show();
-                });
-            } catch (Throwable t) {
-                if (f != null) f.delete();
-                fail(t instanceof CancellationException ? t : new Exception("Не удалось снять кадр: " + t.getMessage(), t));
-            }
-        });
-    }
-
-    private void setTransition(int mode) {
-        Clip c = clipAt(posUs);
-        if (c == null) return;
-        Project.push();
-        c.trans = mode;
-        updateUndoUi();
-        updateStageTrans();
-        showPanel("video");
-    }
 
     // ------------------------------------------------------------------ Умный монтаж
     /** Вырезает выбранное одним шагом отмены. */
@@ -1577,7 +1426,7 @@ public class EditorActivity extends Activity {
     }
 
     /** Подсказка показывается один раз. */
-    private void hint(String key, String text) {
+    void hint(String key, String text) {
         if (!app.hints) return;
         android.content.SharedPreferences sp = getSharedPreferences("hints", MODE_PRIVATE);
         if (sp.getBoolean(key, false)) return;
@@ -1638,49 +1487,6 @@ public class EditorActivity extends Activity {
         });
     }
 
-    private void setSpeed(float v) {
-        Clip c = clipAt(posUs);
-        if (c == null || c.photo || Math.abs(c.speed - v) < 0.01f) return;
-        player.pause();
-        Project.push();
-        long local = posUs - offsetOf(c);
-        double k = c.speed / (double) v;
-        c.changeSpeed(v);
-        posUs = offsetOf(c) + Math.min(c.durationUs - 1, Math.round(local * k));
-        onClipsChanged();
-        showPanel("video");
-        Toast.makeText(this, v < 1 ? "Замедление " + v + "×" : v > 1 ? "Ускорение " + v + "×" : "Обычная скорость", Toast.LENGTH_SHORT).show();
-    }
-
-    private void splitClip() {
-        Clip c = clipAt(posUs);
-        if (c == null) return;
-        long local = posUs - offsetOf(c);
-        if (local < 300000 || c.durationUs - local < 300000) {
-            Toast.makeText(this, "Поставьте линию внутрь части — не у самого края", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        player.pause();
-        Project.push();
-        Clip tail = c.splitAt(local);
-        Project.clips.add(Project.clips.indexOf(c) + 1, tail);
-        onClipsChanged();
-        Toast.makeText(this, "Разрезано на две части", Toast.LENGTH_SHORT).show();
-    }
-
-    /** Копия части под линией сразу после неё. */
-    private void duplicateClip() {
-        Clip c = clipAt(posUs);
-        if (c == null) return;
-        player.pause();
-        Project.push();
-        Clip n = c.duplicate();
-        Project.clips.add(Project.clips.indexOf(c) + 1, n);
-        posUs = offsetOf(n) + 1000;
-        onClipsChanged();
-        Toast.makeText(this, "Копия добавлена следом", Toast.LENGTH_SHORT).show();
-    }
-
     /** Режет дорожку под линией на две. У повторяемой режется только первый проход, повтор выключается. */
     void splitTrack(AudioItem a) {
         long local = posUs - a.startUs;
@@ -1707,125 +1513,7 @@ public class EditorActivity extends Activity {
         showPanel("sound");
     }
 
-    private void duplicateOverlay(AudioItem a) {
-        Sticker st = overlaySticker(a);
-        if (st == null) return;
-        player.pause();
-        Project.push();
-        AudioItem n = Duplicates.window(a, total());
-        Sticker ns = Duplicates.windowSticker(st, n);
-        Project.audios.add(n);
-        Project.stickers.add(ns);
-        selAudio = n;
-        selSticker = ns;
-        onClipsChanged();
-        showPanel("overlay");
-    }
-
-    private void duplicateSticker(Sticker st) {
-        Project.push();
-        Sticker n = Duplicates.sticker(st);
-        Project.stickers.add(n);
-        selSticker = n;
-        timeline.setSelection(null, n);
-        afterStickerEdit();
-        scheduleAutosave();
-    }
-
-    private void deleteClipAtPos() {
-        int i = clipIndexAtPos();
-        if (i < 0) return;
-        Clip c = Project.clips.get(i);
-        long off = offsetOf(c);
-        player.pause();
-        Project.push();
-        Project.clips.remove(i);
-        posUs = Math.min(off, Math.max(0, total() - 1));
-        onClipsChanged();
-    }
-
-    private void moveClip(int d) {
-        int i = clipIndexAtPos(), j = i + d;
-        if (i < 0 || j < 0 || j >= Project.clips.size()) return;
-        player.pause();
-        Project.push();
-        Clip t = Project.clips.get(i);
-        Project.clips.set(i, Project.clips.get(j));
-        Project.clips.set(j, t);
-        posUs = offsetOf(t) + Math.min(t.durationUs - 1, Math.max(0, 1000));
-        onClipsChanged();
-    }
-
     // ----------------------------------------------------------------- Кадр
-    private void showCrop() {
-        final Clip c = clipAt(posUs);
-        if (c == null) return;
-        player.pause();
-        updatePlayUi();
-        final long srcTime = c.srcStartUs + Math.max(0, Math.min(c.durationUs - 1, posUs - offsetOf(c)));
-        final Dialog dlg = Ui.fullDialog(this);
-        Ui.hookReopen(dlg);
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Ui.BG);
-        LinearLayout top = new LinearLayout(this);
-        top.setGravity(Gravity.CENTER_VERTICAL);
-        top.setPadding(Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 14), Ui.dp(this, 4));
-        top.addView(Ui.iconButton(this, R.drawable.ic_close, Ui.TEXT, v -> dlg.dismiss()));
-        top.addView(Ui.text(this, "Кадр", 18, Ui.TEXT, true), new LinearLayout.LayoutParams(0, -2, 1));
-        root.addView(top, new LinearLayout.LayoutParams(-1, Ui.dp(this, 56)));
-        final CropView cv = new CropView(this);
-        cv.setFrameAspect(c.dispW() / (float) c.dispH());
-        cv.setCrop(c.cropL, c.cropT, c.cropR, c.cropB);
-        if (c.thumb != null) cv.setFrame(c.thumb);
-        root.addView(cv, new LinearLayout.LayoutParams(-1, 0, 1));
-        pool.submit(() -> {   // кадр побольше для точной обрезки
-            Bitmap got = null;
-            if (c.photo) try { got = PhotoStore.decode(PhotoStore.file(c.uri), 1280, new int[2]); } catch (Exception ignored) { }
-            else got = FrameGrab.one(this, c.uri, srcTime, 1280);
-            final Bitmap bm = got;
-            if (bm != null) ui.post(() -> cv.setFrame(bm));
-        });
-        LinearLayout bottom = new LinearLayout(this);
-        bottom.setOrientation(LinearLayout.VERTICAL);
-        bottom.setPadding(Ui.dp(this, 14), Ui.dp(this, 10), Ui.dp(this, 14), Ui.dp(this, 14));
-        bottom.addView(Ui.text(this, "Тяните углы и стороны рамки, двигайте её целиком. Пропорции можно зафиксировать:", 12, Ui.TEXT2, false));
-        LinearLayout pr = new LinearLayout(this);
-        String[] names = {"Свободно", "Как есть", "9:16", "1:1", "4:5", "16:9", "Сброс"};
-        final float[] vals = {0f, c.dispW() / (float) c.dispH(), 9f / 16f, 1f, 4f / 5f, 16f / 9f, -1f};
-        for (int i = 0; i < names.length; i++) {
-            final int k = i;
-            pr.addView(Ui.chip(this, names[i], false, v -> {
-                if (vals[k] < 0) cv.reset();
-                else if (vals[k] == 0f) cv.setLock(0f);
-                else cv.setLock(vals[k]);
-            }), Ui.lp(this, -2, -2, 0, 0, 6, 0));
-        }
-        bottom.addView(Ui.hscroll(this, pr), Ui.lp(this, -1, -2, 0, 8, 0, 0));
-        int same = 0;
-        for (Clip o : Project.clips) if (o != c && o.uri.equals(c.uri)) same++;
-        final boolean[] all = {same > 0};
-        final TextView allChip = Ui.chip(this, c.photo ? "Для всех частей этого фото" : "Для всех частей этого видео", all[0], null);
-        allChip.setOnClickListener(v -> {
-            all[0] = !all[0];
-            allChip.setBackground(Ui.round(this, all[0] ? Ui.ACCENT : Ui.SURFACE2, 18));
-            allChip.setTextColor(all[0] ? Ui.ON_ACCENT : Ui.TEXT);
-        });
-        if (same > 0) bottom.addView(allChip, Ui.lp(this, -2, -2, 0, 8, 0, 0));
-        TextView ok = Ui.primaryButton(this, "Готово", v -> {
-            float[] q = cv.getCrop();
-            Project.push();
-            for (Clip o : Project.clips) {
-                if (o == c || (all[0] && o.uri.equals(c.uri))) o.setCrop(q[0], q[1], q[2], q[3]);
-            }
-            dlg.dismiss();
-            onClipsChanged();
-        });
-        bottom.addView(ok, Ui.lp(this, -1, Ui.dp(this, 46), 0, 12, 0, 0));
-        root.addView(bottom, new LinearLayout.LayoutParams(-1, -2));
-        dlg.setContentView(root);
-        dlg.show();
-    }
 
     // ------------------------------------------------------------------ Звук
     void recognizeAudio(final AudioItem a) {
@@ -2033,10 +1721,11 @@ public class EditorActivity extends Activity {
     }
 
     // ------------------------------------------------------------------ Стикеры
-    private void selectSticker(Sticker st) {
+    void selectSticker(Sticker st) {
         if (st != null && TextTitle.is(st.key)) {   // текст в кадре — своя вкладка
             selSticker = st;
             selAudio = null;
+            forceTop = true;
             timeline.setSelection(null, st);
             showPanel("text");
             updateStageStickers();
@@ -2047,7 +1736,8 @@ public class EditorActivity extends Activity {
         }
         selSticker = st;
         selAudio = null;
-        if (st != null) stickerTab = 0;
+        if (st != null) stickerPanel.reset();
+        forceTop = true;
         timeline.setSelection(selAudio, selSticker);
         showPanel("stickers");
         updateStageStickers();
@@ -2063,727 +1753,18 @@ public class EditorActivity extends Activity {
         stage.mask.invalidate();
     }
 
-    /** Картинка стикера; анимированные («a:») крутятся прямо в списке. */
-    private ImageView liveImage(final String key) {
-        final ImageView iv = new ImageView(this);
-        iv.setImageBitmap(StickerStore.frame(key, 120, key.startsWith("a:") ? 300000 : 0));
-        if (key.startsWith("a:") || key.startsWith("g:")) {   // GIF тоже: показывается, как только разберётся
-            final long t0 = android.os.SystemClock.uptimeMillis();
-            final Runnable r = new Runnable() {
-                @Override public void run() {
-                    if (!iv.isAttachedToWindow()) return;
-                    iv.setImageBitmap(StickerStore.frame(key, 120, (android.os.SystemClock.uptimeMillis() - t0) * 1000L));
-                    iv.postDelayed(this, 70);
-                }
-            };
-            iv.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
-                @Override public void onViewAttachedToWindow(View v) { v.post(r); }
-                @Override public void onViewDetachedFromWindow(View v) { v.removeCallbacks(r); }
-            });
-        }
-        return iv;
-    }
-
-    private View stickerCell(final String key) {
-        ImageView iv = liveImage(key);
-        iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        iv.setPadding(Ui.dp(this, 3), Ui.dp(this, 3), Ui.dp(this, 3), Ui.dp(this, 3));
-        iv.setBackground(Ui.round(this, Ui.SURFACE2, 14));
-        iv.setOnClickListener(v -> addSticker(key));
-        return iv;
-    }
-
     // ------------------------------------------------------------------ Текст в кадре
-    private boolean textPushed;
 
-    /** Новый текст у линии времени: 3 секунды, чуть ниже прошлого, если они пересекаются. */
-    private void addTextTitle() {
-        if (Project.clips.isEmpty()) {
-            Toast.makeText(this, "Сначала добавьте видео", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        player.pause();
-        updatePlayUi();
-        Project.push();
-        Sticker st = new Sticker();
-        TextTitle t = new TextTitle();
-        st.key = t.key();
-        st.startUs = Math.min(posUs, Math.max(0, total() - 500000));
-        st.endUs = Math.min(total(), st.startUs + 3000000L);
-        st.cx = 0.5f;
-        st.cy = 0.3f;
-        for (Sticker o : Project.stickers)
-            if (TextTitle.is(o.key) && o.endUs > st.startUs && o.startUs < st.startUs + 3000000L) st.cy = Math.min(0.9f, Math.max(st.cy, o.cy + 0.12f));
-        st.scale = 0.42f;
-        st.anim = 0;
-        st.appear = TitleAnimation.FADE;
-        Project.stickers.add(st);
-        selSticker = st;
-        selAudio = null;
-        timeline.setSelection(null, st);
-        timeline.refreshLanes();
-        updateUndoUi();
-        showPanel("text");
-        updateStageStickers();
-        scheduleAutosave();
-    }
-
-    /** Меняет текст или оформление выбранного текста; push — один шаг отмены. @return false, если ничего не изменилось */
-    private boolean editTitle(Sticker st, boolean push, java.util.function.Consumer<TextTitle> change) {
-        TextTitle t = TextTitle.parse(st.key);
-        change.accept(t);
-        String k = t.key();
-        if (k.equals(st.key)) return false;
-        if (push) Project.push();
-        st.key = k;
-        updateUndoUi();
-        timeline.invalidate();
-        updateStageStickers();
-        scheduleAutosave();
-        return true;
-    }
-
-    private View buildTextPanel() {
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        final Sticker st = selSticker != null && TextTitle.is(selSticker.key) && Project.stickers.contains(selSticker) ? selSticker : null;
-        textPushed = false;
-        if (st == null) {
-            col.addView(Ui.text(this, "Текст в кадре отдельно от субтитров: любая надпись, в любом месте, на любое время.", 13, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 8, 0, 0));
-            col.addView(addTextCard(), Ui.lp(this, -1, -2, 0, 10, 0, 0));
-            List<Sticker> all = new ArrayList<>();
-            for (Sticker o : Project.stickers) if (TextTitle.is(o.key)) all.add(o);
-            if (!all.isEmpty()) {
-                col.addView(section("Тексты в проекте"));
-                for (final Sticker o : all) {
-                    LinearLayout row = new LinearLayout(this);
-                    row.setGravity(Gravity.CENTER_VERTICAL);
-                    row.setMinimumHeight(Ui.dp(this, 56));
-                    row.setBackground(cardBg(false));
-                    row.setPadding(Ui.dp(this, 12), Ui.dp(this, 6), Ui.dp(this, 12), Ui.dp(this, 6));
-                    row.addView(Ui.icon(this, R.drawable.ic_title, 22, Ui.TEXT2), Ui.lp(this, Ui.dp(this, 22), Ui.dp(this, 22), 0, 0, 12, 0));
-                    LinearLayout tx = new LinearLayout(this);
-                    tx.setOrientation(LinearLayout.VERTICAL);
-                    TextView nm = Ui.text(this, TextTitle.label(o.key), 15, Ui.TEXT, false);
-                    nm.setSingleLine();
-                    nm.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                    tx.addView(nm);
-                    tx.addView(Ui.text(this, Ui.fmtHund(o.startUs) + " – " + Ui.fmtHund(o.endUs), 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 2, 0, 0));
-                    row.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
-                    row.setOnClickListener(v -> {
-                        if (posUs < o.startUs || posUs >= o.endUs) setPos(o.startUs + 1000, false);
-                        selectSticker(o);
-                    });
-                    col.addView(row, Ui.lp(this, -1, -2, 0, 6, 0, 0));
-                }
-            }
-            return col;
-        }
-        final TextTitle t = TextTitle.parse(st.key);
-        // текст: правится прямо здесь, одна отмена на одно открытие панели
-        final EditText et = new EditText(this);
-        et.setText(t.text);
-        et.setTextColor(Ui.TEXT);
-        et.setHintTextColor(Ui.TEXT2);
-        et.setHint("Текст");
-        et.setTextSize(16);
-        et.setMinLines(1);
-        et.setMaxLines(4);
-        et.setBackground(Ui.round(this, Ui.SURFACE2, 14));
-        et.setPadding(Ui.dp(this, 14), Ui.dp(this, 12), Ui.dp(this, 14), Ui.dp(this, 12));
-        et.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-        et.addTextChangedListener(new android.text.TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
-            @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
-            @Override public void afterTextChanged(android.text.Editable s) {
-                final String v = s.toString();
-                if (editTitle(st, !textPushed, x -> x.text = v)) textPushed = true;
-            }
-        });
-        col.addView(et, Ui.lp(this, -1, -2, 0, 8, 0, 0));
-        col.addView(Ui.text(this, "На видео с " + Ui.fmtHund(st.startUs) + " до " + Ui.fmtHund(st.endUs), 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 4, 6, 0, 0));
-
-        col.addView(tiles(bigAction(R.drawable.ic_back, "Начать здесь", false, v -> {
-            if (posUs >= st.endUs - 200000) {
-                Toast.makeText(this, "Поставьте линию левее конца текста", Toast.LENGTH_SHORT).show();
-                return;
-            }
-            Project.push();
-            st.startUs = posUs;
-            afterStickerEdit();
-        }), bigAction(R.drawable.ic_forward, "Закончить здесь", false, v -> {
-            if (posUs <= st.startUs + 200000) {
-                Toast.makeText(this, "Поставьте линию правее начала текста", Toast.LENGTH_SHORT).show();
-                return;
-            }
-            Project.push();
-            st.endUs = posUs;
-            afterStickerEdit();
-        }), bigAction(R.drawable.ic_overlay, "Копия", false, v -> {
-            Project.push();
-            Sticker c = st.copy();
-            c.id = new Sticker().id;
-            long len = st.endUs - st.startUs;
-            c.startUs = Math.min(st.endUs, Math.max(0, total() - 200000));
-            c.endUs = Math.min(total(), c.startUs + len);
-            for (Sticker.Key k : c.keys) k.t = Math.min(k.t, Math.max(0, c.endUs - c.startUs));
-            Project.stickers.add(c);
-            selSticker = c;
-            timeline.setSelection(null, c);
-            afterStickerEdit();
-        }), bigAction(R.drawable.ic_delete, "Удалить", true, v -> {
-            Project.push();
-            Project.stickers.remove(st);
-            selSticker = null;
-            afterStickerEdit();
-        })), Ui.lp(this, -1, -2, 0, 10, 0, 0));
-
-        col.addView(section("Шрифт"));
-        LinearLayout fr = new LinearLayout(this);
-        for (String[] f : FONTS) {
-            final String fam = f[1];
-            TextView ch = Ui.chip(this, f[0], fam.equals(t.family), v -> {
-                editTitle(st, true, x -> x.family = fam);
-                showPanel("text");
-            });
-            StyleSettings ss = new StyleSettings();
-            ss.family = fam;
-            ss.bold = t.bold();
-            ch.setTypeface(SubtitleRenderer.typeface(ss));
-            fr.addView(ch, Ui.lp(this, -2, -2, 0, 0, 6, 0));
-        }
-        col.addView(Ui.hscroll(this, fr), Ui.lp(this, -1, -2, 0, 2, 0, 0));
-        LinearLayout tg = new LinearLayout(this);
-        String[] tn = {"Обводка", "Жирный", "Курсив"};
-        int[] tf = {TextTitle.OUTLINE, TextTitle.BOLD, TextTitle.ITALIC};
-        for (int i = 0; i < tn.length; i++) {
-            final int fl = tf[i];
-            tg.addView(Ui.chip(this, tn[i], (t.flags & fl) != 0, v -> {
-                editTitle(st, true, x -> x.flags ^= fl);
-                showPanel("text");
-            }), Ui.lp(this, -2, -2, 0, 0, 6, 0));
-        }
-        col.addView(Ui.hscroll(this, tg), Ui.lp(this, -1, -2, 0, 8, 0, 0));
-
-        col.addView(section("Цвет текста"));
-        col.addView(Ui.swatches(this, t.color, c -> {
-            editTitle(st, true, x -> x.color = c);
-            showPanel("text");
-        }), Ui.lp(this, -1, -2, 0, 2, 0, 0));
-        if (t.outline()) {
-            col.addView(Ui.text(this, "Цвет обводки", 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 8, 0, 4));
-            col.addView(Ui.swatches(this, t.outlineColor, c -> {
-                editTitle(st, true, x -> x.outlineColor = c);
-                showPanel("text");
-            }));
-        }
-        col.addView(section("Фон"));
-        // каждое движение ползунка — свой шаг отмены, отдельно от набора текста
-        final Runnable newStep = () -> textPushed = false;
-        col.addView(Ui.slider(this, "Плотность фона", 0, 100, t.boxOpacity, "%", newStep, newStep, v -> {
-            if (editTitle(st, !textPushed, x -> x.boxOpacity = v)) textPushed = true;
-        }), Ui.lp(this, -1, -2, 0, 2, 0, 0));
-        col.addView(Ui.swatches(this, t.boxColor, c -> {
-            editTitle(st, true, x -> { x.boxColor = c; if (x.boxOpacity == 0) x.boxOpacity = 70; });
-            showPanel("text");
-        }), Ui.lp(this, -1, -2, 0, 6, 0, 0));
-
-        exportTiles(col, "Появление и исчезновение", TitleAnimation.NAMES, null, st.appear, k -> {
-            if (k == st.appear) return;
-            Project.push();
-            st.appear = k;
-            afterStickerEdit();
-            scheduleAutosave();
-        });
-        if (st.appear != TitleAnimation.NONE) {
-            col.addView(Ui.sliderFmt(this, "Длительность", 1, 20, Math.round(st.appearUs / 100_000f), v -> String.format(Locale.ROOT, "%.1f с", v / 10f).replace('.', ','),
-                    Project::beginGesture, this::endSettingsGesture, v -> {
-                        if (v * 100_000L == st.appearUs) return;
-                        Project.gestureStep();
-                        st.appearUs = v * 100_000L;
-                        updateUndoUi();
-                        scheduleAutosave();
-                    }), Ui.lp(this, -1, -2, 0, 6, 0, 0));
-            col.addView(Ui.text(this, "Видно при воспроизведении. На паузе выбранный текст показан целиком, чтобы его было удобно править.", 11, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 4, 0, 0));
-        }
-        col.addView(section("Вид"));
-        col.addView(settingRow(R.drawable.ic_sticker, "Анимация", StickerStore.ANIM_NAMES[st.anim], v -> {
-            int[] ic = new int[StickerStore.ANIM_NAMES.length];
-            java.util.Arrays.fill(ic, R.drawable.ic_sticker);
-            Ui.sheet(this, "Анимация текста", ic, StickerStore.ANIM_NAMES, null, null, st.anim, k -> {
-                Project.push();
-                st.anim = k;
-                updateUndoUi();
-                updateStageStickers();
-                showPanel("text");
-            });
-        }), Ui.lp(this, -1, -2, 0, 4, 0, 0));
-        col.addView(Ui.slider(this, "Размер", 8, 100, Math.round(st.scale * 100), "%", newStep, newStep, v -> {
-            if (!textPushed) { Project.push(); textPushed = true; updateUndoUi(); }
-            st.scale = v / 100f;
-            if (!st.keys.isEmpty()) st.setKey(posUs - st.startUs);
-            updateStageStickers();
-            scheduleAutosave();
-        }), Ui.lp(this, -1, -2, 0, 6, 0, 0));
-        col.addView(Ui.slider(this, "Прозрачность", 10, 100, Math.round(st.alpha * 100), "%", newStep, newStep, v -> {
-            if (!textPushed) { Project.push(); textPushed = true; updateUndoUi(); }
-            st.alpha = v / 100f;
-            if (!st.keys.isEmpty()) st.setKey(posUs - st.startUs);
-            updateStageStickers();
-            scheduleAutosave();
-        }), Ui.lp(this, -1, -2, 0, 4, 0, 0));
-        col.addView(Ui.text(this, "Текст в кадре двигается пальцем, двумя пальцами меняются размер и поворот.", 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 6, 0, 0));
-        addMotionSection(col, st);
-        col.addView(addTextCard(), Ui.lp(this, -1, -2, 0, 12, 0, 4));
-        return col;
-    }
-
-    private View addTextCard() {
-        LinearLayout row = new LinearLayout(this);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(Ui.dp(this, 52));
-        row.setBackground(cardBg(false));
-        row.setPadding(Ui.dp(this, 12), Ui.dp(this, 6), Ui.dp(this, 12), Ui.dp(this, 6));
-        row.addView(Ui.icon(this, R.drawable.ic_add, 22, Ui.ACCENT), Ui.lp(this, Ui.dp(this, 22), Ui.dp(this, 22), 0, 0, 12, 0));
-        row.addView(Ui.text(this, "Добавить текст", 15, Ui.ACCENT, true), new LinearLayout.LayoutParams(0, -2, 1));
-        row.setOnClickListener(v -> addTextTitle());
-        return row;
-    }
-
-    private View buildStickersPanel() {
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        final Sticker st = selSticker != null && (StickerStore.isOverlay(selSticker.key) || TextTitle.is(selSticker.key)) ? null : selSticker;
-        if (st == null) {
-            // нет выбранного стикера: только библиотека
-            buildStickerLibrary(col);
-            return col;
-        }
-        col.addView(Ui.segmented(this, new String[]{"Настройка", "Библиотека"}, stickerTab, k -> {
-            stickerTab = k;
-            showPanel("stickers");
-        }));
-        if (stickerTab == 1) buildStickerLibrary(col);
-        else buildStickerSettings(col, st);
-        return col;
-    }
-
-    private void buildStickerLibrary(LinearLayout col) {
-        int packs = StickerStore.PACK_NAMES.length;
-        LinearLayout tabs = new LinearLayout(this);
-        for (int i = 0; i <= packs; i++) {
-            final int k = i;
-            tabs.addView(Ui.chip(this, i < packs ? StickerStore.PACK_NAMES[i] : "Мои / GIF", i == stickerPack, v -> {
-                stickerPack = k;
-                showPanel("stickers");
-            }), Ui.lp(this, -2, -2, 0, 0, 6, 0));
-        }
-        col.addView(Ui.hscrollReal(this, tabs), Ui.lp(this, -1, -2, 0, 10, 0, 4));
-        LinearLayout grid = new LinearLayout(this);
-        grid.setGravity(Gravity.CENTER_VERTICAL);
-        int sz = Ui.dp(this, 64);
-        if (stickerPack < packs) {
-            for (final String key : StickerStore.PACKS[stickerPack]) {
-                int wdt = key.startsWith("t:") ? sz * 2 : sz;
-                grid.addView(stickerCell(key), Ui.lp(this, wdt, sz, 0, 8, 6, 0));
-            }
-        } else {
-            TextView add = Ui.text(this, "+", 28, Ui.TEXT, true);
-            add.setGravity(Gravity.CENTER);
-            add.setBackground(Ui.round(this, Ui.ACCENT, 14));
-            add.setTextColor(Ui.ON_ACCENT);
-            add.setOnClickListener(v -> {
-                Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*");
-                startActivityForResult(i, REQ_STICKER);
-            });
-            grid.addView(add, Ui.lp(this, sz, sz, 0, 8, 6, 0));
-            for (File f : StickerStore.mine(this)) grid.addView(stickerCell(StickerStore.keyFor(f)), Ui.lp(this, sz, sz, 0, 8, 6, 0));
-        }
-        col.addView(Ui.hscroll(this, grid));
-        if (stickerPack == packs) {
-            col.addView(Ui.text(this, "Нажмите «+»: можно добавить свою картинку (PNG, WebP, JPG) или анимированный GIF из галереи или файлов — они сохранятся в приложении и будут работать без интернета.", 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 8, 0, 0));
-        }
-        col.addView(Ui.text(this, "Коснитесь стикера, чтобы поставить его в кадр. После этого откроется «Настройка».", 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 10, 0, 0));
-    }
-
-    private void buildStickerSettings(LinearLayout col, final Sticker st) {
-        // шапка: что именно редактируем
-        LinearLayout head = new LinearLayout(this);
-        head.setGravity(Gravity.CENTER_VERTICAL);
-        head.setBackground(Ui.round(this, Ui.SURFACE2, 16));
-        head.setPadding(Ui.dp(this, 10), Ui.dp(this, 10), Ui.dp(this, 14), Ui.dp(this, 10));
-        ImageView pv = liveImage(st.key);
-        pv.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        head.addView(pv, Ui.lp(this, Ui.dp(this, 64), Ui.dp(this, 64), 0, 0, 12, 0));
-        LinearLayout tx = new LinearLayout(this);
-        tx.setOrientation(LinearLayout.VERTICAL);
-        String kind = st.key.startsWith("a:") ? "Анимированный стикер" : st.key.startsWith("g:") ? "GIF" : st.key.startsWith("t:") ? "Надпись" : st.key.startsWith("e:") ? "Смайлик" : st.key.startsWith("v:") ? "Стикер" : "Своя картинка";
-        tx.addView(Ui.text(this, kind, 16, Ui.TEXT, true));
-        tx.addView(Ui.text(this, "На видео с " + Ui.fmtHund(st.startUs) + " до " + Ui.fmtHund(st.endUs), 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 2, 0, 0));
-        head.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
-        col.addView(head, Ui.lp(this, -1, -2, 0, 10, 0, 0));
-
-        col.addView(tiles(bigAction(R.drawable.ic_back, "Начать здесь", false, v -> {
-            Project.push();
-            long len = st.endUs - st.startUs;
-            st.startUs = posUs;
-            st.endUs = Math.max(st.endUs, posUs + 300000);
-            if (st.endUs - st.startUs < 300000) st.endUs = st.startUs + len;
-            afterStickerEdit();
-        }), bigAction(R.drawable.ic_forward, "Закончить здесь", false, v -> {
-            if (posUs <= st.startUs + 200000) {
-                Toast.makeText(this, "Поставьте линию правее начала стикера", Toast.LENGTH_SHORT).show();
-                return;
-            }
-            Project.push();
-            st.endUs = posUs;
-            afterStickerEdit();
-        }), bigAction(R.drawable.ic_overlay, "Копия", false, v -> duplicateSticker(st)), bigAction(R.drawable.ic_delete, "Удалить", true, v -> {
-            Project.push();
-            Project.stickers.remove(st);
-            if (StickerStore.isOverlay(st.key)) {
-                int oid = StickerStore.overlayId(st.key);
-                for (int q = Project.audios.size() - 1; q >= 0; q--) if (Project.audios.get(q).id == oid) Project.audios.remove(q);
-            }
-            selSticker = null;
-            afterStickerEdit();
-            showPanel("stickers");
-        })), Ui.lp(this, -1, -2, 0, 10, 0, 0));
-
-        if (!st.key.startsWith("g:") && !st.key.startsWith("a:")) {
-            col.addView(settingRow(R.drawable.ic_sticker, "Анимация", StickerStore.ANIM_NAMES[st.anim], v -> {
-                int[] ic = new int[StickerStore.ANIM_NAMES.length];
-                java.util.Arrays.fill(ic, R.drawable.ic_sticker);
-                Ui.sheet(this, "Анимация стикера", ic, StickerStore.ANIM_NAMES, null, null, st.anim, k -> {
-                    Project.push();
-                    st.anim = k;
-                    updateUndoUi();
-                    updateStageStickers();
-                    showPanel("stickers");
-                });
-            }), Ui.lp(this, -1, -2, 0, 8, 0, 0));
-        } else {
-            col.addView(Ui.text(this, st.key.startsWith("a:") ? "Анимация встроена и идёт по кругу, пока стикер виден." : "GIF играет по кругу, пока стикер виден.", 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 8, 0, 0));
-        }
-        col.addView(Ui.slider(this, "Размер", 4, 100, Math.round(st.scale * 100), "%", v -> {
-            st.scale = v / 100f;
-            if (!st.keys.isEmpty()) st.setKey(posUs - st.startUs);
-            updateStageStickers();
-        }), Ui.lp(this, -1, -2, 0, 6, 0, 0));
-        col.addView(Ui.slider(this, "Прозрачность", 10, 100, Math.round(st.alpha * 100), "%", v -> {
-            st.alpha = v / 100f;
-            if (!st.keys.isEmpty()) st.setKey(posUs - st.startUs);
-            updateStageStickers();
-        }), Ui.lp(this, -1, -2, 0, 4, 0, 0));
-        addMotionSection(col, st);
-    }
-
-    /** Строка-кнопка с иконкой, названием и текущим значением. */
-    private View settingRow(int icon, String title, String sub, View.OnClickListener l) {
-        LinearLayout row = new LinearLayout(this);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(Ui.dp(this, 60));
-        row.setBackground(Ui.ripple(this, Ui.SURFACE2, 16));
-        row.setPadding(Ui.dp(this, 14), Ui.dp(this, 8), Ui.dp(this, 14), Ui.dp(this, 8));
-        row.addView(Ui.icon(this, icon, 24, Ui.ACCENT), Ui.lp(this, Ui.dp(this, 24), Ui.dp(this, 24), 0, 0, 14, 0));
-        LinearLayout tx = new LinearLayout(this);
-        tx.setOrientation(LinearLayout.VERTICAL);
-        tx.addView(Ui.text(this, title, 15, Ui.TEXT, true));
-        tx.addView(Ui.text(this, sub, 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 2, 0, 0));
-        row.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
-        row.addView(Ui.icon(this, R.drawable.ic_forward, 20, Ui.TEXT2));
-        row.setOnClickListener(l);
-        return row;
-    }
-
-    private void addMotionSection(LinearLayout col, final Sticker st) {
-        col.addView(section("Движение"));
-        long tl = posUs - st.startUs;
-        boolean inside = posUs >= st.startUs && posUs < st.endUs;
-        List<View> kf = new ArrayList<>();
-        kf.add(bigAction(R.drawable.ic_add, st.hasKeyNear(tl) ? "Обновить ключ" : "Ключ здесь", false, v -> {
-            if (!inside) {
-                Toast.makeText(this, "Поставьте линию на время, когда виден стикер", Toast.LENGTH_SHORT).show();
-                return;
-            }
-            Project.push();
-            st.applyEval(tl);
-            st.setKey(tl);
-            afterStickerEdit();
-        }));
-        if (st.hasKeyNear(tl)) kf.add(bigAction(R.drawable.ic_close, "Убрать ключ", true, v -> {
-            Project.push();
-            st.removeKeyNear(tl);
-            afterStickerEdit();
-        }));
-        if (!st.keys.isEmpty()) kf.add(bigAction(R.drawable.ic_delete, "Убрать движение", true, v -> {
-            Project.push();
-            st.keys.clear();
-            afterStickerEdit();
-        }));
-        col.addView(tiles(kf.toArray(new View[0])));
-        col.addView(Ui.text(this, st.keys.isEmpty()
-                ? "Поставьте ключ в одном месте, перейдите дальше по времени, подвиньте стикер — появится второй ключ, а между ними он поедет сам."
-                : "Ключей: " + st.keys.size() + ". Двигайте, масштабируйте или меняйте прозрачность в любой момент — ключ создастся сам.", 11, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 4, 0, 0));
-        String[] mn = {"Влёт слева", "Влёт справа", "Всплыть", "Приблизить", "Мигнуть"};
-        int[] mi = {R.drawable.ic_forward, R.drawable.ic_back, R.drawable.ic_up, R.drawable.ic_add, R.drawable.ic_sticker};
-        col.addView(Ui.text(this, "Готовые движения", 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 10, 0, 6));
-        List<View> mp = new ArrayList<>();
-        for (int i = 0; i < mn.length; i++) {
-            final int k = i;
-            mp.add(Ui.tile(this, mi[i], null, mn[i], false, v -> {
-                Project.push();
-                motionPreset(st, k);
-                afterStickerEdit();
-            }));
-        }
-        col.addView(Ui.grid(this, 3, mp));
-    }
-
-    /** Готовые движения: ставят два-три ключа от начала стикера. */
-    private void motionPreset(Sticker st, int kind) {
-        st.keys.clear();
-        long len = Math.max(400000L, st.endUs - st.startUs);
-        long d = Math.min(900000L, len / 2);
-        float cx = st.cx, cy = st.cy, sc = st.scale, rot = st.rot, al = 1f;
-        Sticker.Key a = new Sticker.Key(), b = new Sticker.Key();
-        a.t = 0; b.t = d;
-        a.cx = b.cx = cx; a.cy = b.cy = cy; a.scale = b.scale = sc; a.rot = b.rot = rot; a.alpha = b.alpha = al;
-        switch (kind) {
-            case 0: a.cx = -0.2f; break;
-            case 1: a.cx = 1.2f; break;
-            case 2: a.cy = Math.min(1.2f, cy + 0.35f); a.alpha = 0f; break;
-            case 3: a.scale = sc * 0.3f; a.alpha = 0f; break;
-            default:
-                a.alpha = 0f; b.alpha = 1f;
-                Sticker.Key c = new Sticker.Key();
-                c.t = d * 2; c.cx = cx; c.cy = cy; c.scale = sc; c.rot = rot; c.alpha = 0.2f;
-                st.keys.add(a); st.keys.add(b);
-                if (len > d * 3) st.keys.add(c);
-                st.applyEval(Math.max(0, posUs - st.startUs));
-                return;
-        }
-        st.keys.add(a);
-        st.keys.add(b);
-        st.applyEval(Math.max(0, posUs - st.startUs));
-    }
-
-    private Sticker overlaySticker(AudioItem a) {
+    Sticker overlaySticker(AudioItem a) {
         for (Sticker st : Project.stickers) if (StickerStore.isOverlay(st.key) && StickerStore.overlayId(st.key) == a.id) return st;
         return null;
     }
 
-    private void selectOverlay(AudioItem a) {
+    void selectOverlay(AudioItem a) {
         selAudio = a;
         selSticker = overlaySticker(a);
+        forceTop = true;
         timeline.setSelection(selAudio, selSticker);
-        showPanel("overlay");
-        updateStageStickers();
-    }
-
-    /** Отмена для ползунков наложения: одно состояние на одно открытие панели. */
-    private boolean ovPushed;
-    private static final int[] KEY_COLORS = {0x00B140, 0x0047BB};
-
-    private void refreshOverlayLook() {
-        updateStageStickers();
-        if (stage != null) stage.ov.invalidate();
-        scheduleAutosave();
-    }
-
-    /** Хромакей: убрать однотонный фон наложения (зелёный, синий или свой цвет). */
-    private void addChromaSection(LinearLayout col, final AudioItem a) {
-        col.addView(section("Хромакей"));
-        col.addView(Ui.switchRow(this, "Убрать фон", "Однотонный зелёный или синий фон станет прозрачным", a.keyOn, on -> {
-            Project.push();
-            a.keyOn = on;
-            updateUndoUi();
-            refreshOverlayLook();
-            showPanel("overlay");
-        }), Ui.lp(this, -1, -2, 0, 4, 0, 0));
-        if (!a.keyOn) return;
-        int sel = a.keyColor == KEY_COLORS[0] ? 0 : a.keyColor == KEY_COLORS[1] ? 1 : 2;
-        exportTiles(col, "Цвет фона", new String[]{"Зелёный", "Синий", "Свой"}, null, sel, k -> {
-            if (k < 2) {
-                Project.push();
-                a.keyColor = KEY_COLORS[k];
-                updateUndoUi();
-                refreshOverlayLook();
-                showPanel("overlay");
-            } else {
-                Ui.pickColor(this, 0xFF000000 | a.keyColor, c -> {
-                    Project.push();
-                    a.keyColor = c & 0xFFFFFF;
-                    updateUndoUi();
-                    refreshOverlayLook();
-                    showPanel("overlay");
-                });
-            }
-        });
-        col.addView(Ui.slider(this, "Порог", 0, 100, a.keySim, "", v -> {
-            if (!ovPushed) { Project.push(); ovPushed = true; updateUndoUi(); }
-            a.keySim = v;
-            refreshOverlayLook();
-        }), Ui.lp(this, -1, -2, 0, 4, 0, 0));
-        col.addView(Ui.slider(this, "Мягкость края фона", 0, 100, a.keySmooth, "", v -> {
-            if (!ovPushed) { Project.push(); ovPushed = true; updateUndoUi(); }
-            a.keySmooth = v;
-            refreshOverlayLook();
-        }), Ui.lp(this, -1, -2, 0, 2, 0, 0));
-        col.addView(Ui.text(this, "Больше порог — убирается больше оттенков фона. Если пропадают края лица или одежды, уменьшите порог.", 11, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 4, 0, 0));
-    }
-
-    private View buildOverlayPanel() {
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        final List<AudioItem> ovs = new ArrayList<>();
-        for (AudioItem x : Project.audios) if (x.video) ovs.add(x);
-        if (ovs.isEmpty()) {
-            col.addView(Ui.text(this, "Добавьте второе видео в маленьком окошке поверх основного: реакция, лицо в углу, вставка. Его можно двигать, менять форму и размер, обрезать, разрезать, ускорять и накладывать фильтры.", 13, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 6, 0, 10));
-            col.addView(addOverlayCard(), Ui.lp(this, -1, -2, 0, 0, 0, 4));
-            return col;
-        }
-        if (selAudio != null && !selAudio.video) selAudio = null;
-        if (selAudio == null || !ovs.contains(selAudio)) {
-            selAudio = ovs.get(0);
-            selSticker = overlaySticker(selAudio);
-            timeline.setSelection(selAudio, selSticker);
-        }
-        final AudioItem a = selAudio;
-        final Sticker st = overlaySticker(a);
-        if (ovSection == null) {   // выбор наложения — карточками, как дорожки во вкладке «Звук»
-            col.addView(section("Наложения"));
-            for (int i = 0; i < ovs.size(); i++) {
-                final AudioItem o = ovs.get(i);
-                col.addView(overlayCard(o, i + 1, o == a), Ui.lp(this, -1, -2, 0, 6, 0, 0));
-            }
-            col.addView(addOverlayCard(), Ui.lp(this, -1, -2, 0, 6, 0, 4));
-        }
-        if (st == null) return col;
-        if (ovSection != null) {
-            LinearLayout hd = new LinearLayout(this);
-            hd.setGravity(Gravity.CENTER_VERTICAL);
-            hd.addView(Ui.iconButton(this, R.drawable.ic_back, Ui.TEXT, v -> {
-                ovSection = null;
-                forceTop = true;
-                showPanel("overlay");
-                showOverlayMore(a);
-            }));
-            hd.addView(Ui.text(this, "filter".equals(ovSection) ? "Фильтр окошка" : "adjust".equals(ovSection) ? "Коррекция окошка" : "Движение окошка", 17, Ui.TEXT, true), new LinearLayout.LayoutParams(0, -2, 1));
-            col.addView(hd);
-            if ("filter".equals(ovSection)) lookPanel.windowFilters(col, a); else if ("adjust".equals(ovSection)) lookPanel.windowAdjust(col, a); else addMotionSection(col, st);
-            return col;
-        }
-        col.addView(Ui.text(this, "На видео с " + Ui.fmtHund(a.startUs) + " до " + Ui.fmtHund(a.startUs + a.durUs) + " (длина " + Ui.fmtHund(a.durUs) + "). Края обрезаются на дорожке таймлайна, двигать целиком — удержанием.", 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 2, 0, 6));
-        col.addView(tiles(bigAction(R.drawable.ic_cut, "Разрезать", false, v -> splitOverlay(a)),
-                bigAction(R.drawable.ic_back, "Начать здесь", false, v -> {
-                    Project.push();
-                    a.startUs = Math.min(posUs, Math.max(0, total() - 200000));
-                    afterStickerEdit();
-                    timeline.refreshLanes();
-                }), bigAction(R.drawable.ic_overlay, "Копия", false, v -> duplicateOverlay(a)),
-                bigAction(R.drawable.ic_delete, "Удалить", true, v -> deleteOverlay(a))));
-
-        col.addView(section("Вид"));
-        if (StickerStore.isOverlay(st.key)) {
-            String[] nm = {"Прямоуг.", "Скруглённое", "Круг"};
-            col.addView(Ui.segmented(this, nm, StickerStore.overlayShape(st.key), qq -> {
-                if (qq == StickerStore.overlayShape(st.key)) return;   // та же форма — шаг отмены не нужен
-                Project.push();
-                st.key = StickerStore.overlayKey(StickerStore.overlayId(st.key), qq);
-                afterStickerEdit();
-            }), Ui.lp(this, -1, -2, 0, 6, 0, 0));
-        }
-        col.addView(Ui.slider(this, "Размер", 4, 100, Math.round(st.scale * 100), "%", v -> {
-            st.scale = v / 100f;
-            if (!st.keys.isEmpty()) st.setKey(posUs - st.startUs);
-            updateStageStickers();
-        }), Ui.lp(this, -1, -2, 0, 4, 0, 0));
-        col.addView(Ui.slider(this, "Прозрачность", 10, 100, Math.round(st.alpha * 100), "%", v -> {
-            st.alpha = v / 100f;
-            if (!st.keys.isEmpty()) st.setKey(posUs - st.startUs);
-            updateStageStickers();
-        }), Ui.lp(this, -1, -2, 0, 4, 0, 0));
-        ovPushed = false;
-        col.addView(Ui.slider(this, "Мягкий край", 0, 100, a.feather, "%", v -> {
-            if (!ovPushed) { Project.push(); ovPushed = true; updateUndoUi(); }
-            a.feather = v;
-            refreshOverlayLook();
-        }), Ui.lp(this, -1, -2, 0, 4, 0, 0));
-        addChromaSection(col, a);
-
-        col.addView(section("Звук окошка"));
-        col.addView(Ui.slider(this, "Громкость", 0, 200, a.volPct, "%", v -> {
-            a.volPct = v;
-            player.refreshAudio();
-        }), Ui.lp(this, -1, -2, 0, 2, 0, 0));
-        col.addView(Ui.switchRow(this, "Заглушить основное видео", "Пока играет окошко", a.muteVideo, on -> {
-            Project.push();
-            a.muteVideo = on;
-            player.refreshAudio();
-            updateUndoUi();
-            showPanel("overlay");
-        }), Ui.lp(this, -1, -2, 0, 8, 0, 0));
-        addOverlayTools(col, a.id);
-        col.addView(Ui.actionChip(this, R.drawable.ic_list, "Фильтры, скорость, кадр, движение…", false, v -> showOverlayMore(a)), Ui.lp(this, -1, -2, 0, 12, 0, 0));
-        return col;
-    }
-
-    private void deleteOverlay(AudioItem a) {
-        Project.push();
-        Sticker st = overlaySticker(a);
-        if (st != null) Project.stickers.remove(st);
-        Project.audios.remove(a);
-        selAudio = null;
-        selSticker = null;
-        player.refreshAudio();
-        timeline.setSelection(null, null);
-        onClipsChanged();
-        updateUndoUi();
-        showPanel("overlay");
-        updateStageStickers();
-    }
-
-    /** Разрезает окошко на две части в месте линии: у каждой своя обрезка, фильтр, кадр и движение. */
-    private void splitOverlay(AudioItem a) {
-        final long off = posUs - a.startUs;
-        final Sticker st = overlaySticker(a);
-        if (st == null || off < 300000L || off > a.durUs - 300000L) {
-            Toast.makeText(this, "Поставьте линию внутри окошка, не у самого края", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        Project.push();
-        AudioItem b = a.copy();
-        b.id = AudioItem.nextId();
-        b.pcm = null;
-        b.startUs = a.startUs + off;
-        b.inUs = a.inUs + Math.round(off * (double) a.speed);
-        b.durUs = a.durUs - off;
-        b.thumb = null;
-        b.thumbIn = -1;
-        a.durUs = off;
-        a.pcm = null;
-        Sticker sb = st.copy();
-        sb.key = StickerStore.overlayKey(b.id, StickerStore.overlayShape(st.key));
-        if (!sb.keys.isEmpty()) {
-            sb.applyEval(off);
-            java.util.Iterator<Sticker.Key> it = sb.keys.iterator();
-            while (it.hasNext()) {
-                Sticker.Key k = it.next();
-                k.t -= off;
-                if (k.t < 0) it.remove();
-            }
-            sb.setKey(0);
-        }
-        Project.audios.add(Project.audios.indexOf(a) + 1, b);
-        Project.stickers.add(Project.stickers.indexOf(st) + 1, sb);
-        Project.syncOverlays();
-        selAudio = b;
-        selSticker = sb;
-        player.refreshAudio();
-        timeline.setSelection(selAudio, selSticker);
-        onClipsChanged();
-        updateUndoUi();
         showPanel("overlay");
         updateStageStickers();
     }
@@ -2813,134 +1794,7 @@ public class EditorActivity extends Activity {
         }
     }
 
-    /** Обработка видео-окошка: обрезка, фильтр и его сила. */
-    private void addOverlayTools(LinearLayout col, int audioId) {
-        final AudioItem a;
-        {
-            AudioItem f = null;
-            for (AudioItem x : Project.audios) if (x.id == audioId) f = x;
-            a = f;
-        }
-        if (a == null || a.srcDurUs <= 0) return;
-        col.addView(section("Обрезка видео в окошке"));
-        final int src = (int) (a.srcDurUs / 10000L);   // в сотых долях секунды
-        int inT = (int) (a.inUs / 10000L), outT = (int) ((a.inUs + a.srcSpanUs()) / 10000L);
-        col.addView(Ui.sliderFmt(this, "Начало", 0, Math.max(1, src - 1), Math.min(inT, Math.max(1, src - 1)),
-                v -> String.format(java.util.Locale.ROOT, "%.2f с", v / 100f).replace('.', ','), v -> trimOverlay(a, v * 10000L, -1)), Ui.lp(this, -1, -2, 0, 2, 0, 0));
-        col.addView(Ui.sliderFmt(this, "Конец", 1, Math.max(2, src), Math.min(outT, Math.max(2, src)),
-                v -> String.format(java.util.Locale.ROOT, "%.2f с", v / 100f).replace('.', ','), v -> trimOverlay(a, -1, v * 10000L)), Ui.lp(this, -1, -2, 0, 2, 0, 0));
-    }
-
-    private void showOverlayMore(final AudioItem a) {
-        final String[] names = {"Фильтры", "Скорость", "Кадр", "Коррекция", "Маска", "Движение"};
-        final String[] subs = {a.filter == 0 ? "Без фильтра" : Filters.name(a.filter), "Сейчас " + spd(a.speed), a.hasCrop() ? "Кадр изменён" : "Обрезать края окошка", a.hasAdj() ? "Цвет изменён" : "Яркость, контраст, света и тени", a.mask.on() ? "Включена" : "Показать часть картинки", "Влёт, всплытие, ключи"};
-        final int[] ics = {R.drawable.ic_filter, R.drawable.ic_speed, R.drawable.ic_crop, R.drawable.ic_style, R.drawable.ic_crop, R.drawable.ic_forward};
-        Ui.sheet(this, "Окошко", ics, names, subs, null, -1, i -> {
-            switch (i) {
-                case 0: ovSection = "filter"; forceTop = true; showPanel("overlay"); break;
-                case 1: showSpeedSheet(a.speed, k -> setOverlaySpeed(a, SPEEDS[k])); break;
-                case 2: showOverlayCrop(a); break;
-                case 3: ovSection = "adjust"; forceTop = true; showPanel("overlay"); break;
-                case 4: maskPanel.open(a); break;
-                default: ovSection = "motion"; forceTop = true; showPanel("overlay");
-            }
-        }, true);
-    }
-
-    private void setOverlaySpeed(AudioItem a, float sp) {
-        Project.push();
-        long span = a.srcSpanUs();
-        a.speed = sp;
-        a.durUs = Math.max(125000L, Math.round(span / (double) sp));
-        a.pcm = null;
-        Project.syncOverlays();
-        player.refreshAudio();
-        timeline.refreshLanes();
-        updateUndoUi();
-        updateStageStickers();
-        showPanel("overlay");
-    }
-
-    private void showOverlayCrop(final AudioItem a) {
-        player.pause();
-        updatePlayUi();
-        final Dialog dlg = Ui.fullDialog(this);
-        Ui.hookReopen(dlg);
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Ui.BG);
-        LinearLayout top = new LinearLayout(this);
-        top.setGravity(Gravity.CENTER_VERTICAL);
-        top.setPadding(Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 14), Ui.dp(this, 4));
-        top.addView(Ui.iconButton(this, R.drawable.ic_close, Ui.TEXT, v -> dlg.dismiss()));
-        top.addView(Ui.text(this, "Кадр окошка", 18, Ui.TEXT, true), new LinearLayout.LayoutParams(0, -2, 1));
-        root.addView(top, new LinearLayout.LayoutParams(-1, Ui.dp(this, 56)));
-        final CropView cv = new CropView(this);
-        cv.setFrameAspect(16f / 9f);
-        cv.setCrop(a.cropL, a.cropT, a.cropR, a.cropB);
-        root.addView(cv, new LinearLayout.LayoutParams(-1, 0, 1));
-        final float[] asp = {16f / 9f};
-        pool.submit(() -> {
-            try {
-                final Bitmap bm = FrameGrab.one(this, a.uri, a.inUs, 1280);
-                if (bm != null) {
-                    asp[0] = bm.getWidth() / (float) bm.getHeight();
-                    ui.post(() -> {
-                        cv.setFrameAspect(asp[0]);
-                        cv.setCrop(a.cropL, a.cropT, a.cropR, a.cropB);
-                        cv.setFrame(bm);
-                    });
-                }
-            } catch (Throwable ignored) {
-            }
-        });
-        LinearLayout bottom = new LinearLayout(this);
-        bottom.setOrientation(LinearLayout.VERTICAL);
-        bottom.setPadding(Ui.dp(this, 14), Ui.dp(this, 10), Ui.dp(this, 14), Ui.dp(this, 14));
-        bottom.addView(Ui.text(this, "Тяните углы и стороны рамки. Пропорции можно зафиксировать:", 12, Ui.TEXT2, false));
-        LinearLayout pr = new LinearLayout(this);
-        String[] names = {"Свободно", "9:16", "1:1", "4:5", "16:9", "Сброс"};
-        final float[] vals = {0f, 9f / 16f, 1f, 4f / 5f, 16f / 9f, -1f};
-        for (int i = 0; i < names.length; i++) {
-            final int k = i;
-            pr.addView(Ui.chip(this, names[i], false, v -> {
-                if (vals[k] < 0) cv.reset();
-                else cv.setLock(vals[k]);
-            }), Ui.lp(this, -2, -2, 0, 0, 6, 0));
-        }
-        bottom.addView(Ui.hscroll(this, pr), Ui.lp(this, -1, -2, 0, 8, 0, 0));
-        bottom.addView(Ui.primaryButton(this, "Готово", v -> {
-            float[] q = cv.getCrop();
-            Project.push();
-            a.cropL = q[0]; a.cropT = q[1]; a.cropR = q[2]; a.cropB = q[3];
-            dlg.dismiss();
-            updateUndoUi();
-            updateStageStickers();
-            showPanel("overlay");
-        }), Ui.lp(this, -1, Ui.dp(this, 46), 0, 12, 0, 0));
-        root.addView(bottom, new LinearLayout.LayoutParams(-1, -2));
-        dlg.setContentView(root);
-        dlg.show();
-    }
-
-    /** newIn / newOut в микросекундах от начала исходного файла; -1 — не менять. */
-    private void trimOverlay(AudioItem a, long newIn, long newOut) {
-        long in = newIn >= 0 ? newIn : a.inUs;
-        long out = newOut >= 0 ? newOut : a.inUs + a.srcSpanUs();
-        final long MIN = 500000L;
-        if (newIn >= 0 && in > out - MIN) out = Math.min(a.srcDurUs, in + MIN);
-        if (newOut >= 0 && out < in + MIN) in = Math.max(0, out - MIN);
-        a.inUs = in;
-        a.durUs = Math.max(MIN / 4, Math.round((out - in) / (double) a.speed));
-        timeLabel.setText(Ui.fmtHund(newIn >= 0 ? a.startUs : a.startUs + a.durUs) + " / " + Ui.fmtClock(total()));
-        a.pcm = null;   // звук нарезается заново при экспорте
-        Project.syncOverlays();
-        player.refreshAudio();
-        timeline.refreshLanes();
-        updateStageStickers();
-    }
-
-    private void afterStickerEdit() {
+    void afterStickerEdit() {
         updateUndoUi();
         timeline.refreshLanes();
         updateStageStickers();
@@ -3003,7 +1857,7 @@ public class EditorActivity extends Activity {
         hint("hintPip", "Окошко можно двигать, менять размер, форму и прозрачность. В предпросмотре оно идёт рывками, в готовом видео плавно.");
     }
 
-    private void addSticker(String key) {
+    void addSticker(String key) {
         if (Project.clips.isEmpty()) {
             Toast.makeText(this, "Сначала добавьте видео", Toast.LENGTH_SHORT).show();
             return;
@@ -3021,7 +1875,7 @@ public class EditorActivity extends Activity {
         st.anim = StickerStore.defaultAnim(key);
         Project.stickers.add(st);
         selSticker = st;
-        stickerTab = 0;
+        stickerPanel.reset();
         selAudio = null;
         timeline.setSelection(selAudio, selSticker);
         updateUndoUi();
@@ -3221,138 +2075,13 @@ public class EditorActivity extends Activity {
         return b;
     }
 
-    private static final float[] SPEEDS = {0.25f, 0.5f, 0.75f, 1f, 1.5f, 2f, 3f, 4f};
-
-    private static String spd(float v) {
-        return (Math.abs(v - Math.round(v)) < 0.01f ? String.valueOf(Math.round(v)) : String.valueOf(v).replace('.', ',')) + "×";
-    }
-
-    private void showSpeedSheet(float cur, Ui.IntCb cb) {
-        String[] n = new String[SPEEDS.length];
-        String[] sb = new String[SPEEDS.length];
-        int[] ic = new int[SPEEDS.length];
-        int sel = -1;
-        for (int i = 0; i < n.length; i++) {
-            n[i] = spd(SPEEDS[i]);
-            sb[i] = SPEEDS[i] < 1 ? "Замедление" : SPEEDS[i] > 1 ? "Ускорение" : "Обычная";
-            ic[i] = R.drawable.ic_speed;
-            if (Math.abs(cur - SPEEDS[i]) < 0.01f) sel = i;
-        }
-        Ui.sheet(this, "Скорость", ic, n, sb, null, sel, cb);
-    }
-
-    private void showTransitions(final Clip cl, final int idx) {
-        int[] ti = new int[Trans.NAMES.length];
-        java.util.Arrays.fill(ti, R.drawable.ic_video);
-        Ui.sheet(this, idx == 0 ? "Появление" : "Переход перед частью", ti, Trans.NAMES, null, null, cl.trans, k -> {
-            setTransition(k);
-            if (k > 0) {
-                int[] li = new int[Trans.LENGTHS.length];
-                java.util.Arrays.fill(li, R.drawable.ic_speed);
-                int cur = -1;
-                for (int q = 0; q < Trans.LENGTHS.length; q++) if (cl.transUs == Trans.LENGTHS[q]) cur = q;
-                Ui.sheet(this, "Длительность", li, Trans.LENGTH_NAMES, null, null, cur, q -> {
-                    Project.push();
-                    cl.transUs = Trans.LENGTHS[q];
-                    updateUndoUi();
-                    updateStageTrans();
-                    showPanel("video");
-                });
-            }
-        });
-    }
-
-    private void showVideoMore(final Clip cl, final int idx) {
-        final String[] names = {"Обрезать кадр", idx == 0 ? "Появление" : "Переход перед частью", "Вырезать паузы", "Плавная скорость", "Маска"};
-        final String[] subs = {cl.hasCrop() ? "Кадр изменён" : "Показать только часть кадра", "Сейчас: " + Trans.NAMES[cl.trans], "Ищу по звуку и показываю, сколько уйдёт", "Разгон, торможение, замедление", cl.mask.on() ? "Включена" : "Показать часть картинки"};
-        final int[] ics = {R.drawable.ic_crop, R.drawable.ic_video, R.drawable.ic_cut, R.drawable.ic_speed, R.drawable.ic_crop};
-        Ui.sheet(this, "Видео", ics, names, subs, null, -1, i -> {
-            switch (i) {
-                case 0: showCrop(); break;
-                case 1: showTransitions(cl, idx); break;
-                case 2: speech.pauses(); break;
-                case 3: showRampSheet(); break;
-                default: maskPanel.open(null);
-            }
-        }, true);
-    }
-
-    private void showRampSheet() {
-        int[] ic = new int[SpeedRamp.NAMES.length];
-        java.util.Arrays.fill(ic, R.drawable.ic_speed);
-        Ui.sheet(this, "Плавная скорость", ic, SpeedRamp.NAMES, SpeedRamp.SUBS, null, -1, this::applyRamp);
-    }
-
-    /** Кривая скорости: часть под линией делится на куски с плавно меняющейся скоростью. */
-    private void applyRamp(int preset) {
-        Clip c = clipAt(posUs);
-        if (c == null || c.photo) return;
-        if (c.durationUs < SpeedRamp.MIN_CLIP_US) {
-            Toast.makeText(this, "Часть слишком короткая для плавной скорости (нужно от 1,2 с)", Toast.LENGTH_LONG).show();
-            return;
-        }
-        player.pause();
-        Project.push();
-        float[] sp = SpeedRamp.plan(preset, c.speed, c.durationUs);
-        int at = Project.clips.indexOf(c);
-        long piece = Math.round(c.srcSpanUs() / (double) sp.length);
-        List<Clip> parts = new ArrayList<>();
-        Clip cur = c;
-        for (int k = 0; k < sp.length - 1; k++) {
-            Clip tail = cur.splitAt(Math.round(piece / (double) cur.speed));
-            parts.add(cur);
-            cur = tail;
-        }
-        parts.add(cur);
-        for (int k = 1; k < parts.size(); k++) Project.clips.add(at + k, parts.get(k));
-        for (int k = 0; k < parts.size(); k++) if (Math.abs(parts.get(k).speed - sp[k]) > 0.001f) parts.get(k).changeSpeed(sp[k]);
-        posUs = offsetOf(parts.get(0));
-        onClipsChanged();
-        showPanel("video");
-        Toast.makeText(this, SpeedRamp.NAMES[preset] + ": часть разделена на " + parts.size() + " кусков с плавной скоростью", Toast.LENGTH_LONG).show();
-    }
-
     /** Карточка дорожки: выбранная подсвечена рамкой и галочкой. */
-    private android.graphics.drawable.GradientDrawable cardBg(boolean sel) {
+    android.graphics.drawable.GradientDrawable cardBg(boolean sel) {
         android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
         g.setColor(sel ? (Ui.ACCENT & 0x00FFFFFF) | 0x33000000 : Ui.SURFACE2);
         g.setCornerRadius(Ui.dp(this, 16));
         if (sel) g.setStroke(Ui.dp(this, 2), Ui.ACCENT);
         return g;
-    }
-
-    /** Карточка наложения: значок, название, место на таймлайне, галочка у выбранного. */
-    private View overlayCard(final AudioItem a, int n, boolean sel) {
-        LinearLayout row = new LinearLayout(this);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(Ui.dp(this, 56));
-        row.setBackground(cardBg(sel));
-        row.setPadding(Ui.dp(this, 12), Ui.dp(this, 6), Ui.dp(this, 12), Ui.dp(this, 6));
-        row.addView(Ui.icon(this, R.drawable.ic_overlay, 22, sel ? Ui.ACCENT : Ui.TEXT2), Ui.lp(this, Ui.dp(this, 22), Ui.dp(this, 22), 0, 0, 12, 0));
-        LinearLayout tx = new LinearLayout(this);
-        tx.setOrientation(LinearLayout.VERTICAL);
-        TextView nm = Ui.text(this, "Наложение " + n + (a.name != null ? " · " + shortName(a.name) : ""), 15, Ui.TEXT, sel);
-        nm.setSingleLine();
-        nm.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        tx.addView(nm);
-        tx.addView(Ui.text(this, Ui.fmtHund(a.startUs) + " – " + Ui.fmtHund(a.startUs + a.durUs) + " · " + Ui.fmtClock(a.durUs), 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 2, 0, 0));
-        row.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
-        if (sel) row.addView(Ui.icon(this, R.drawable.ic_check, 22, Ui.ACCENT));
-        row.setOnClickListener(v -> selectOverlay(a));
-        row.setContentDescription("Наложение " + n + (sel ? ", выбрано" : ""));
-        return row;
-    }
-
-    private View addOverlayCard() {
-        LinearLayout row = new LinearLayout(this);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(Ui.dp(this, 48));
-        row.setBackground(cardBg(false));
-        row.setPadding(Ui.dp(this, 12), Ui.dp(this, 6), Ui.dp(this, 12), Ui.dp(this, 6));
-        row.addView(Ui.icon(this, R.drawable.ic_add, 22, Ui.ACCENT), Ui.lp(this, Ui.dp(this, 22), Ui.dp(this, 22), 0, 0, 12, 0));
-        row.addView(Ui.text(this, "Добавить наложение", 15, Ui.ACCENT, true), new LinearLayout.LayoutParams(0, -2, 1));
-        row.setOnClickListener(v -> pickOverlay());
-        return row;
     }
 
     View trackCard(final AudioItem a) {
@@ -3510,15 +2239,6 @@ public class EditorActivity extends Activity {
         timeline.invalidate();
         syncActive(true);
         scheduleAutosave();
-    }
-
-    private static String join(String[] w, int from, int to) {
-        StringBuilder sb = new StringBuilder();
-        for (int i = from; i < to; i++) {
-            if (sb.length() > 0) sb.append(' ');
-            sb.append(w[i]);
-        }
-        return sb.toString();
     }
 
     private void deleteCue() {
@@ -4096,9 +2816,9 @@ public class EditorActivity extends Activity {
         if (!"video".equals(panel)) showPanel("video");
     }
 
-    private void pickOverlay() { pickSource(true); }
+    void pickOverlay() { pickSource(true); }
 
-    private void pickVideo() { pickSource(false); }
+    void pickVideo() { pickSource(false); }
 
     /** Журнал открытия видео: показывается при ошибке, чтобы было видно, на каком шаге и почему. */
     private final StringBuilder openLog = new StringBuilder();
@@ -4319,7 +3039,7 @@ public class EditorActivity extends Activity {
                     if (isDestroyed()) return;
                     if (key == null) Toast.makeText(this, "Не удалось открыть картинку", Toast.LENGTH_LONG).show();
                     else {
-                        stickerPack = StickerStore.PACK_NAMES.length;
+                        stickerPanel.openMine();
                         addSticker(key);
                     }
                 });
@@ -4613,7 +3333,7 @@ public class EditorActivity extends Activity {
         });
     }
 
-    private List<Cue> globalCues() {
+    List<Cue> globalCues() {
         List<Cue> out = new ArrayList<>();
         long off = 0;
         for (Clip c : Project.clips) {
