@@ -16,7 +16,7 @@ final class FreezeFrame {
         return c.srcStartUs + Math.round(l * (double) c.speed);
     }
 
-    /** Часть-кадр: вписан как видео вокруг, с тем же кадрированием, фильтром и коррекцией. */
+    /** Часть-кадр: вписан как видео вокруг, с тем же кадрированием, фильтром, коррекцией и маской. */
     static Clip still(android.net.Uri file, int w, int h, Clip of) {
         Clip n = PhotoMotion.part(file, "Стоп-кадр", w, h);
         n.durationUs = LENGTH_US;
@@ -26,6 +26,7 @@ final class FreezeFrame {
         n.filter = of.filter;
         n.filterPct = of.filterPct;
         n.adj = of.adj.clone();
+        n.mask = of.mask.copy();
         n.fx = of.fx;   // звука у кадра нет, но настройка звука видео читается с первой части
         return n;
     }

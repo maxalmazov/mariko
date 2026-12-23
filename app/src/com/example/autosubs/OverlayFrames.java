@@ -33,7 +33,7 @@ final class OverlayFrames {
     /** Всё, от чего зависит готовый кадр, кроме времени. */
     private static long look(AudioItem a, int shape) {
         return java.util.Objects.hash(shape, a.filter, a.filterPct, a.cropL, a.cropT, a.cropR, a.cropB,
-                a.keyOn, a.keyColor, a.keySim, a.keySmooth, a.feather, java.util.Arrays.hashCode(a.adj));
+                a.keyOn, a.keyColor, a.keySim, a.keySmooth, a.feather, a.mask, java.util.Arrays.hashCode(a.adj));
     }
 
     private static final HashMap<Integer, St> MAP = new HashMap<>();
@@ -184,7 +184,7 @@ final class OverlayFrames {
             h = f.getHeight();
         }
         boolean color = a.filter != 0 && !Filters.isStyle(a.filter) || a.hasAdj();
-        if (color || a.keyOn || a.feather > 0) {   // по пикселям теми же формулами, что в шейдере (кадр не больше 360 px)
+        if (color || a.keyOn || a.feather > 0 || a.mask.on()) {   // по пикселям теми же формулами, что в шейдере (кадр не больше 360 px)
             int[] src = new int[w * h];
             f.getPixels(src, 0, w, 0, 0, w, h);
             int[] px = src;
@@ -193,6 +193,7 @@ final class OverlayFrames {
                 Tone.apply(px, a.filter, a.filterPct, a.adj);
             }
             Keying.apply(src, px, w, h, shape, a.feather, a.keyOn, a.keyColor, a.keySim, a.keySmooth);
+            a.mask.apply(px, w, h);
             Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
             out.setPixels(px, 0, w, 0, 0, w, h);
             return out;

@@ -147,6 +147,23 @@ public class UndoRedoTest {
         check(Project.redo() && Project.redo() && w.adj[Tone.HIGHLIGHTS] == -30 && c.adj[Tone.SHADOWS] == 40, "both redone");
         Clip tail = c.splitAt(2_000_000);
         check(tail.adj[Tone.SHADOWS] == 40 && tail.adj != c.adj && c.duplicate().adj[Tone.SHADOWS] == 40, "split and copy carry it");
+        // mask: a gesture is one step, going back to the start is none, copies do not share the object
+        Project.clearUndo();
+        Project.beginGesture();
+        for (int v = 1; v <= 30; v++) { Project.gestureStep(); c.mask.kind = Mask.RECT; c.mask.cx = v / 100f; }
+        Project.endGesture();
+        Project.push(); w.mask.kind = Mask.LINEAR;
+        Clip half = c.splitAt(1_000_000);
+        half.mask.cx = 0.9f;
+        check(c.mask.cx == 0.3f && half.mask.kind == Mask.RECT && Duplicates.window(w, 5_000_000).mask.kind == Mask.LINEAR, "split and copy carry the mask");
+        check(Project.pop() && !w.mask.on() && c.mask.cx == 0.3f && Project.pop() && !c.mask.on() && c.mask.cx == 0.5f && !Project.canUndo(), "masks undone");
+        check(Project.redo() && c.mask.cx == 0.3f && Project.redo() && w.mask.kind == Mask.LINEAR, "masks redone");
+        Project.beginGesture();
+        Project.gestureStep(); c.mask.rot = 40;
+        Project.gestureStep(); c.mask.rot = 0;
+        Project.endGesture();
+        Project.pop(); Project.pop();
+        check(!Project.canUndo(), "a mask put back leaves no step");
         check(Duplicates.window(w, 5_000_000).adj[Tone.HIGHLIGHTS] == -30, "window copy carries it");
         Project.clearAll();
     }

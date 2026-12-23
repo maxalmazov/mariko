@@ -95,7 +95,7 @@ public class EditorActivity extends Activity {
     static volatile String runningJob;
     final ExecutorService pool = Executors.newSingleThreadExecutor();
 
-    private StageView stage;
+    StageView stage;
     TimelineView timeline;
     private FrameLayout bottomHost;
     private View emptyState;
@@ -106,6 +106,7 @@ public class EditorActivity extends Activity {
     SoundPrep soundPrep;
     private final SoundPanel soundPanel = new SoundPanel(this);
     private final LookPanel lookPanel = new LookPanel(this);
+    private final MaskPanel maskPanel = new MaskPanel(this);
     final SpeechTools speech = new SpeechTools(this);
     private TextView soundNote;
     private StyleSettings style;
@@ -123,7 +124,7 @@ public class EditorActivity extends Activity {
     private int stickerTab = 0;
     /** Открытый подраздел вкладки «Наложение»: null, "filter" или "motion". */
     private String ovSection = null;
-    private boolean forceTop;
+    boolean forceTop;
     // запись голоса
     android.media.MediaRecorder recorder;
     private File recFile;
@@ -1038,7 +1039,7 @@ public class EditorActivity extends Activity {
         if (!fromPlayer) player.seekGlobal(posUs);
         syncActive(false);
         // линия перешла на другую часть — панель показывает её скорость и громкость
-        if (!fromPlayer && c != null && c != shownClip && ("video".equals(panel) || "filters".equals(panel))) showPanel(panel);
+        if (!fromPlayer && c != null && c != shownClip && ("video".equals(panel) || "filters".equals(panel) || ("mask".equals(panel) && !maskPanel.forWindow()))) showPanel(panel);
     }
 
     /** Видео под линией; если там фото — следующее видео: оно уже готовится под слоем с фото. */
@@ -1104,7 +1105,7 @@ public class EditorActivity extends Activity {
         stage.ov.setContent(t, false, word);   // рамка рисуется только пока субтитр трогают
     }
 
-    private void togglePlay() {
+    void togglePlay() {
         if (Project.clips.isEmpty()) {
             pickVideo();
             return;
@@ -1200,6 +1201,7 @@ public class EditorActivity extends Activity {
     // ====================================================================================
     private void showToolbar() {
         panel = null;
+        stage.mask.show(null);
         cueEdit = null;
         bottomHost.removeAllViews();
         LinearLayout row = new LinearLayout(this);
@@ -1226,6 +1228,10 @@ public class EditorActivity extends Activity {
     private void closePanel() {
         if ("trim".equals(panel)) {
             showPanel("video");
+            return;
+        }
+        if ("mask".equals(panel)) {
+            showPanel(maskPanel.parent());
             return;
         }
         if (panel != null && panel.equals("captions")) {
@@ -1270,6 +1276,7 @@ public class EditorActivity extends Activity {
         forceTop = false;
         panel = name;
         shownClip = clipAt(posUs);
+        stage.mask.show("mask".equals(name) ? maskPanel : null);
         if (!"overlay".equals(name)) ovSection = null;
         cueEdit = null;
         bottomHost.removeAllViews();
@@ -1282,6 +1289,7 @@ public class EditorActivity extends Activity {
             case "stickers": title = "Стикеры"; content = buildStickersPanel(); break;
             case "text": title = "Текст"; content = buildTextPanel(); break;
             case "overlay": title = "Наложение"; content = buildOverlayPanel(); break;
+            case "mask": title = "Маска"; content = maskPanel.build(); break;
             case "filters": title = "Фильтры"; content = lookPanel.build(); break;
             default: title = "Звук"; content = soundPanel.build(); break;
         }
@@ -1291,7 +1299,7 @@ public class EditorActivity extends Activity {
         // Шапка панели — вкладки всех инструментов: видно, какой открыт, и можно сразу перейти к другому
         LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        String act = "style".equals(name) ? "captions" : "trim".equals(name) ? "video" : name;
+        String act = "style".equals(name) ? "captions" : "trim".equals(name) ? "video" : "mask".equals(name) ? maskPanel.parent() : name;
         String[] keys = {"video", "captions", "sound", "overlay", "text", "stickers", "filters"};
         String[] labels = {"Видео", "Субтитры", "Звук", "Наложение", "Текст", "Стикеры", "Фильтры"};
         int[] icons = {R.drawable.ic_video, R.drawable.ic_text, R.drawable.ic_music, R.drawable.ic_overlay, R.drawable.ic_title, R.drawable.ic_sticker, R.drawable.ic_filter};
@@ -1583,7 +1591,7 @@ public class EditorActivity extends Activity {
         syncActive(true);
         updateUndoUi();
         // открытая панель показывает значения из проекта — собираем её заново (вкладку «Видео» обновил onClipsChanged)
-        if ("text".equals(panel) || "overlay".equals(panel) || "sound".equals(panel)) showPanel(panel);
+        if ("text".equals(panel) || "overlay".equals(panel) || "sound".equals(panel) || "mask".equals(panel) || "stickers".equals(panel)) showPanel(panel);
         else if ("style".equals(panel)) renderStyleTab();
     }
 
@@ -2025,6 +2033,7 @@ public class EditorActivity extends Activity {
         stage.ov.setStickers(act, "stickers".equals(panel) || "overlay".equals(panel) || "text".equals(panel) ? selSticker : null);
         stage.ov.setTime(posUs);
         stage.ov.invalidate();
+        stage.mask.invalidate();
     }
 
     /** Картинка стикера; анимированные («a:») крутятся прямо в списке. */
@@ -2777,15 +2786,16 @@ public class EditorActivity extends Activity {
     }
 
     private void showOverlayMore(final AudioItem a) {
-        final String[] names = {"Фильтры", "Скорость", "Кадр", "Коррекция", "Движение"};
-        final String[] subs = {a.filter == 0 ? "Без фильтра" : Filters.name(a.filter), "Сейчас " + spd(a.speed), a.hasCrop() ? "Кадр изменён" : "Обрезать края окошка", a.hasAdj() ? "Цвет изменён" : "Яркость, контраст, света и тени", "Влёт, всплытие, ключи"};
-        final int[] ics = {R.drawable.ic_filter, R.drawable.ic_speed, R.drawable.ic_crop, R.drawable.ic_style, R.drawable.ic_forward};
+        final String[] names = {"Фильтры", "Скорость", "Кадр", "Коррекция", "Маска", "Движение"};
+        final String[] subs = {a.filter == 0 ? "Без фильтра" : Filters.name(a.filter), "Сейчас " + spd(a.speed), a.hasCrop() ? "Кадр изменён" : "Обрезать края окошка", a.hasAdj() ? "Цвет изменён" : "Яркость, контраст, света и тени", a.mask.on() ? "Включена" : "Показать часть картинки", "Влёт, всплытие, ключи"};
+        final int[] ics = {R.drawable.ic_filter, R.drawable.ic_speed, R.drawable.ic_crop, R.drawable.ic_style, R.drawable.ic_crop, R.drawable.ic_forward};
         Ui.sheet(this, "Окошко", ics, names, subs, null, -1, i -> {
             switch (i) {
                 case 0: ovSection = "filter"; forceTop = true; showPanel("overlay"); break;
                 case 1: showSpeedSheet(a.speed, k -> setOverlaySpeed(a, SPEEDS[k])); break;
                 case 2: showOverlayCrop(a); break;
                 case 3: ovSection = "adjust"; forceTop = true; showPanel("overlay"); break;
+                case 4: maskPanel.open(a); break;
                 default: ovSection = "motion"; forceTop = true; showPanel("overlay");
             }
         }, true);
@@ -3207,15 +3217,16 @@ public class EditorActivity extends Activity {
     }
 
     private void showVideoMore(final Clip cl, final int idx) {
-        final String[] names = {"Обрезать кадр", idx == 0 ? "Появление" : "Переход перед частью", "Вырезать паузы", "Плавная скорость"};
-        final String[] subs = {cl.hasCrop() ? "Кадр изменён" : "Показать только часть кадра", "Сейчас: " + Trans.NAMES[cl.trans], "Ищу по звуку и показываю, сколько уйдёт", "Разгон, торможение, замедление"};
-        final int[] ics = {R.drawable.ic_crop, R.drawable.ic_video, R.drawable.ic_cut, R.drawable.ic_speed};
+        final String[] names = {"Обрезать кадр", idx == 0 ? "Появление" : "Переход перед частью", "Вырезать паузы", "Плавная скорость", "Маска"};
+        final String[] subs = {cl.hasCrop() ? "Кадр изменён" : "Показать только часть кадра", "Сейчас: " + Trans.NAMES[cl.trans], "Ищу по звуку и показываю, сколько уйдёт", "Разгон, торможение, замедление", cl.mask.on() ? "Включена" : "Показать часть картинки"};
+        final int[] ics = {R.drawable.ic_crop, R.drawable.ic_video, R.drawable.ic_cut, R.drawable.ic_speed, R.drawable.ic_crop};
         Ui.sheet(this, "Видео", ics, names, subs, null, -1, i -> {
             switch (i) {
                 case 0: showCrop(); break;
                 case 1: showTransitions(cl, idx); break;
                 case 2: speech.pauses(); break;
-                default: showRampSheet();
+                case 3: showRampSheet(); break;
+                default: maskPanel.open(null);
             }
         }, true);
     }

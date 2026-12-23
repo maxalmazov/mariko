@@ -80,7 +80,7 @@ final class PhotoStage extends FrameLayout {
     }
 
     /** Матрицей цвета такой вид не нарисовать — нужен шейдер. */
-    static boolean needsGl(Clip c) { return (Filters.isStyle(c.filter) && c.filterPct > 0) || Tone.on(c.adj); }
+    static boolean needsGl(Clip c) { return (Filters.isStyle(c.filter) && c.filterPct > 0) || Tone.on(c.adj) || c.mask.on(); }
 
     private void style() {
         Clip c = clip;
@@ -94,7 +94,7 @@ final class PhotoStage extends FrameLayout {
         PhotoMotion.place(c, local, getWidth(), getHeight(), p);
         float[] s = PhotoMotion.styleSize(c.dispW(), c.dispH());
         gl.setLook(c, Math.round(s[0]), Math.round(s[1]));
-        gl.setStill(b, p, getWidth(), getHeight());
+        gl.setStill(b, p, Mask.photo(c, p, getWidth(), getHeight()), getWidth(), getHeight());
     }
 
     private void makeGl() {

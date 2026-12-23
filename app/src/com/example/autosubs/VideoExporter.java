@@ -355,6 +355,7 @@ public final class VideoExporter {
             scW = Math.min(W - 2 * scX, Math.round(cw * s));
             scH = Math.min(H - 2 * scY, Math.round(ch * s));
             float[] texM = new float[16];
+            final Mask.Place place = Mask.video(clip.rawW, clip.rawH, clip.rot, clip.cropL, clip.cropT, clip.cropR, clip.cropB, s, false);
 
             MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
             boolean inDone = false, outDone = false;
@@ -395,7 +396,7 @@ public final class VideoExporter {
                     if (useFrame) {
                         st.updateTexImage();
                         st.getTransformMatrix(texM);
-                        drawFrame(forVideo, tex[0], mvp, texM, clip, index, local, global);
+                        drawFrame(forVideo, tex[0], mvp, texM, place, clip, index, local, global);
                         EGLExt.eglPresentationTimeANDROID(dpy, eglSurf, global * 1000L);
                         EGL14.eglSwapBuffers(dpy, eglSurf);
                         lastPts = global;
@@ -454,7 +455,7 @@ public final class VideoExporter {
                 scY = Math.max(0, Math.round(H - at[PhotoMotion.DB]));
                 scW = Math.min(W - 2 * scX, Math.round(at[PhotoMotion.DR] - at[PhotoMotion.DL]));
                 scH = Math.min(H - 2 * scY, Math.round(at[PhotoMotion.DB] - at[PhotoMotion.DT]));
-                drawFrame(forPhoto, tex[0], Filters.stillMvp(at[4], at[5], at[6], at[7], W, H), Filters.stillTex(at[0], at[1], at[2], at[3]), clip, index, local, global);
+                drawFrame(forPhoto, tex[0], Filters.stillMvp(at[4], at[5], at[6], at[7], W, H), Filters.stillTex(at[0], at[1], at[2], at[3]), Mask.photo(clip, at, W, H), clip, index, local, global);
                 EGLExt.eglPresentationTimeANDROID(dpy, eglSurf, global * 1000L);
                 EGL14.eglSwapBuffers(dpy, eglSurf);
                 lastPts = global;
@@ -480,7 +481,7 @@ public final class VideoExporter {
         }
     }
 
-    private void drawFrame(Shader sh, int srcTex, float[] mvp0, float[] texM, Clip clip, int clipIndex, long localUs, long globalUs) {
+    private void drawFrame(Shader sh, int srcTex, float[] mvp0, float[] texM, Mask.Place place, Clip clip, int clipIndex, long localUs, long globalUs) {
         float[] tr = Trans.at(clips, clipIndex, localUs);
         float[] mvp = mvp0;
         float tAmt = Trans.ease(tr[1]);
@@ -512,6 +513,7 @@ public final class VideoExporter {
         GLES20.glUniform1i(sh.samp, 0);
         float[] px = clip.photo ? PhotoMotion.styleSize(clip.dispW(), clip.dispH()) : new float[]{Math.max(1, clip.rawW), Math.max(1, clip.rawH)};
         sh.look.set(clip.filter, clip.filterPct, clip.adj, px[0], px[1]);
+        sh.look.mask(clip.mask, place);
         GLES20.glUniform1f(sh.aspect, W / (float) H);
         GLES20.glEnableVertexAttribArray(sh.pos);
         GLES20.glVertexAttribPointer(sh.pos, 2, GLES20.GL_FLOAT, false, 8, quadPos);
@@ -687,14 +689,14 @@ public final class VideoExporter {
         }
     }
 
-    private static final String PIP_VERT = Filters.VERT
+    static final String PIP_VERT = Filters.VERT
             .replace("varying vec2 vTex; varying vec2 vScr;", "varying vec2 vTex; varying vec2 vScr; varying vec2 vLoc;")
             .replace("vScr = gl_Position.xy * 0.5 + 0.5;", "vScr = gl_Position.xy * 0.5 + 0.5; vLoc = aPos.xy;");
-    private static final String PIP_FRAG = Filters.FRAG
+    static final String PIP_FRAG = Filters.FRAG
             .replace("varying vec2 vTex; varying vec2 vScr;", "varying vec2 vTex; varying vec2 vScr; varying vec2 vLoc; uniform float uAlpha; uniform int uShape;\n"
                     + "uniform vec2 uRawHalf; uniform vec2 uRotCS; uniform vec2 uCenter; uniform vec2 uHalf; uniform float uS;\n"
                     + "uniform float uFeather; uniform int uKeyOn; uniform vec2 uKey; uniform float uKeySim; uniform float uKeySm;")
-            .replace("gl_FragColor = vec4(c, 1.0);",
+            .replace("gl_FragColor = vec4(c * maskA(), 1.0);",
                     // координаты точки в «физических» пикселях кадра после поворота видео, относительно центра области кадрирования
                     "vec2 pr = vLoc * uRawHalf;\n"
                             + "  vec2 pd = vec2(pr.x * uRotCS.x + pr.y * uRotCS.y, -pr.x * uRotCS.y + pr.y * uRotCS.x) - uCenter;\n"
@@ -712,7 +714,7 @@ public final class VideoExporter {
                             + "    float sp = (1.0 - smoothstep(uKeySim, uKeySim + uKeySm + 0.15, kd)) * 0.8;\n"
                             + "    c = mix(c, vec3(dot(c, vec3(0.299, 0.587, 0.114))), sp);\n"
                             + "  }\n"
-                            + "  gl_FragColor = vec4(c, 1.0) * (am * uAlpha);");
+                            + "  gl_FragColor = vec4(c, 1.0) * (am * maskA() * uAlpha);");
 
     /** Окошко с видео: свой декодер, кадры берутся по времени проекта. */
     private void drawOverlay(Sticker st, long globalUs, float[] ev) throws Exception {
@@ -775,6 +777,7 @@ public final class VideoExporter {
         GLES20.glUniform1f(pKeySim, Keying.sim(a.keySim));
         GLES20.glUniform1f(pKeySm, Keying.smooth(a.keySmooth));
         pLook.set(a.filter, a.filterPct, a.adj, o.rawW, o.rawH);
+        pLook.mask(a.mask, Mask.video(o.rawW, o.rawH, o.rot, a.cropL, a.cropT, a.cropR, a.cropB, s, shape == 2));
         GLES20.glUniform1f(pAspect, W / (float) H);
         GLES20.glEnableVertexAttribArray(pPos);
         GLES20.glVertexAttribPointer(pPos, 2, GLES20.GL_FLOAT, false, 8, quadPos);

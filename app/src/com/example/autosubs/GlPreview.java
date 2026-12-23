@@ -45,6 +45,9 @@ public final class GlPreview {
     // параметры (читаются в потоке GL)
     private volatile int filter, strengthPct = 100, dispW = 1080, dispH = 1920;
     private volatile int[] adj = new int[Tone.SIZE];
+    private volatile Mask mask = new Mask();
+    private volatile float[] crop = {0, 0, 1, 1};
+    private Mask.Place place;   // у фото место приходит вместе с картинкой
 
     private static FloatBuffer buf(float[] a) {
         FloatBuffer fb = ByteBuffer.allocateDirect(a.length * 4).order(ByteOrder.nativeOrder()).asFloatBuffer();
@@ -151,11 +154,13 @@ public final class GlPreview {
         redraw();
     }
 
-    /** Вид части целиком: фильтр или стиль, коррекция. dw×dh — размер картинки в точках. */
+    /** Вид части целиком: фильтр или стиль, коррекция, маска. dw×dh — размер картинки в точках. */
     void setLook(Clip c, int dw, int dh) {
         filter = c.filter;
         strengthPct = c.filterPct;
         adj = c.adj.clone();
+        mask = c.mask.copy();
+        crop = new float[]{c.cropL, c.cropT, c.cropR, c.cropB};
         dispW = Math.max(1, dw);
         dispH = Math.max(1, dh);
         redraw();
@@ -171,7 +176,7 @@ public final class GlPreview {
     private android.graphics.Bitmap loaded;   // что сейчас в текстуре
 
     /** Фото и его место в кадре W×H (см. PhotoMotion.place). */
-    void setStill(final android.graphics.Bitmap b, final float[] p, final int W, final int H) {
+    void setStill(final android.graphics.Bitmap b, final float[] p, final Mask.Place pl, final int W, final int H) {
         if (h == null || released || b == null) return;
         h.removeCallbacksAndMessages(this);   // не успели нарисовать прошлое положение — уже не нужно
         h.postAtTime(() -> {
@@ -184,6 +189,7 @@ public final class GlPreview {
                 }
                 System.arraycopy(Filters.stillTex(p[0], p[1], p[2], p[3]), 0, texM, 0, 16);
                 System.arraycopy(Filters.stillMvp(p[4], p[5], p[6], p[7], W, H), 0, mvp, 0, 16);
+                place = pl;
                 haveFrame = true;
                 draw();
             } catch (Throwable ignored) { }
@@ -201,6 +207,9 @@ public final class GlPreview {
         GLES20.glUniformMatrix4fv(uMvp, 1, false, mvp, 0);
         GLES20.glUniformMatrix4fv(uTexM, 1, false, texM, 0);
         look.set(filter, strengthPct, adj, dispW, dispH);
+        // окно просмотра — весь кадр уже повёрнутого видео
+        float[] cr = crop;
+        look.mask(mask, still ? place : Mask.video(width, height, 0, cr[0], cr[1], cr[2], cr[3], 1f, false));
         GLES20.glUniform1f(uAspect, width / (float) height);
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
         GLES20.glBindTexture(kind, tex);
