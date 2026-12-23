@@ -39,7 +39,7 @@ public class ActionsTest {
     /** What the user must be able to do. Written down separately from Actions on purpose. */
     static Map<Kind, Set<Act>> required() {
         Map<Kind, Set<Act>> r = new EnumMap<>(Kind.class);
-        r.put(Kind.VIDEO, EnumSet.of(Act.SPLIT, Act.SPEED, Act.VOLUME, Act.FRAME, Act.FILTERS, Act.COPY, Act.DELETE, Act.ADJUST, Act.MASK, Act.STEADY,
+        r.put(Kind.VIDEO, EnumSet.of(Act.SPLIT, Act.SPEED, Act.VOLUME, Act.FRAME, Act.FILTERS, Act.COPY, Act.DELETE, Act.ADJUST, Act.MASK, Act.STEADY, Act.FACES,
                 Act.PAUSES, Act.FILLERS, Act.TRANSCRIPT, Act.CHECK, Act.LEFT, Act.RIGHT, Act.FREEZE, Act.TRANSITION));
         r.put(Kind.PHOTO, EnumSet.of(Act.SPLIT, Act.PHOTO, Act.FRAME, Act.FILTERS, Act.COPY, Act.DELETE, Act.ADJUST, Act.MASK, Act.LEFT, Act.RIGHT, Act.TRANSITION));
         Set<Act> voice = EnumSet.of(Act.SPLIT, Act.START, Act.COPY, Act.VOLUME, Act.DELETE, Act.FX, Act.FADES, Act.POINTS, Act.PLAYBACK, Act.SUBS), music = EnumSet.copyOf(voice);
@@ -89,7 +89,7 @@ public class ActionsTest {
         check(read("VideoPanel.java").contains("showPanel(\"speed\")") && read("OverlayPanel.java").contains("showSpeedSheet(o)") && read("VideoPanel.java").contains("e.pickVideo()"), "speed panel and adding a part");
         String ed = read("EditorActivity.java");
         for (String p : new String[]{"videoPanel", "soundPanel", "overlayPanel", "stickerPanel", "titlePanel", "lookPanel", "maskPanel", "speedPanel"}) check(ed.contains(p + ".build()"), p + " is opened");
-        for (String p : new String[]{"steady"}) check(ed.contains("case \"" + p + "\": ") && ed.contains("motionPanel." + p + "()") && read("VideoPanel.java").contains("showPanel(\"" + p + "\")"), p + " is opened");
+        for (String p : new String[]{"steady", "faces"}) check(ed.contains("case \"" + p + "\": ") && ed.contains("motionPanel." + p + "()") && read("VideoPanel.java").contains("showPanel(\"" + p + "\")"), p + " is opened");
         // the word "Ещё" is not used on buttons
         for (Act a : Act.values()) check(!a.label.contains("Ещё"), a + ": label");
         System.out.println("ActionsTest ok: " + ok);

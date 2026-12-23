@@ -1199,7 +1199,7 @@ public class EditorActivity extends Activity {
     }
 
     /** Инструменты части видео, которые открываются из вкладки «Видео» и возвращаются в неё. */
-    private static boolean partTool(String p) { return "trim".equals(p) || "speed".equals(p) || "steady".equals(p); }
+    private static boolean partTool(String p) { return "trim".equals(p) || "speed".equals(p) || "steady".equals(p) || "faces".equals(p); }
 
     private void closePanel() {
         if (partTool(panel)) {
@@ -1266,6 +1266,7 @@ public class EditorActivity extends Activity {
             case "overlay": title = "Наложение"; content = overlayPanel.build(); break;
             case "speed": title = "Скорость"; content = speedPanel.build(); break;
             case "steady": title = "Стабилизация"; content = motionPanel.steady(); break;
+            case "faces": title = "Следить за лицом"; content = motionPanel.faces(); break;
             case "mask": title = "Маска"; content = maskPanel.build(); break;
             case "filters": title = "Фильтры"; content = lookPanel.build(); break;
             default: title = "Звук"; content = soundPanel.build(); break;
@@ -3025,7 +3026,7 @@ public class EditorActivity extends Activity {
         }
         workRunning = true;
         runningJob = title;
-        int icon = title.startsWith("Создание") ? R.drawable.ic_export : title.equals("Стабилизация") ? R.drawable.ic_steady : R.drawable.ic_mic;
+        int icon = title.startsWith("Создание") ? R.drawable.ic_export : title.equals("Стабилизация") ? R.drawable.ic_steady : title.equals("Следить за лицом") ? R.drawable.ic_face : R.drawable.ic_mic;
         cancel = new Cancel();
         final Cancel cn = cancel;
         workTitle = title;

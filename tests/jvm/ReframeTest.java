@@ -78,6 +78,11 @@ public class ReframeTest {
         check(n.stream().allMatch(x -> x.faces.size() == 1 && x.faces.get(0)[2] == 0.2), "a face seen in one frame only is dropped");
         n = Reframe.steady(samples(5, t -> (int) (t * 3 + 1e-6) % 2 == 0 ? new double[][]{face(0.3 + t * 0.05)} : new double[0][]));
         check(n.stream().filter(x -> x.faces.size() == 1).count() == 8, "a real face that is missed now and then stays");
+        // ---- from the eyes to the face, as the system detector reports it
+        double[] e = FaceFinder.byEyes(240, 100, 40, 0.52, 480, 270);
+        check(Math.abs(e[0] + e[2] / 2 - 0.5) < 1e-9 && Math.abs(e[2] * 480 - 92) < 1e-6 && Math.abs(e[3] * 270 - 92) < 1e-6 && e[1] * 270 < 100 - 30 && (e[1] + e[3]) * 270 > 100 + 50, "a square from the brows to the chin");
+        check(FaceFinder.byEyes(240, 100, 5, 0.6, 480, 270) == null && FaceFinder.byEyes(240, 100, 200, 0.6, 480, 270) == null && FaceFinder.byEyes(240, 100, 40, 0.2, 480, 270) == null
+                && FaceFinder.byEyes(-3, 100, 40, 0.6, 480, 270) == null && FaceFinder.byEyes(240, 100, Double.NaN, 0.6, 480, 270) == null, "implausible faces are skipped");
         FaceTrack t = new FaceTrack(new long[]{0, 1_000_000}, new int[][]{{}, {}});
         check(!t.any() && t.covers(500_000, 1_500_000) && !t.covers(0, 3_000_000), "no faces; a part longer than the search");
         System.out.println("ReframeTest ok: " + ok);

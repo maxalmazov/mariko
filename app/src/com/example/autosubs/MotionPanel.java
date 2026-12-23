@@ -5,7 +5,10 @@ import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.Toast;
 
-/** Инструмент «Стабилизация» у части видео: измерение в фоне и настройки готового. */
+import java.util.ArrayList;
+import java.util.List;
+
+/** Инструменты «Стабилизация» и «Следить за лицом» у части видео: измерение в фоне и настройки готового. */
 final class MotionPanel {
     private final EditorActivity e;
 
@@ -45,9 +48,9 @@ final class MotionPanel {
         e.showPanel(panel);
     }
 
-    private static boolean covered(Clip c) {
+    private static boolean covered(Clip c, boolean shake) {
         long a = c.srcStartUs, b = a + c.srcSpanUs();
-        return c.framing.shake.covers(a, b);
+        return shake ? c.framing.shake.covers(a, b) : c.framing.faces.covers(a, b);
     }
 
     // ---------------------------------------------------------------- стабилизация
@@ -81,7 +84,7 @@ final class MotionPanel {
             MovingFrame m = MovingFrame.of(c, Project.aspect());
             if (m != null) note(col, "Картинка увеличена до " + Math.round(m.zoom * 100) + "%." + (m.zoom >= Shake.MAX_ZOOM ? " Это предел: самые сильные рывки исправлены не полностью." : ""));
         }
-        if (!covered(c)) note(col, "Часть стала длиннее, чем была при измерении. Измерьте дрожание заново.");
+        if (!covered(c, true)) note(col, "Часть стала длиннее, чем была при измерении. Измерьте дрожание заново.");
         col.addView(Ui.actionChip(e, R.drawable.ic_redo, "Измерить заново", false, v -> measureShake(c)), Ui.lp(e, -2, -2, 0, 10, 0, 0));
         return col;
     }
@@ -97,6 +100,66 @@ final class MotionPanel {
                 c.framing.steady = true;
             };
         }, "steady");
+    }
+
+    // ---------------------------------------------------------------- лицо
+    View faces() {
+        LinearLayout col = start("Следить за лицом");
+        final Clip c = clip();
+        if (c == null) {
+            note(col, "Следить за лицом можно в частях видео. Поставьте линию на видео.");
+            return col;
+        }
+        final Framing f = c.framing;
+        boolean wide = c.effW() / (double) c.effH() > 9 / 16.0 / 0.999;
+        if (!wide && f.faces == null) {
+            note(col, "Эта часть не шире 9:16: она и так помещается в вертикальный кадр целиком.");
+            return col;
+        }
+        if (f.faces == null) {
+            note(col, "Вертикальный кадр 9:16 сам двигается за самым заметным лицом: крупным и ближе к середине. Кто говорит, приложение не знает.");
+            note(col, "Лица ищет встроенный детектор телефона. Он видит лица анфас, а повёрнутые в сторону, наклонённые и мелкие может пропустить.");
+            col.addView(Ui.primaryButton(e, "Найти лица", v -> findFaces(c)), Ui.lp(e, -1, Ui.dp(e, 46), 0, 12, 0, 0));
+            return col;
+        }
+        col.addView(Ui.switchRow(e, "Следить за лицом", f.follow ? "Включено" : "Выключено", f.follow, on -> changed(() -> now().follow = on, "faces")), Ui.lp(e, -1, -2, 0, 8, 0, 0));
+        if (f.follow) {
+            col.addView(Ui.slider(e, "Сдвинуть кадр влево – вправо", -Framing.MAX_SHIFT, Framing.MAX_SHIFT, f.shiftPct, "%", Project::beginGesture, () -> {
+                e.endSettingsGesture();
+                e.setPos(e.posUs, false);
+            }, v -> {
+                if (v == now().shiftPct) return;
+                Project.gestureStep();
+                now().shiftPct = v;
+                e.updateUndoUi();
+                e.setPos(e.posUs, true);
+                e.scheduleAutosave();
+            }), Ui.lp(e, -1, -2, 0, 4, 0, 0));
+            if (!wide) note(col, "Эта часть не шире 9:16, поэтому кадр не двигается.");
+            else if (!Reframe.vertical(Project.aspect())) note(col, "Кадр следит за лицом только в вертикальном формате. Выберите формат 9:16.");
+            else if (!f.faces.any()) note(col, "Лица не найдены: кадр стоит посередине. Его можно сдвинуть ползунком.");
+        }
+        if (!covered(c, false)) note(col, "Часть стала длиннее, чем была при поиске. Найдите лица заново.");
+        col.addView(Ui.actionChip(e, R.drawable.ic_redo, "Найти лица заново", false, v -> findFaces(c)), Ui.lp(e, -2, -2, 0, 10, 0, 0));
+        note(col, "Повёрнутые в сторону, наклонённые и мелкие лица детектор может пропустить. Тогда кадр остаётся там, где лицо было в последний раз.");
+        return col;
+    }
+
+    private void findFaces(final Clip c) {
+        run("Следить за лицом", "Ищу лица", c, (cn, p) -> {
+            final FaceFinder finder = new SystemFaces();
+            final List<Reframe.Sample> all = new ArrayList<>();
+            FrameWalk.run(e, c.uri, c.srcStartUs, c.srcStartUs + c.srcSpanUs(), Reframe.RATE, 480, cn, (us, g) -> all.add(new Reframe.Sample(us, finder.find(g))), p);
+            final FaceTrack t = FaceTrack.of(Reframe.steady(all));
+            return () -> {
+                c.framing.faces = t;
+                c.framing.follow = true;
+                boolean turned = !Reframe.vertical(Project.aspect());
+                if (turned) Project.aspectIdx = 1;
+                String s = (turned ? "Формат проекта переключён на 9:16. " : "") + (t.any() ? "" : "Лица не найдены: кадр останется посередине.");
+                if (!s.isEmpty()) toast(s.trim());
+            };
+        }, "faces");
     }
 
     // ---------------------------------------------------------------- работа в фоне
