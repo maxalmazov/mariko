@@ -172,6 +172,7 @@ public class EditorActivity extends Activity {
         new Thread(() -> { Codecs.ok(true, 1920, 1080, 30); Convert.available(); }, "warm").start();   // чтобы окно экспорта открылось сразу
         FilmStrip.init(this);
         Waveform.init(this);
+        BeatStore.init(this);
         Waveform.onUpdate = () -> runOnUiThread(() -> { if (timeline != null) timeline.postInvalidate(); });
         FilmStrip.onUpdate = () -> runOnUiThread(() -> { if (timeline != null) timeline.postInvalidate(); });
         StickerStore.onGifReady = () -> runOnUiThread(() -> { if (!isDestroyed()) updateStageStickers(); });
@@ -1137,6 +1138,7 @@ public class EditorActivity extends Activity {
         FilmStrip.retain(live);
         for (AudioItem a : Project.audios) if (a.uri != null) live.add(a.uri.toString());
         Waveform.retain(live);
+        BeatStore.retain(live);
         Project.syncOverlays();
         loadOverlayThumbs();
         boolean empty = Project.clips.isEmpty();

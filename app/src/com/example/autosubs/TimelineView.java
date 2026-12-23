@@ -1272,25 +1272,7 @@ public class TimelineView extends View {
 
     /** Перебирает доли дорожки a во времени таймлайна в окне [from, to] (с учётом обрезки, скорости и повтора). */
     private int forBeats(AudioItem a, long total, long from, long to, java.util.function.LongPredicate out) {
-        WaveData wd = Waveform.get(a.uri);
-        if (wd == null || wd.beats.length == 0) return 0;
-        long[] b = wd.beats;
-        long len = a.loop ? a.durUs : a.endUs(total) - a.startUs;
-        if (len <= 0) return 0;
-        long end = a.endUs(total);
-        int n = 0;
-        for (long rep = a.startUs; rep < end && rep <= to; rep += len) {
-            for (long s : b) {
-                long t = rep + (long) ((s - a.inUs) / (double) a.speed);
-                if (t < rep || t >= Math.min(end, rep + len)) continue;
-                if (t < from) continue;
-                if (t > to) break;
-                n++;
-                if (!out.test(t)) return n;
-            }
-            if (!a.loop) break;
-        }
-        return n;
+        return Beats.each(a, BeatStore.get(a.uri), total, from, to, out);
     }
 
     private void drawBeats(Canvas cv, AudioItem a, RectF lane, float x0, long total) {
