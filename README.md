@@ -59,11 +59,10 @@ export MARIKO_KEY_PASS=...       # optional, defaults to MARIKO_KS_PASS
 the process list or in build logs. In CI, provide the keystore file and these variables from the
 CI secret store.
 
-**Key rotation note.** Earlier versions of `build.sh` in this repository contained the keystore
-password in plain text. The keystore file itself was never committed, but the password is in git
-history, so the old key should be treated as weak. Replacing the key means already installed copies
-cannot be updated in place (Android requires the same signature): users would need to uninstall
-and reinstall, losing local data. Decide this before any public distribution.
+**Key note.** Builds up to 4.9.17 (`com.example.autosubs`) used an older key whose password is in this
+repository's history. Since 4.9.18 the app has a new id, `com.maxalmazov.mariko`, and a new key that was
+never published. Its certificate is pinned in `.github/workflows/release.yml`. Keep a backup of the
+keystore and its password: without them installed copies cannot be updated.
 
 ## Releases
 

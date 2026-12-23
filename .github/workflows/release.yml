@@ -16,7 +16,7 @@ concurrency:
 
 env:
   # SHA-256 of the release certificate (public). Another key could not update installed copies.
-  RELEASE_CERT: 1820a468c4bc24dda75db40c379ec6100247c4a5a4c55d1cd41b958be960e2fa
+  RELEASE_CERT: 8c378d53388db973368cc872e3c4bb599f9d008c5e7bcb187229a31c624ac600
 
 jobs:
   release:

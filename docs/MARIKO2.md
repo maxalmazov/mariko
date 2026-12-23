@@ -291,7 +291,7 @@ JVM tests for the pure logic, no heavy work on the UI thread, user guide updated
 - [ ] **Device testing.** Nothing has been run on a phone or emulator. First check: chroma key
   and soft mask in export (shader not compiled here), seamless preview across ramp pieces,
   dragging volume points, transcript cuts with real word timings.
-- [ ] **Rotate the signing key** before a public release (the old password is in git history).
+- [x] Rotate the signing key (new key since 4.9.18, together with the new application id).
 - [ ] **Move export to a foreground service** (`mediaProcessing` type) for target SDK 35 /
   Android 15 rules.
 - [ ] Resource-based localisation (strings are Russian in code today).
