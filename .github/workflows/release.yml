@@ -83,7 +83,7 @@ jobs:
           APK="out/Mariko_v${VN}_build${VC}.apk"
           CERT=$(sdk/bt/android-15/apksigner verify --print-certs "$APK" | sed -n 's/.*certificate SHA-256 digest: //p' | head -1)
           [ "$CERT" = "$RELEASE_CERT" ] || { echo "::error::the APK is signed with another key"; exit 1; }
-          sdk/bt/android-15/aapt2 dump badging "$APK" | grep "^package: .*versionCode='$VC' versionName='$VN'"
+          sdk/bt/android-15/aapt2 dump badging "$APK" | grep "^package: name='com.maxalmazov.mariko' versionCode='$VC' versionName='$VN'"
           (cd out && sha256sum "$(basename "$APK")" > "$(basename "$APK").sha256")
 
       - name: Publish

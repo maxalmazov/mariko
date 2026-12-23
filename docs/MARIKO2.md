@@ -186,6 +186,11 @@ transcript editing, voice-quality analysis, clip duplicate/reverse/freeze.
 - Tested in `TextTitleTest`. Differences from iOS: animations are the sticker set (iOS has
   fade/rise/pop entry and exit); size is the block width, not a font size.
 
+### Application id (4.9.18)
+The id is `com.maxalmazov.mariko` (`APP_ID` in `build.sh`, applied with `--rename-manifest-package`).
+The Java package is still `com.example.autosubs`. Builds up to 4.9.17 used that id and are a separate app
+for Android; their projects are not migrated.
+
 ### Phase 1 of iOS parity: basic editing (4.9.18)
 - **Copies** (`Duplicates`, `Clip.duplicate`): part (right after the original, no transition), track
   (after the first pass, no loop), overlay window (cut at the end of the video), sticker (shifted 5 %,
