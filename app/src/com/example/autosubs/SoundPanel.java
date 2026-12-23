@@ -53,6 +53,11 @@ final class SoundPanel {
         if (Project.hasVideoSound()) processing(col, Project.videoSound, "Обработка звука видео", Project.clips.get(0).fx, v -> {
             for (Clip c : Project.clips) c.fx = v;
         });
+        if (Project.hasVideoSound()) {
+            View b = Ui.actionChip(e, R.drawable.ic_check, "Проверить звук", false, v -> e.speech.check());
+            b.setContentDescription("Проверить звук: шум, тихая речь, искажения, разная громкость");
+            col.addView(b, Ui.lp(e, -1, -2, 0, 10, 0, 0));
+        }
         if (Project.audios.isEmpty()) {
             col.addView(Ui.text(e, "Добавленные дорожки появятся на таймлайне под видео. Чтобы подвинуть дорожку, нажмите на неё, подержите и тяните.", 12, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 10, 0, 0));
             return col;

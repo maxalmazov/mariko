@@ -16,7 +16,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Окна для речи: вырезать паузы, слова-паразиты и монтаж по тексту. */
+/** Окна для речи: вырезать паузы, слова-паразиты, монтаж по тексту и проверка звука. */
 final class SpeechTools {
     private final EditorActivity e;
 
@@ -65,6 +65,92 @@ final class SpeechTools {
             out.put(clips.get(i), SoundLevels.read(p.file, p.off, p.frames, cn));
         }
         return out;
+    }
+
+    // ---------------------------------------------------------------- проверка звука
+    void check() {
+        if (e.busyElsewhere()) return;
+        e.player.pause();
+        e.updatePlayUi();
+        e.showProgress("Проверяю звук");
+        final Cancel cn = e.cancel;
+        final List<Clip> snap = new ArrayList<>(Project.clips);
+        e.pool.submit(() -> {
+            try {
+                final Map<Clip, SoundCheck.Measure> m = new IdentityHashMap<>();
+                for (Map.Entry<Clip, SoundLevels> x : measure(snap, cn).entrySet()) {
+                    SoundCheck.Measure q = SoundCheck.measure(x.getValue());
+                    if (q != null) m.put(x.getKey(), q);
+                }
+                e.hideProgress();
+                e.ui.post(() -> { if (!e.isDestroyed()) showCheck(m); });
+            } catch (Throwable t) {
+                e.fail(t);
+            }
+        });
+    }
+
+    private void showCheck(final Map<Clip, SoundCheck.Measure> m) {
+        LinearLayout col = new LinearLayout(e);
+        col.setOrientation(LinearLayout.VERTICAL);
+        int p = Ui.dp(e, 20);
+        col.setPadding(p, p / 2, p, 0);
+        android.widget.ScrollView sv = new android.widget.ScrollView(e);
+        sv.addView(col);
+        fillCheck(col, m);
+        Ui.dialog(e).setTitle("Проверка звука").setView(sv).setPositiveButton("Закрыть", null).show();
+    }
+
+    private void fillCheck(final LinearLayout col, final Map<Clip, SoundCheck.Measure> m) {
+        col.removeAllViews();
+        List<SoundCheck.Issue> all = SoundCheck.issues(Project.clips, m);
+        if (m.isEmpty()) col.addView(Ui.text(e, "Части слишком короткие, чтобы судить о звуке.", 15, Ui.TEXT, false));
+        else if (all.isEmpty()) col.addView(Ui.text(e, "Всё хорошо: речь чистая и ровная, ничего исправлять не нужно.", 15, Ui.TEXT, false));
+        for (final SoundCheck.Issue i : all) {
+            LinearLayout box = new LinearLayout(e);
+            box.setOrientation(LinearLayout.VERTICAL);
+            box.setBackground(Ui.round(e, Ui.SURFACE2, 16));
+            int q = Ui.dp(e, 14);
+            box.setPadding(q, q, q, q);
+            String title, text, fix = null;
+            long v = Math.round(i.value);
+            switch (i.kind) {
+                case NOISE:
+                    title = "Заметный шум";
+                    text = "Речь громче фона всего на " + Math.max(0, v) + " дБ.";
+                    fix = "Шумоподавление " + SoundCheck.NOISE_FIX + "%";
+                    break;
+                case QUIET:
+                    title = "Тихая речь";
+                    text = "Самое громкое место — около " + v + " дБ.";
+                    fix = "Выровнять громкость";
+                    break;
+                case UNEVEN:
+                    title = "Разная громкость";
+                    text = "Части отличаются на " + v + " дБ.";
+                    fix = "Выровнять громкость";
+                    break;
+                default:
+                    title = "Искажения на громких местах";
+                    text = String.format(java.util.Locale.ROOT, "%.1f%% звука упирается в предел.", i.value).replace('.', ',').replaceAll(",$", ".")
+                            + " Исправить это при монтаже нельзя: если можно, запишите заново, подальше от микрофона.";
+            }
+            box.addView(Ui.text(e, title, 15, Ui.TEXT, true));
+            box.addView(Ui.text(e, text, 13, Ui.TEXT2, false), Ui.lp(e, -1, -2, 0, 4, 0, 0));
+            if (fix != null && SoundCheck.fixed(i.kind, Project.clips, m))
+                box.addView(Ui.text(e, "Исправление включено: " + fix.toLowerCase(java.util.Locale.ROOT) + ".", 13, Ui.ACCENT, false), Ui.lp(e, -1, -2, 0, 8, 0, 0));
+            else if (fix != null) box.addView(Ui.actionChip(e, R.drawable.ic_check, fix, false, x -> {
+                Project.push();
+                SoundCheck.fix(i.kind, Project.clips, m);
+                e.onClipsChanged();
+                e.scheduleAutosave();
+                if ("sound".equals(e.panel)) e.showPanel("sound");
+                toast("Готово. Вернуть можно стрелкой «Отменить»");
+                fillCheck(col, m);
+            }), Ui.lp(e, -2, -2, 0, 10, 0, 0));
+            col.addView(box, Ui.lp(e, -1, -2, 0, 0, 0, 8));
+        }
+        col.addView(Ui.text(e, "Проверка только измеряет громкость. На музыке и в шумных местах она может ошибаться, поэтому доверяйте слуху.", 11, Ui.TEXT2, false), Ui.lp(e, -1, -2, 0, 6, 0, 4));
     }
 
     // ---------------------------------------------------------------- слова-паразиты

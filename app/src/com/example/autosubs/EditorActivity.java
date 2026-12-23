@@ -105,7 +105,7 @@ public class EditorActivity extends Activity {
     /** Обработанный звук для просмотра. */
     SoundPrep soundPrep;
     private final SoundPanel soundPanel = new SoundPanel(this);
-    private final SpeechTools speech = new SpeechTools(this);
+    final SpeechTools speech = new SpeechTools(this);
     private TextView soundNote;
     private StyleSettings style;
     private AppPrefs app;
@@ -135,7 +135,7 @@ public class EditorActivity extends Activity {
 
     long posUs;
     private Cue activeCue;
-    private String panel;          // null — главная панель инструментов
+    String panel;          // null — главная панель инструментов
     private int styleTab = 0;
     private Project.Ctx activeCtx;
     private final int[] noop = new int[0];
