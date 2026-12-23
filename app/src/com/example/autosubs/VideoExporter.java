@@ -57,15 +57,12 @@ public final class VideoExporter {
 
     public void setBitrateLevel(int l) { bitrateLevel = Math.max(0, Math.min(2, l)); }
 
-    /** Битрейт видео, бит/с — тот же расчёт, что при кодировании. */
-    static int videoBitrate(int w, int h, int fps, int level) {
-        double bf = level == 0 ? 0.08 : level == 2 ? 0.18 : 0.12;
-        return (int) Math.min(60_000_000L, Math.max(1_500_000L, (long) (w * (long) h * fps * bf)));
-    }
+    private boolean hevc;
+    void setHevc(boolean on) { hevc = on; }
 
-    /** Примерный размер готового файла, байт (видео + звук AAC 160 кбит/с). */
-    static long estimateBytes(int w, int h, int fps, int level, long durUs) {
-        return (long) ((videoBitrate(w, h, fps, level) + 160_000L) * (durUs / 1e6) / 8);
+    /** Кодер HEVC не запустился: спрашиваем, сохранить ли в H.264. Сами молча не переключаемся. */
+    static final class HevcFailed extends IOException {
+        HevcFailed(Throwable t) { super("Кодер HEVC не запустился" + (t.getMessage() == null ? "" : ": " + t.getMessage()), t); }
     }
 
     private int W, H;
@@ -258,8 +255,8 @@ public final class VideoExporter {
 
     // ============================== ВИДЕО ===============================================
     private void renderVideo(File out, Progress p) throws Exception {
-        int bitrate = videoBitrate(W, H, fps, bitrateLevel);
-        MediaFormat vf = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, W, H);
+        int bitrate = ExportPlan.bitrate(W, H, fps, bitrateLevel, hevc);
+        MediaFormat vf = MediaFormat.createVideoFormat(hevc ? MediaFormat.MIMETYPE_VIDEO_HEVC : MediaFormat.MIMETYPE_VIDEO_AVC, W, H);
         vf.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
         vf.setInteger(MediaFormat.KEY_BIT_RATE, bitrate);
         vf.setInteger(MediaFormat.KEY_FRAME_RATE, fps);
@@ -270,14 +267,26 @@ public final class VideoExporter {
         Surface encSurface = null;
         boolean encStarted = false;
         try {
-            venc = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC);
             try {
+                if (hevc) {
+                    String name = Codecs.encoder(true, W, H, fps);   // тот самый кодер, который обещал этот размер
+                    if (name == null) throw new IOException("нет кодера для " + W + "×" + H + ", " + fps + " к/с");
+                    venc = MediaCodec.createByCodecName(name);
+                } else {
+                    venc = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC);
+                }
                 venc.configure(vf, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
             } catch (Throwable t) {
+                if (hevc) throw new HevcFailed(t);
                 throw new IOException("Телефон не умеет записывать видео " + W + "×" + H + " " + fps + " к/с. Выберите качество ниже.");
             }
-            encSurface = venc.createInputSurface();
-            venc.start();
+            try {
+                encSurface = venc.createInputSurface();
+                venc.start();
+            } catch (Throwable t) {
+                if (hevc) throw new HevcFailed(t);
+                throw t;
+            }
             encStarted = true;
             vmux = new MediaMuxer(out.getPath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
             vTrack = -1;
@@ -953,7 +962,13 @@ public final class VideoExporter {
         MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
         int idle = 0;
         while (true) {
-            int idx = venc.dequeueOutputBuffer(info, end ? 10000 : 0);
+            int idx;
+            try {
+                idx = venc.dequeueOutputBuffer(info, end ? 10000 : 0);
+            } catch (IllegalStateException e) {
+                if (hevc && !vStarted) throw new HevcFailed(e);   // сломался, не выдав ни одного кадра
+                throw e;
+            }
             if (idx == MediaCodec.INFO_TRY_AGAIN_LATER) {
                 if (!end) return;
                 if (++idle > 3000) throw new IOException("Кодер видео завис");

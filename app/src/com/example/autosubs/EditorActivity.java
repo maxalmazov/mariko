@@ -165,6 +165,7 @@ public class EditorActivity extends Activity {
         themeAtCreate = Ui.themeIdx;
         OverlayFrames.init(this);
         PhotoStore.onReady = () -> { if (!isDestroyed() && stage != null) stage.ph.refresh(); };
+        new Thread(() -> { Codecs.ok(true, 1920, 1080, 30); Convert.available(); }, "warm").start();   // чтобы окно экспорта открылось сразу
         FilmStrip.init(this);
         Waveform.init(this);
         Waveform.onUpdate = () -> runOnUiThread(() -> { if (timeline != null) timeline.postInvalidate(); });
@@ -5280,7 +5281,7 @@ public class EditorActivity extends Activity {
             String[] qs = new String[qn.length];
             for (int i = 0; i < qn.length; i++) {
                 int[] w2 = sizeFor(asp[0], QV[i]);
-                qs[i] = sizeText(VideoExporter.estimateBytes(w2[0], w2[1], FV[fp[0]], app.bitrateLevel, total()));
+                qs[i] = sizeText(ExportPlan.bytes(w2[0], w2[1], FV[fp[0]], app.bitrateLevel, app.hevc, total()));
             }
             exportTiles(box, "Качество", qn, qs, q[0], k -> { q[0] = k; draw[0].run(); });
             exportTiles(box, "Кадров в секунду", new String[]{"24", "30", "60"}, null, fp[0], k -> { fp[0] = k; draw[0].run(); });
@@ -5289,7 +5290,7 @@ public class EditorActivity extends Activity {
                 exportTiles(box, "Куда сохранить", new String[]{"Галерея", "Папка"}, new String[]{"альбом Mariko", "выбрать место"}, dest[0], k -> { dest[0] = k; draw[0].run(); });
             int[] wh = sizeFor(asp[0], QV[q[0]]);
             box.addView(Ui.text(this, "Итог: " + wh[0] + "×" + wh[1] + ", " + FV[fp[0]] + " к/с, " + Ui.fmtClock(total())
-                    + ", файл " + sizeText(VideoExporter.estimateBytes(wh[0], wh[1], FV[fp[0]], app.bitrateLevel, total())) + " (примерно)" + (q[0] >= 2 ? "\nЭто тяжело для телефона: дольше и больше файл. Не все телефоны умеют 4K." : ""), 12, Ui.TEXT2, false));
+                    + ", файл " + sizeText(ExportPlan.bytes(wh[0], wh[1], FV[fp[0]], app.bitrateLevel, app.hevc, total())) + " (примерно)" + (q[0] >= 2 ? "\nЭто тяжело для телефона: дольше и больше файл. Не все телефоны умеют 4K." : ""), 12, Ui.TEXT2, false));
         };
         draw[0].run();
         ScrollView esv = new ScrollView(this);
@@ -5384,7 +5385,9 @@ public class EditorActivity extends Activity {
     }
 
     /** target — выбранный файл или null: тогда видео сохраняется в галерею под именем name. */
-    private void doExport(final Uri target, final String name) {
+    private void doExport(Uri target, String name) { doExport(target, name, app.hevc); }
+
+    private void doExport(final Uri target, final String name, final boolean hevc) {
         if (busyElsewhere()) return;
         showProgress("Создание видео");
         final Cancel cn = cancel;
@@ -5395,12 +5398,14 @@ public class EditorActivity extends Activity {
         final List<Sticker> stks = new ArrayList<>(Project.stickers);
         final int ov = Project.origVolPct, asp = Project.aspectIdx, qual = Project.quality, fpsv = Project.fps;
         final long durUs = total();
+        final int level = app.bitrateLevel;
         pool.submit(() -> {
             File tmp = null;
             try {
                 VideoExporter ex = new VideoExporter(this, clips, st, burn, auds, stks, ov, asp, qual, cn);
-                ex.setBitrateLevel(app.bitrateLevel);
+                ex.setBitrateLevel(level);
                 ex.setFps(fpsv);
+                ex.setHevc(hevc);
                 long pt = PerfMon.begin("Экспорт " + qual + "p " + fpsv + " к/с");
                 tmp = ex.export(this::progress);
                 PerfMon.end(pt, "Экспорт " + qual + "p, файл " + (tmp.length() >> 20) + " МБ" + PerfMon.speed(total(), pt));
@@ -5422,12 +5427,38 @@ public class EditorActivity extends Activity {
                 // редактор уже закрыт: его обработчик сообщений молчит, поэтому говорим через приложение
                 if (destroyed) new Handler(Looper.getMainLooper()).post(() -> Toast.makeText(getApplicationContext(), "Видео готово. " + where, Toast.LENGTH_LONG).show());
                 else ui.post(() -> { if (!isFinishing()) ResultScreen.show(this, saved, where, info, thumb); });
+            } catch (VideoExporter.HevcFailed t) {
+                PerfMon.event(String.valueOf(t.getMessage()));
+                hideProgress();
+                new Handler(Looper.getMainLooper()).post(() -> hevcFailed(target, name));
             } catch (Throwable t) {
-                if (target != null) try { android.provider.DocumentsContract.deleteDocument(getContentResolver(), target); } catch (Throwable ignored) { }
+                dropTarget(target);
                 fail(t);
             } finally {
                 VideoExporter.discard(tmp);
             }
         });
+    }
+
+    /** HEVC не запустился: предлагаем H.264, сами ничего не меняем. */
+    private void hevcFailed(final Uri target, final String name) {
+        if (destroyed || isFinishing()) {
+            dropTarget(target);
+            Toast.makeText(getApplicationContext(), "Видео не сохранено: кодер HEVC не запустился. Выберите H.264.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        Ui.dialog(this).setTitle("HEVC не запустился")
+                .setMessage("Телефон сообщил, что умеет HEVC, но кодер не начал работу. Сохранить это видео в H.264? Файл будет больше примерно на треть.")
+                .setPositiveButton("Сохранить в H.264", (d, w) -> {
+                    app.hevc = false;
+                    app.save(this);
+                    doExport(target, name, false);
+                })
+                .setNegativeButton("Отмена", (d, w) -> dropTarget(target)).setCancelable(false).show();
+    }
+
+    /** Пустой файл в выбранной папке после неудачи не нужен. */
+    private void dropTarget(Uri target) {
+        if (target != null) try { android.provider.DocumentsContract.deleteDocument(getContentResolver(), target); } catch (Throwable ignored) { }
     }
 }
