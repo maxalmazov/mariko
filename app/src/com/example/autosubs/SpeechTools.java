@@ -132,7 +132,7 @@ final class SpeechTools {
         private boolean playing;
         private final Dialog d = Ui.fullDialog(e);
         private TextView cut;
-        private ImageView clear;
+        private ImageView clear, listen;
 
         Page(Transcript t) {
             this.t = t;
@@ -151,7 +151,7 @@ final class SpeechTools {
             hd.addView(x);
             hd.addView(Ui.text(e, "Монтаж по тексту", 18, Ui.TEXT, true), new LinearLayout.LayoutParams(0, -2, 1));
             root.addView(hd);
-            root.addView(Ui.text(e, "Нажмите на слово, чтобы выделить его. Чтобы выделить много, нажмите первое слово и удерживайте последнее: выделится всё между ними, даже через части.", 12, Ui.TEXT2, false), Ui.lp(e, -2, -2, 4, 2, 4, 8));
+            root.addView(Ui.text(e, "Нажмите на слово, чтобы выделить его. Чтобы выделить много, нажмите первое слово и удерживайте последнее: выделится всё между ними, даже через части. Жёлтым отмечены слова-паразиты, серым — длинные паузы.", 12, Ui.TEXT2, false), Ui.lp(e, -2, -2, 4, 2, 4, 8));
             ListView list = new ListView(e);
             list.setDivider(null);
             list.setSelector(new android.graphics.drawable.ColorDrawable(0));
@@ -167,6 +167,8 @@ final class SpeechTools {
                 refresh();
             });
             bar.addView(clear, Ui.lp(e, Ui.dp(e, 52), Ui.dp(e, 52), 0, 0, 10, 0));
+            listen = round(R.drawable.ic_play, "Прослушать выделенное", v -> listen());
+            bar.addView(listen, Ui.lp(e, Ui.dp(e, 52), Ui.dp(e, 52), 0, 0, 10, 0));
             cut = Ui.primaryButton(e, "", v -> {
                 stop();
                 review(CutPlan.words(t, sel), d::dismiss);   // отмена возвращает сюда же, выделение на месте
@@ -189,6 +191,22 @@ final class SpeechTools {
             return v;
         }
 
+        private void listen() {
+            if (playing) {
+                stop();
+                refresh();
+                return;
+            }
+            Guide g = new Guide(t.times(sel));
+            if (g.isEmpty()) return;
+            playing = true;
+            refresh();
+            e.playGuide(g, () -> {
+                playing = false;
+                refresh();
+            });
+        }
+
         private void stop() {
             playing = false;
             e.stopGuide();
@@ -204,6 +222,9 @@ final class SpeechTools {
             cut.setEnabled(any);
             cut.setAlpha(any ? 1f : 0.5f);
             clear.setVisibility(any ? View.VISIBLE : View.GONE);
+            listen.setVisibility(any ? View.VISIBLE : View.GONE);
+            listen.setImageResource(playing ? R.drawable.ic_stop : R.drawable.ic_play);
+            listen.setContentDescription(playing ? "Остановить" : "Прослушать выделенное");
             notifyDataSetChanged();
         }
 
@@ -235,7 +256,8 @@ final class SpeechTools {
             if (on) {
                 tv.setBackground(Ui.round(e, (Ui.ACCENT & 0x00FFFFFF) | 0x55000000, 8));
                 tv.setPaintFlags(tv.getPaintFlags() | android.graphics.Paint.STRIKE_THRU_TEXT_FLAG);
-            } else if (x.pause()) tv.setBackground(Ui.round(e, Ui.SURFACE2, 8));
+            } else if (x.filler) tv.setBackground(Ui.round(e, 0x44FFE14D, 8));
+            else if (x.pause()) tv.setBackground(Ui.round(e, Ui.SURFACE2, 8));
             tv.setContentDescription((x.pause() ? "Пауза " : "") + x.text + (x.filler ? ", слово-паразит" : "") + (on ? ", выделено" : ""));
             tv.setOnClickListener(v -> {
                 sel[k] = !sel[k];

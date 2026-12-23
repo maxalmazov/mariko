@@ -173,6 +173,8 @@ public class CutPlanTest {
         check(sel[7] && sel[8] && sel[9] && sel[10] && !sel[6], "from the last word to the first, across parts");
         p = CutPlan.words(t, sel);
         check(p.items.size() == 3 && p.items.get(1).words.equals("бы вот") && p.items.get(2).words.equals("Типа всё") && p.items.get(2).clip == Project.clips.get(1), "one piece per part");
+        List<long[]> hear = t.times(sel);
+        check(hear.size() == 3 && hear.get(2)[0] == 11_000_000, "listening uses timeline time");
         p.items.get(2).on = false;
         String second = Project.clips.get(1).cues.get(0).text;
         apply(p);
