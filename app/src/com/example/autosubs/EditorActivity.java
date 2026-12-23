@@ -475,6 +475,7 @@ public class EditorActivity extends Activity {
                 scheduleAutosave();
                 if ("sound".equals(panel)) showPanel("sound");
             }
+            @Override public void onUnfold(int mask) { setFolded(mask); }
             @Override public void onStickerSelect(Sticker st) { selectSticker(st); }
             @Override public void onStickerMoved(Sticker st) { updateStageStickers(); }
             @Override public boolean videoKeysEditable() { return "sound".equals(panel); }
@@ -579,18 +580,42 @@ public class EditorActivity extends Activity {
         timeline.showSpeech = sp.getBoolean("tlSpeech", true);
         timeline.snapOn = sp.getBoolean("tlSnap", true);
         timeline.showBeats = sp.getBoolean("tlBeats", true);
+        timeline.setFolded(sp.getInt("tlFold", 0));
+    }
+
+    /** Свёрнутые дорожки — настройка приложения, а не проекта. */
+    private void setFolded(int mask) {
+        getSharedPreferences("ui", MODE_PRIVATE).edit().putInt("tlFold", mask).apply();
+        timeline.setFolded(mask);
+    }
+
+    private void showFoldOptions() {
+        final int mask = getSharedPreferences("ui", MODE_PRIVATE).getInt("tlFold", 0);
+        int n = LaneLayout.COUNT;
+        String[] subs = new String[n];
+        for (int g = 0; g < n; g++) subs[g] = (mask >> g & 1) != 0 ? "Свёрнуто в тонкую строку" : "Развёрнуто";
+        int[] icons = {R.drawable.ic_overlay, R.drawable.ic_sticker, R.drawable.ic_title, R.drawable.ic_music};
+        Ui.sheet(this, "Свернуть дорожки", icons, LaneLayout.NAMES, subs, null, -1, g -> {
+            setFolded(LaneLayout.toggle(mask, g));
+            showFoldOptions();
+        });
     }
 
     /** Переключатели видимости: волна звука, разметка речи, прилипание. */
     private void showTimelineOptions() {
         final String[] keys = {"tlWave", "tlSpeech", "tlSnap", "tlBeats"};
         final boolean[] on = {timeline.showWave, timeline.showSpeech, timeline.snapOn, timeline.showBeats};
-        String[] names = {"Волна звука", "Паузы и слова-паразиты", "Прилипание к краям", "Доли музыки"};
-        String[] subs = new String[4];
+        String[] names = {"Волна звука", "Паузы и слова-паразиты", "Прилипание к краям", "Доли музыки", "Свернуть дорожки"};
+        String[] subs = new String[5];
+        subs[4] = LaneLayout.describe(getSharedPreferences("ui", MODE_PRIVATE).getInt("tlFold", 0));
         String[] hints = {"на частях видео и дорожках", "красным — паузы от 0,7 с, оранжевым — «э-э», «типа»…", "к стыкам частей, линии и другим элементам", "жёлтые точки на музыке, к ним тоже прилипает"};
         for (int i = 0; i < 4; i++) subs[i] = (on[i] ? "Включено · " : "Выключено · ") + hints[i];
-        int[] icons = {R.drawable.ic_music, R.drawable.ic_text, R.drawable.ic_cut, R.drawable.ic_speed};
+        int[] icons = {R.drawable.ic_music, R.drawable.ic_text, R.drawable.ic_cut, R.drawable.ic_speed, R.drawable.ic_list};
         Ui.sheet(this, "Таймлайн", icons, names, subs, null, -1, k -> {
+            if (k == 4) {
+                showFoldOptions();
+                return;
+            }
             getSharedPreferences("ui", MODE_PRIVATE).edit().putBoolean(keys[k], !on[k]).apply();
             loadTimelineOptions();
             timeline.invalidate();
