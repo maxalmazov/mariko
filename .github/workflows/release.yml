@@ -1,17 +1,19 @@
 name: Release
 
-# Builds, tests, signs and publishes the APK when a version tag is pushed.
+# Builds, tests, signs and publishes the APK when a version tag is pushed, or when the workflow is
+# started by hand from main (Actions -> Release -> Run workflow); then it creates the tag itself.
 # The version, version code and pre-release flag come from the VERSION file;
 # the notes come from docs/releases/<versionName>.md.
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release
   cancel-in-progress: false
 
 env:
@@ -31,7 +33,14 @@ jobs:
           VN=$(sed -n 's/^versionName=//p' VERSION)
           VC=$(sed -n 's/^versionCode=//p' VERSION)
           PRE=$(sed -n 's/^prerelease=//p' VERSION)
-          [ "$GITHUB_REF_NAME" = "v$VN" ] || { echo "::error::tag $GITHUB_REF_NAME does not match versionName $VN"; exit 1; }
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::run this workflow from main"; exit 1; }
+            if git ls-remote --exit-code --tags origin "refs/tags/v$VN" >/dev/null; then
+              echo "::error::v$VN already exists, raise the version in VERSION"; exit 1
+            fi
+          else
+            [ "$GITHUB_REF_NAME" = "v$VN" ] || { echo "::error::tag $GITHUB_REF_NAME does not match versionName $VN"; exit 1; }
+          fi
           [ -s "docs/releases/$VN.md" ] || { echo "::error::docs/releases/$VN.md is missing"; exit 1; }
           { echo "VN=$VN"; echo "VC=$VC"; echo "PRE=$PRE"; } >> "$GITHUB_ENV"
 
@@ -94,5 +103,6 @@ jobs:
           APK="out/Mariko_v${VN}_build${VC}.apk"
           FLAG=()
           [ "$PRE" = true ] && FLAG=(--prerelease)
-          gh release create "$GITHUB_REF_NAME" "$APK" "$APK.sha256" --verify-tag \
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then FLAG+=(--target "$GITHUB_SHA"); else FLAG+=(--verify-tag); fi
+          gh release create "v$VN" "$APK" "$APK.sha256" \
             --title "Mariko $VN" --notes-file "docs/releases/$VN.md" "${FLAG[@]}"
