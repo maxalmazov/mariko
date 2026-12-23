@@ -64,6 +64,8 @@ final class Waveform {
 
     /** Отменить расчёт для файлов, которых больше нет в проекте. */
     static void retain(Set<String> uris) {
+        live = new java.util.HashSet<>(uris);
+        trimDisk();
         for (String k : LOADING.keySet()) {
             if (!uris.contains(k)) {
                 Future<?> f = LOADING.remove(k);
@@ -72,17 +74,38 @@ final class Waveform {
         }
     }
 
+    /** Файлы открытого проекта. */
+    private static volatile Set<String> live = java.util.Collections.emptySet();
+    private static volatile boolean trimmed;
+
+    /** Чистит папку один раз за запуск и после каждого нового файла. Проект ещё не открыт — не трогаем ничего. */
+    private static void trimDisk() {
+        if (trimmed || app == null || live.isEmpty()) return;
+        trimmed = true;
+        POOL.submit(() -> {
+            Set<String> keep = new java.util.HashSet<>();
+            for (String u : live) {
+                keep.add(fileName(u));
+                keep.add(BeatStore.fileName(u));
+            }
+            DiskTrim.run(new File(app.getFilesDir(), "wave"), keep);
+        });
+    }
+
+    static String fileName(String key) { return "w" + Integer.toHexString(key.hashCode()) + "_" + key.length() + ".bin"; }
+
     static void trim() { MEM.trimToFraction(0f); }
 
     private static File diskFile(String key) {
         File d = new File(app.getFilesDir(), "wave");
         d.mkdirs();
-        return new File(d, "w" + Integer.toHexString(key.hashCode()) + "_" + key.length() + ".bin");
+        return new File(d, fileName(key));
     }
 
     private static WaveData load(Uri uri, String key) throws Exception {
         File f = diskFile(key);
         if (f.isFile() && f.length() > 0) {
+            f.setLastModified(System.currentTimeMillis());   // пользуются — значит, не давний
             byte[] b = new byte[(int) f.length()];
             try (FileInputStream in = new FileInputStream(f)) {
                 int off = 0, n;
@@ -97,6 +120,8 @@ final class Waveform {
             os.write(base);
         }
         tmp.renameTo(f);
+        trimmed = false;
+        trimDisk();
         return new WaveData(base);
     }
 

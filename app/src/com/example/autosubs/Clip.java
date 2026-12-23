@@ -36,6 +36,10 @@ public class Clip {
     public int[] adj = new int[Tone.SIZE];
 
     public Mask mask = new Mask();
+    /** Стабилизация и слежение за лицом. */
+    Framing framing = new Framing();
+    /** Готовый подвижный кадр, см. MovingFrame.of. */
+    volatile MovingFrame moving;
 
     public boolean hasAdj() { for (int v : adj) if (v != 0) return true; return false; }
 
@@ -103,7 +107,7 @@ public class Clip {
         n.hasAudio = hasAudio;
         n.thumb = thumb;
         n.setCrop(cropL, cropT, cropR, cropB);
-        n.speed = speed; n.curve = curve; n.curveSrcUs = curveSrcUs; n.curveSpanUs = curveSpanUs; n.filter = filter; n.filterPct = filterPct; n.adj = adj.clone(); n.mask = mask.copy(); n.fx = fx; n.transUs = transUs; n.volPct = volPct;
+        n.speed = speed; n.curve = curve; n.curveSrcUs = curveSrcUs; n.curveSpanUs = curveSpanUs; n.filter = filter; n.filterPct = filterPct; n.adj = adj.clone(); n.mask = mask.copy(); n.framing = framing.copy(); n.fx = fx; n.transUs = transUs; n.volPct = volPct;
         n.photo = photo; n.photoFill = photoFill; n.photoMotion = photoMotion; n.motionUs = motionUs; n.motionOffUs = motionOffUs;
         return n;
     }

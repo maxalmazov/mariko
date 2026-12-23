@@ -305,7 +305,7 @@ public final class Drafts {
             sn.clips.add(new Object[]{String.valueOf(c.uri), c.name, c.durationUs, c.srcStartUs, c.speed, c.filter, c.filterPct,
                     c.trans, c.transUs, c.fx, new float[]{c.cropL, c.cropT, c.cropR, c.cropB}, cues, c.adj.clone(), c.volPct,
                     c.photo ? new long[]{c.photoFill ? 1 : 0, c.photoMotion, c.motionUs, c.motionOffUs} : null, c.mask.copy(),
-                    c.curve, c.curveSrcUs, c.curveSpanUs});
+                    c.curve, c.curveSrcUs, c.curveSpanUs, c.framing.copy()});
         }
         for (AudioItem a : Project.audios) {
             AudioItem x = a.copy();
@@ -329,6 +329,7 @@ public final class Drafts {
                 .put("saved", sn.savedAt).put("name", sn.name)
                 .put("vkt", longsJson(sn.vkT)).put("vkv", adjJson(sn.vkV)).put("veq", adjJson(sn.eq));
         JSONArray cl = new JSONArray();
+        FramingJson framing = new FramingJson();
         for (Object[] c : sn.clips) {
             float[] cr = (float[]) c[10];
             JSONObject o = new JSONObject().put("uri", c[0]).put("name", c[1]).put("dur", c[2])
@@ -344,9 +345,11 @@ public final class Drafts {
                 for (float x : (float[]) c[16]) v.put((double) x);
                 o.put("curve", new JSONObject().put("v", v).put("from", c[17]).put("span", c[18]));
             }
+            framing.put(o, (Framing) c[19]);
             cl.put(o);
         }
         root.put("clips", cl);
+        if (framing.tracks() != null) root.put("tracks", framing.tracks());
         JSONArray au = new JSONArray();
         for (AudioItem a : sn.audios) {
             JSONObject ao = new JSONObject().put("uri", String.valueOf(a.uri)).put("id", a.id).put("video", a.video).put("in", a.inUs).put("src", a.srcDurUs).put("spd", a.speed).put("cl", a.cropL).put("ct", a.cropT).put("cr", a.cropR).put("cb", a.cropB).put("flt", a.filter).put("fp", a.filterPct).put("adj", adjJson(a.adj)).put("name", a.name).put("voice", a.voice)
@@ -507,6 +510,7 @@ public final class Drafts {
         if (curName.isEmpty()) curName = null;
         java.util.List<Clip> clips = new java.util.ArrayList<>();
         JSONArray cl = r.getJSONArray("clips");
+        java.util.List<Object> tracks = FramingJson.read(r.optJSONArray("tracks"));
         for (int i = 0; i < cl.length(); i++) {
             JSONObject o = cl.getJSONObject(i);
             String name = o.optString("name", "видео");
@@ -535,6 +539,7 @@ public final class Drafts {
                 k.adj = adjFrom(adjA);
                 k.mask = maskFrom(o);
                 readCurve(o.optJSONObject("curve"), k);
+                k.framing = FramingJson.of(o, tracks);
                 JSONArray cr = o.optJSONArray("crop");
                 if (cr != null && cr.length() == 4) k.setCrop((float) cr.getDouble(0), (float) cr.getDouble(1), (float) cr.getDouble(2), (float) cr.getDouble(3));
                 k.cues = cuesFrom(o.optJSONArray("cues"));

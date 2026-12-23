@@ -334,6 +334,32 @@ for Android; their projects are not migrated.
 - Tests: `TimeMapTest`, `PreviewPlaybackTest`, `PreviewSoundTest`, `SoundStoreTest`, `UndoRedoTest`,
   `DraftRoundTripTest`. `SpeedRampTest` left with the feature it tested.
 
+### Phase 5 of iOS parity: moving frame, stabilization, auto reframe (4.9.23)
+
+- **`MovingFrame`** answers which rectangle of the upright frame is visible at a source time: crop, then
+  stabilization, then reframe. A manual zoom would be one more step at the end of `at()`. `null` means the part does
+  not move and is drawn exactly as before. Source time comes from `TimeMap`, so speed, curves, split and trim need
+  nothing special.
+- **Data:** `Framing` in `Clip`. What was measured (`Shake`, `FaceTrack`) is immutable, shared by the pieces of a split
+  part and by undo steps, and stored once in the draft (`tracks`). Everything is in fractions of the whole upright
+  frame; the correction and the path are computed from the current crop. iOS applies whole-frame fractions to the
+  cropped picture, so there a cropped part is under-corrected and the window misses the face.
+- **Preview:** goes through `GlPreview`; the window is the finished picture. `FrameClock` tells the drawing thread the
+  source time of a frame: the last position of the player, continued at its speed to the frame's timestamp. On the fake
+  player it is within 2 ms. `StageLook` took the preview window code out of `EditorActivity`.
+- **`ShiftMeter`:** 24 px cells, coarse to fine on three sizes, then Lucas-Kanade with gain and bias. Cells vote;
+  a cell near the left, right or top edge weighs more, and without at least two of them there is no answer. Worst error
+  on clean generated pictures under 0.06 px.
+- **`Shake.path`:** a straight line fitted over 1 s. In the middle this equals the mean used on iOS; at the ends a steady
+  pan is not taken for shake. Zoom is `1 / (1 - 2m) + 0.01` (iOS: `1 + 2m + 0.01`, slightly too small for its own shift),
+  at most 1.35. Beyond that the correction is weakened smoothly around the jerk only.
+- **`Reframe`:** the numbers of `Reframe.swift`. False faces seen in one sample only are dropped.
+- **`FrameWalk`** decodes forward without seeking and keeps one small luma picture.
+- **Format** is now part of undo: switching to 9:16 and the found path are one step, and a format chosen by hand is a step too.
+- **Window styles in preview:** `StyleShot` draws the frame with the export shader off screen. Four frames in a row slower
+  than 150 ms switch it off for this run.
+- **Cache:** `DiskTrim`, 20 MB or three months, never files of the open project.
+
 ## 4. Acceptance status
 
 | Increment | Builds | JVM tests | Undo/redo | Saved/restored | Device-tested |
@@ -370,6 +396,10 @@ for Android; their projects are not migrated.
 | Highlights, shadows, window correction | yes | yes, plus shaders in Chrome | yes | yes | **no** |
 | Masks | yes | yes, plus shaders in Chrome | yes | yes | **no** |
 | Title appearance | yes | yes | yes | yes | **no** |
+| Moving frame | yes | yes, plus shaders in Chrome | yes | yes | **no** |
+| Stabilization | yes | yes, on generated pictures | yes | yes | **no** |
+| Auto reframe | yes | yes (path); the system detector only runs on Android | yes | yes | **no** |
+| Window styles in preview | yes | scale and orientation only | n/a | n/a | **no** |
 
 UI strings are Russian, matching the rest of the app; there is no resource-based localisation yet.
 
@@ -387,21 +417,20 @@ JVM tests for the pure logic, no heavy work on the UI thread, user guide updated
 
 ### P2 — picture
 - [ ] Whites and blacks in colour correction.
-- [ ] Stylized filters are not drawn in window previews.
+- [ ] A better face detector than `android.media.FaceDetector` (behind `FaceFinder`).
+- [ ] Manual zoom as one more step of `MovingFrame.at`.
 - [ ] **General keyframe UX:** one keyframe model for position, scale, rotation, opacity of
   stickers and overlays (and later volume/colour), keyframe diamonds on the timeline, easing
   choice, drag to retime.
 - [ ] **Masks:** free-form shapes and mask keyframes; eyedropper from the frame
   for the chroma key colour.
-- [ ] **Stabilization** (last): feature tracking on decoded frames, smoothed camera path, crop
-  and warp in export; preview of the result on a short range.
+- [ ] Stabilization corrects shift only: no rotation, no rolling shutter.
 
 ### P3 — speech tools
 - [ ] Restore cut words from the transcript view.
 - [ ] Speech recognition still decodes every part separately; it could read from `SoundStore`.
 
 ### Follow-ups on done increments
-- [ ] Waveform disk cache has no size limit or cleanup.
 - [ ] Timeline has three fixed sizes; continuous height by dragging the grip.
 - [ ] Preview fades and volume points are stepped every ~33 ms (MediaPlayer volume).
 - [ ] Volume points cannot exceed 100 %; consider a gain stage for preview.

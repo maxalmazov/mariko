@@ -137,7 +137,7 @@ public final class Mask {
     }
 
     /** Кадр декодера: своя сторона raw, поворот rot, область кадрирования, масштаб s. square — окошко-круг берёт середину. */
-    static Place video(int rawW, int rawH, int rot, float cl, float ct, float cr, float cb, float s, boolean square) {
+    static Place video(float rawW, float rawH, int rot, float cl, float ct, float cr, float cb, float s, boolean square) {
         Place p = new Place();
         double r = Math.toRadians(rot);
         float co = (float) Math.cos(r), si = (float) Math.sin(r), hx = rawW / 2f * s, hy = rawH / 2f * s;
@@ -168,7 +168,11 @@ public final class Mask {
     /** Картинка части в кадре W×H: {слева, сверху, ширина, высота}. Приближение фото её не меняет. */
     static float[] picture(Clip c, float W, float H) {
         float iw = Math.max(1f, (c.cropR - c.cropL) * c.dispW()), ih = Math.max(1f, (c.cropB - c.cropT) * c.dispH());
-        float k = c.photo && c.photoFill ? Math.max(W / iw, H / ih) : Math.min(W / iw, H / ih);
+        return fit(iw, ih, c.photo && c.photoFill, W, H);
+    }
+
+    static float[] fit(float iw, float ih, boolean fill, float W, float H) {
+        float k = fill ? Math.max(W / iw, H / ih) : Math.min(W / iw, H / ih);
         return new float[]{(W - iw * k) / 2, (H - ih * k) / 2, iw * k, ih * k};
     }
 

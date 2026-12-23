@@ -33,7 +33,7 @@ final class MaskPanel implements MaskView.Host {
         if (window != null) return e.stage.ov.windowPlace(StickerStore.overlayKey(window.id, 0), m);
         Clip c = e.clipAt(e.posUs);
         if (c == null) return false;
-        float[] p = Mask.picture(c, W, H);
+        float[] p = MovingFrame.picture(c, Project.aspect(), W, H);
         m.place(p[0] + p[2] / 2, p[1] + p[3] / 2, p[2], p[3], 0);
         return true;
     }

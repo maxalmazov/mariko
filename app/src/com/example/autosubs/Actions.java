@@ -23,6 +23,8 @@ final class Actions {
         PHOTO("Фото", R.drawable.ic_photo),
         ADJUST("Коррекция", R.drawable.ic_style),
         MASK("Маска", R.drawable.ic_mask),
+        STEADY("Стабилизация", R.drawable.ic_steady),
+        FACES("Следить за лицом", R.drawable.ic_face),
         PAUSES("Вырезать паузы", R.drawable.ic_cut),
         FILLERS("Слова-паразиты", R.drawable.ic_text),
         TRANSCRIPT("Монтаж по тексту", R.drawable.ic_list),
@@ -84,7 +86,7 @@ final class Actions {
         List<Group> g = new ArrayList<>();
         switch (k) {
             case VIDEO:
-                g.add(new Group("Картинка", Act.ADJUST, Act.MASK));
+                g.add(new Group("Картинка", Act.ADJUST, Act.MASK, Act.STEADY, Act.FACES));
                 g.add(new Group("Речь", Act.PAUSES, Act.FILLERS, Act.TRANSCRIPT, Act.CHECK));
                 g.add(new Group("Порядок", Act.LEFT, Act.RIGHT, Act.FREEZE, Act.TRANSITION));
                 break;

@@ -16,7 +16,7 @@ final class FreezeFrame {
         return c.map().source(l);
     }
 
-    /** Часть-кадр: вписан как видео вокруг, с тем же кадрированием, фильтром, коррекцией и маской. */
+    /** Часть-кадр (место подвижного кадра потом ставит MovingFrame.freeze): вписан как видео вокруг, с тем же кадрированием, фильтром, коррекцией и маской. */
     static Clip still(android.net.Uri file, int w, int h, Clip of) {
         Clip n = PhotoMotion.part(file, "Стоп-кадр", w, h);
         n.durationUs = LENGTH_US;

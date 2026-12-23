@@ -159,6 +159,8 @@ public final class PlayerController {
     }
 
     private long shownMs = -1;
+    /** Место файла на кадре, который сейчас показывает плеер: по нему двигается подвижный кадр. */
+    final FrameClock clock = new FrameClock();
 
     private boolean photo(int i) { return i >= 0 && i < clips().size() && clips().get(i).photo; }
 
@@ -389,6 +391,7 @@ public final class PlayerController {
 
     private void doSeek(long ms) {
         seeking = true;
+        clock.hold(ms * 1000L);
         try {
             if (Build.VERSION.SDK_INT >= 26) mp.seekTo(ms, MediaPlayer.SEEK_CLOSEST);
             else mp.seekTo((int) ms);
@@ -467,6 +470,7 @@ public final class PlayerController {
         try {
             if (mp != null && prepared && mp.isPlaying()) mp.pause();
         } catch (Exception ignored) { }
+        clock.stop(nano.getAsLong());
         pauseAudio();
         lastPos = p;
     }
@@ -516,7 +520,10 @@ public final class PlayerController {
             if (prepared) {
                 long srcUs = mp.getCurrentPosition() * 1000L;
                 local = Math.max(0, cur.map().local(srcUs));
-                if (cur.curve != null && wantPlay && !seeking && mp.isPlaying()) pace(cur, local, srcUs);
+                if (wantPlay && !seeking && mp.isPlaying()) {
+                    if (cur.curve != null) pace(cur, local, srcUs);
+                    clock.run(srcUs, nano.getAsLong(), mpSpeed);
+                }
             } else {
                 local = pendingLocalUs;
             }

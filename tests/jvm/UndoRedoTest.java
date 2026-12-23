@@ -44,7 +44,47 @@ public class UndoRedoTest {
         processingHistory();
         lookHistory();
         speedHistory();
+        framingHistory();
         System.out.println("UndoRedoTest ok: " + ok);
+    }
+
+    /** Stabilization and face following: measurements, settings and the format come back together. */
+    static void framingHistory() {
+        Project.clearAll();
+        Project.aspectIdx = 0;
+        Clip c = new Clip();
+        c.rawW = 1920; c.rawH = 1080;
+        c.durationUs = 5_000_000;
+        Project.clips.add(c);
+        FaceTrack faces = new FaceTrack(new long[]{0, 300_000}, new int[][]{{1000, 1000, 2000, 2000}, {}});
+        Shake shake = new Shake(new long[]{0, 100_000}, new int[]{0, 50}, new int[]{0, -50});
+        // the analysis and the switch to 9:16 are one step
+        Project.push();
+        c.framing.faces = faces; c.framing.follow = true; Project.aspectIdx = 1;
+        Project.push();
+        c.framing.shake = shake; c.framing.steady = true;
+        Project.push();
+        c.framing.steadyPct = 40;
+        check(Project.pop() && c.framing.steadyPct == Framing.PCT && c.framing.shake == shake, "strength undone, the measurement stays");
+        check(Project.pop() && c.framing.shake == null && !c.framing.steady && c.framing.follow, "stabilization undone");
+        check(Project.pop() && !c.framing.follow && c.framing.faces == null && Project.aspectIdx == 0, "following and the format undone together");
+        check(Project.redo() && c.framing.faces == faces && Project.aspectIdx == 1 && Project.redo() && Project.redo() && c.framing.steadyPct == 40 && c.framing.shake == shake, "redo");
+        // the same result measured again adds no step
+        Project.clearUndo();
+        Project.beginGesture();
+        Project.gestureStep();
+        c.framing.shake = new Shake(shake.t.clone(), shake.x.clone(), shake.y.clone());
+        Project.endGesture();
+        check(!Project.canUndo(), "an equal measurement is not a step");
+        Project.beginGesture();
+        Project.gestureStep();
+        c.framing.shiftPct = 10;
+        Project.gestureStep();
+        c.framing.shiftPct = 12;
+        Project.endGesture();
+        check(Project.canUndo() && Project.pop() && !Project.canUndo() && c.framing.shiftPct == 0, "one slider move is one step");
+        Project.clearAll();
+        Project.aspectIdx = 0;
     }
 
     /** Sticker.key holds the title text and look, and the shape of an overlay window

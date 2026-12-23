@@ -79,7 +79,7 @@ final class PhotoStage extends FrameLayout {
         cv.restore();
     }
 
-    /** Матрицей цвета такой вид не нарисовать — нужен шейдер. */
+    /** Матрицей цвета такой вид не нарисовать — нужен шейдер. Подвижный кадр видео проверяется отдельно, в StageLook. */
     static boolean needsGl(Clip c) { return (Filters.isStyle(c.filter) && c.filterPct > 0) || Tone.on(c.adj) || c.mask.on(); }
 
     private void style() {
@@ -93,7 +93,7 @@ final class PhotoStage extends FrameLayout {
         float[] p = new float[8];
         PhotoMotion.place(c, local, getWidth(), getHeight(), p);
         float[] s = PhotoMotion.styleSize(c.dispW(), c.dispH());
-        gl.setLook(c, Math.round(s[0]), Math.round(s[1]));
+        gl.setLook(c, Math.round(s[0]), Math.round(s[1]), null);
         gl.setStill(b, p, Mask.photo(c, p, getWidth(), getHeight()), getWidth(), getHeight());
     }
 

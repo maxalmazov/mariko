@@ -33,7 +33,42 @@ final class OverlayFrames {
     /** Всё, от чего зависит готовый кадр, кроме времени. */
     private static long look(AudioItem a, int shape) {
         return java.util.Objects.hash(shape, a.filter, a.filterPct, a.cropL, a.cropT, a.cropR, a.cropB,
-                a.keyOn, a.keyColor, a.keySim, a.keySmooth, a.feather, a.mask, java.util.Arrays.hashCode(a.adj));
+                a.keyOn, a.keyColor, a.keySim, a.keySmooth, a.feather, a.mask, java.util.Arrays.hashCode(a.adj),
+                Filters.isStyle(a.filter) ? Math.round(size(a) * 20) + 100 * Project.aspectIdx : 0);
+    }
+
+    /** Ширина окошка в долях ширины видео: от неё зависит размер точек и штрихов стилизации. */
+    private static float size(AudioItem a) {
+        for (Sticker s : Project.stickers) if (StickerStore.isOverlay(s.key) && StickerStore.overlayId(s.key) == a.id) return Math.max(0.04f, s.scale);
+        return 0.35f;
+    }
+
+    // ---- стилизация: шейдер в потоке POOL
+    private static StyleShot style;
+    private static volatile boolean noStyle;
+
+    /** Видна ли стилизация окошек в просмотре: на слабом телефоне она отключается. */
+    static boolean stylesShown() { return !noStyle; }
+
+    private static Bitmap styled(Bitmap f, AudioItem a, int srcW, int srcH, float size, int shape, float aspect) {
+        if (noStyle || !Filters.isStyle(a.filter) || a.filterPct <= 0) return null;
+        Bitmap r = null;
+        try {
+            if (style == null) style = new StyleShot();
+            r = style.draw(f, a, srcW, srcH, StyleShot.share(size, shape, a, srcW, srcH, aspect), aspect);
+        } catch (Throwable t) {
+            PerfMon.event("Стилизация окошка в просмотре: " + t);
+        }
+        if (r == null) {
+            noStyle = true;
+            closeStyle();
+        }
+        return r;
+    }
+
+    private static void closeStyle() {
+        if (style != null) style.close();
+        style = null;
     }
 
     private static final HashMap<Integer, St> MAP = new HashMap<>();
@@ -65,6 +100,7 @@ final class OverlayFrames {
                 s.r = null;
                 s.last = s.raw = null;
             }
+            closeStyle();
         });
     }
 
@@ -124,6 +160,10 @@ final class OverlayFrames {
             final St fs = s;
             final long want = Math.max(0, tUs);
             final boolean restyle = s.lastT == Long.MIN_VALUE;
+            final float aspect = Project.aspect();
+            float sz = 0.35f;
+            for (AudioItem x : Project.audios) if (x.id == id) sz = size(x);
+            final float size = sz;
             POOL.submit(() -> {
                 try {
                     if (fs.dead) return;
@@ -142,7 +182,7 @@ final class OverlayFrames {
                         if (fs.raw != null && fs.raw != f && fs.raw != fs.last) fs.raw.recycle();
                         fs.raw = f;
                         fs.rawT = t;
-                        fs.last = shaped(f, form, a);
+                        fs.last = shaped(f, styled(f, a, fs.r.srcW, fs.r.srcH, size, form, aspect), form, a);
                         fs.lastT = fs.look == asked ? want : Long.MIN_VALUE;   // вид сменили, пока рисовали: ещё раз
                         Runnable r = onFrame;
                         if (r != null) r.run();
@@ -161,7 +201,14 @@ final class OverlayFrames {
     }
 
     /** Уменьшает кадр и применяет форму: 0 — прямоугольник, 1 — скруглённый, 2 — круг. */
-    private static Bitmap shaped(Bitmap f, int shape, AudioItem a) {
+    private static Bitmap shaped(Bitmap f, Bitmap styled, int shape, AudioItem a) {
+        f = cut(f, shape, a);
+        if (styled != null) styled = cut(styled, shape, a);
+        return finish(f, styled, shape, a);
+    }
+
+    /** Кадрирование, квадрат для круга и размер не больше 360 точек. */
+    private static Bitmap cut(Bitmap f, int shape, AudioItem a) {
         float cl = a.cropL, ct = a.cropT, cr = a.cropR, cb = a.cropB;
         int w = f.getWidth(), h = f.getHeight();
         if (cl > 0.001f || ct > 0.001f || cr < 0.999f || cb < 0.999f) {
@@ -180,15 +227,22 @@ final class OverlayFrames {
         float k = Math.min(1f, 360f / Math.max(w, h));
         if (k < 1f) {
             f = Bitmap.createScaledBitmap(f, Math.max(2, Math.round(w * k)), Math.max(2, Math.round(h * k)), true);
-            w = f.getWidth();
-            h = f.getHeight();
         }
+        return f;
+    }
+
+    /** styled — тот же кадр после шейдера (стиль и коррекция уже в нём) или null. */
+    private static Bitmap finish(Bitmap f, Bitmap styled, int shape, AudioItem a) {
+        int w = f.getWidth(), h = f.getHeight();
         boolean color = a.filter != 0 && !Filters.isStyle(a.filter) || a.hasAdj();
-        if (color || a.keyOn || a.feather > 0 || a.mask.on()) {   // по пикселям теми же формулами, что в шейдере (кадр не больше 360 px)
+        if (styled != null || color || a.keyOn || a.feather > 0 || a.mask.on()) {   // по пикселям теми же формулами, что в шейдере (кадр не больше 360 px)
             int[] src = new int[w * h];
             f.getPixels(src, 0, w, 0, 0, w, h);
             int[] px = src;
-            if (color) {   // фон для хромакея ищется по цветам до фильтра
+            if (styled != null) {
+                px = new int[w * h];
+                styled.getPixels(px, 0, w, 0, 0, w, h);
+            } else if (color) {   // фон для хромакея ищется по цветам до фильтра
                 px = src.clone();
                 Tone.apply(px, a.filter, a.filterPct, a.adj);
             }

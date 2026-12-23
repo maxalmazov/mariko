@@ -24,6 +24,8 @@ final class FrameGrab implements AutoCloseable {
     private final int rot;
     private boolean eos;
     private long lastPts = Long.MIN_VALUE;
+    /** Настоящий размер последнего кадра, уже повёрнутого. */
+    int srcW, srcH;
 
     FrameGrab(Context c, Uri u) throws Exception {
         try {
@@ -101,6 +103,8 @@ final class FrameGrab implements AutoCloseable {
     /** YUV → цветная картинка, сразу с уменьшением: считаем только нужные точки. 10-битные кадры (HDR) тоже. */
     private Bitmap toBitmap(Image img, int maxSide) {
         int W = img.getCropRect().width(), H = img.getCropRect().height();
+        srcW = rot % 180 == 0 ? W : H;
+        srcH = rot % 180 == 0 ? H : W;
         int ox = img.getCropRect().left, oy = img.getCropRect().top;
         float k = Math.min(1f, maxSide / (float) Math.max(W, H));
         int w = Math.max(2, Math.round(W * k)), h = Math.max(2, Math.round(H * k));
