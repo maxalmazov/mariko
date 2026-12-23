@@ -93,7 +93,7 @@ public class EditorActivity extends Activity {
     private volatile boolean workRunning;
     /** Название фоновой работы на всё приложение: новый экран редактора не запускает вторую параллельно. */
     static volatile String runningJob;
-    private final ExecutorService pool = Executors.newSingleThreadExecutor();
+    final ExecutorService pool = Executors.newSingleThreadExecutor();
 
     private StageView stage;
     TimelineView timeline;
@@ -105,6 +105,7 @@ public class EditorActivity extends Activity {
     /** Обработанный звук для просмотра. */
     SoundPrep soundPrep;
     private final SoundPanel soundPanel = new SoundPanel(this);
+    private final SpeechTools speech = new SpeechTools(this);
     private TextView soundNote;
     private StyleSettings style;
     private AppPrefs app;
@@ -148,13 +149,14 @@ public class EditorActivity extends Activity {
     // прогресс
     private WorkDialog workDlg;
     private String workTitle = "";
-    private Cancel cancel;
+    Cancel cancel;
     private PowerManager.WakeLock wake;
 
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             boolean on = player.isPlaying();
             if (on) setPos(player.positionUs(), true);
+            followGuide();
             ui.postDelayed(this, on ? 33 : 300);   // на паузе не будим процессор 30 раз в секунду
         }
     };
@@ -1015,7 +1017,7 @@ public class EditorActivity extends Activity {
         return null;
     }
 
-    private void setPos(long us, boolean fromPlayer) {
+    void setPos(long us, boolean fromPlayer) {
         posUs = Math.max(0, Math.min(us, total()));
         timeline.setPos(posUs);
         timeLabel.setText(Ui.fmtHund(posUs) + " / " + Ui.fmtClock(total()));
@@ -1121,7 +1123,7 @@ public class EditorActivity extends Activity {
         updatePlayUi();
     }
 
-    private void updatePlayUi() {
+    void updatePlayUi() {
         boolean p = player.isPlaying();
         playBtn.setImageResource(p ? R.drawable.ic_pause : R.drawable.ic_play);
         playBtn.setContentDescription(p ? "Пауза" : "Воспроизвести");
@@ -1364,8 +1366,8 @@ public class EditorActivity extends Activity {
                 bigAction(R.drawable.ic_delete, "Удалить часть", true, v -> deleteClipAtPos())), Ui.lp(this, -1, -2, 0, 10, 0, 0));
         col.addView(tiles(bigAction(R.drawable.ic_add, "Добавить", false, v -> pickVideo()),
                 bigAction(R.drawable.ic_speed, "Скорость " + spd(cl.speed), false, v -> showSpeedSheet(cl.speed, k -> setSpeed(SPEEDS[k])))), Ui.lp(this, -1, -2, 0, 8, 0, 0));
-        col.addView(tiles(bigAction(R.drawable.ic_text, "Слова-паразиты", false, v -> smartFillers()),
-                bigAction(R.drawable.ic_cut, "Монтаж по тексту", false, v -> showTranscriptEditor()),
+        col.addView(tiles(bigAction(R.drawable.ic_text, "Слова-паразиты", false, v -> speech.fillers()),
+                bigAction(R.drawable.ic_cut, "Монтаж по тексту", false, v -> speech.transcript()),
                 bigAction(R.drawable.ic_photo, "Стоп-кадр", false, v -> freezeFrame())), Ui.lp(this, -1, -2, 0, 8, 0, 0));
         if (cl.hasAudio) {
             col.addView(projectSlider("Громкость части " + (idx + 1), 0, 100, "%", () -> cl.volPct, v -> {
@@ -1490,306 +1492,54 @@ public class EditorActivity extends Activity {
     }
 
     // ------------------------------------------------------------------ Умный монтаж
-    private void smartPauses() {
-        if (Project.clips.isEmpty()) return;
-        final String[] opts = {"Короткие паузы", "Обычные паузы", "Только длинные"};
-        final String[] subs = {"от 0,4 секунды", "от 0,7 секунды", "от 1,2 секунды"};
-        final long[] mins = {400000L, 700000L, 1200000L};
-        Ui.sheet(this, "Какие паузы вырезать?", new int[]{R.drawable.ic_cut, R.drawable.ic_cut, R.drawable.ic_cut}, opts, subs, null, -1, w -> runPauseSearch(mins[w]));
-    }
-
-    private void runPauseSearch(final long minUs) {
-        if (busyElsewhere()) return;
-        player.pause();
-        updatePlayUi();
-        showProgress("Ищу паузы");
-        final Cancel cn = cancel;
-        final List<Clip> snap = new ArrayList<>(Project.clips);
-        pool.submit(() -> {
-            try {
-                final List<List<SmartCut.Range>> found = new ArrayList<>();
-                for (int i = 0; i < snap.size(); i++) {
-                    cn.check();
-                    progress("Слушаю звук: часть " + (i + 1) + " из " + snap.size(), i / (float) snap.size());
-                    Clip c = snap.get(i);
-                    AudioDecoder.ensureClipPcm(this, c, cn);
-                    found.add(c.hasAudio && c.pcm != null ? SmartCut.findPauses(c.pcm, c.frames(), minUs, 150000L) : new ArrayList<SmartCut.Range>());
-                }
-                hideProgress();
-                ui.post(() -> confirmCuts(snap, found, "пауз"));
-            } catch (Throwable t) {
-                fail(t);
-            }
-        });
-    }
-
-    private void smartFillers() {
-        if (cueCount() == 0) {
-            Toast.makeText(this, "Сначала создайте субтитры: слова-паразиты ищутся по ним", Toast.LENGTH_LONG).show();
-            return;
-        }
-        final java.util.Set<String> all = SmartCut.allFillers();
-        final java.util.Map<String, Integer> counts = new java.util.LinkedHashMap<>();
-        for (Clip c : Project.clips) for (SmartCut.Hit h : SmartCut.findFillers(c.cues, all)) {
-            Integer n = counts.get(h.word);
-            counts.put(h.word, n == null ? 1 : n + 1);
-        }
-        if (counts.isEmpty()) {
-            Toast.makeText(this, "Слов-паразитов в субтитрах не нашла", Toast.LENGTH_LONG).show();
-            return;
-        }
-        // сначала явные паразиты (включены), потом слова, которые часто нужны по смыслу (выключены)
-        List<String> order = new ArrayList<>(counts.keySet());
-        java.util.Collections.sort(order, (x, y) -> {
-            boolean wx = SmartCut.isWeak(x), wy = SmartCut.isWeak(y);
-            if (wx != wy) return wx ? 1 : -1;
-            return counts.get(y) - counts.get(x);
-        });
-        final String[] words = order.toArray(new String[0]);
-        final String[] labels = new String[words.length];
-        final boolean[] on = new boolean[words.length];
-        boolean anyWeak = false;
-        for (int i = 0; i < words.length; i++) {
-            boolean weak = SmartCut.isWeak(words[i]);
-            anyWeak |= weak;
-            labels[i] = (words[i].equals(SmartCut.HESITATION) ? words[i] : "«" + words[i] + "»") + " — " + counts.get(words[i]) + " раз" + (weak ? " (часто по смыслу)" : "");
-            on[i] = !weak;
-        }
-        Ui.dialog(this).setTitle(anyWeak ? "Какие слова убрать? Помеченные «по смыслу» проверьте сами" : "Какие слова убрать?")
-                .setMultiChoiceItems(labels, on, (d, i, c) -> on[i] = c)
-                .setPositiveButton("Дальше", (d, w) -> {
-                    java.util.Set<String> en = new java.util.HashSet<>();
-                    for (int i = 0; i < words.length; i++) if (on[i]) en.add(words[i]);
-                    if (!en.isEmpty()) prepareFillerCuts(en);
-                }).setNegativeButton("Отмена", null).show();
-    }
-
-    private void prepareFillerCuts(java.util.Set<String> en) {
-        final List<Clip> snap = new ArrayList<>(Project.clips);
-        final List<List<SmartCut.Range>> found = new ArrayList<>();
-        for (Clip c : snap) {
-            List<SmartCut.Range> rs = new ArrayList<>();
-            for (SmartCut.Hit h : SmartCut.findFillers(c.cues, en)) {
-                long a = h.startUs + 30000L, b = h.endUs - 30000L;
-                if (b - a >= 120000L) rs.add(new SmartCut.Range(a, b));
-            }
-            found.add(rs);
-        }
-        pendingFillers = en;
-        confirmCuts(snap, found, "слов");
-    }
-
-    private java.util.Set<String> pendingFillers;
-    private Runnable pendingTextEdit;
-    private View clearRef;
-
-    /** Монтаж по тексту: слова субтитров плиткой, выделенные вырезаются из видео вместе со звуком. */
-    private void showTranscriptEditor() {
-        if (cueCount() == 0) {
-            Toast.makeText(this, "Сначала создайте субтитры: монтаж идёт по их тексту", Toast.LENGTH_LONG).show();
-            return;
-        }
-        player.pause();
-        updatePlayUi();
-        final List<Clip> snap = new ArrayList<>(Project.clips);
-        final boolean[][][] sel = new boolean[snap.size()][][];
-        final TextView[][][] views = new TextView[snap.size()][][];
-        final android.app.Dialog d = Ui.fullDialog(this);
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(Ui.dp(this, 12), Ui.dp(this, 8), Ui.dp(this, 12), Ui.dp(this, 12));
-        LinearLayout hd = new LinearLayout(this);
-        hd.setGravity(Gravity.CENTER_VERTICAL);
-        hd.addView(Ui.iconButton(this, R.drawable.ic_back, Ui.TEXT, v -> d.dismiss()));
-        hd.addView(Ui.text(this, "Монтаж по тексту", 18, Ui.TEXT, true), new LinearLayout.LayoutParams(0, -2, 1));
-        root.addView(hd);
-        root.addView(Ui.text(this, "Нажмите на слова, которые нужно убрать из видео. Удерживайте слово — выделится всё от прошлого нажатого до него.", 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 4, 2, 4, 8));
-        android.widget.ScrollView sv = new android.widget.ScrollView(this);
-        LinearLayout body = new LinearLayout(this);
-        body.setOrientation(LinearLayout.VERTICAL);
-        sv.addView(body);
-        root.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
-        LinearLayout bar = new LinearLayout(this);
-        bar.setGravity(Gravity.CENTER_VERTICAL);
-        final TextView cutBtn = Ui.primaryButton(this, "Выделите слова", null);
-        final int[] anchor = {-1, -1, -1};
-        final Runnable[] refresh = new Runnable[1];
-        refresh[0] = () -> {
-            int n = 0;
-            long len = 0;
-            for (int ci = 0; ci < snap.size(); ci++) {
-                n += TranscriptCut.count(sel[ci]);
-                for (SmartCut.Range r : TranscriptCut.ranges(snap.get(ci).cues, sel[ci])) len += r.b - r.a;
-                for (int i = 0; i < views[ci].length; i++) for (int k = 0; k < views[ci][i].length; k++) {
-                    TextView tv = views[ci][i][k];
-                    boolean on = sel[ci][i][k];
-                    tv.setBackground(on ? Ui.round(this, (Ui.ACCENT & 0x00FFFFFF) | 0x55000000, 8) : null);
-                    tv.setTextColor(on ? Ui.TEXT2 : Ui.TEXT);
-                    tv.setPaintFlags(on ? tv.getPaintFlags() | android.graphics.Paint.STRIKE_THRU_TEXT_FLAG : tv.getPaintFlags() & ~android.graphics.Paint.STRIKE_THRU_TEXT_FLAG);
-                }
-            }
-            cutBtn.setText(n == 0 ? "Выделите слова" : "Вырезать: " + n + " сл. · " + String.format(Locale.ROOT, "%.1f", len / 1e6) + " с");
-            cutBtn.setEnabled(n > 0);
-            if (clearRef != null) clearRef.setVisibility(n > 0 ? View.VISIBLE : View.GONE);
-            cutBtn.setAlpha(n > 0 ? 1f : 0.5f);
-        };
-        long off = 0;
-        for (int ci = 0; ci < snap.size(); ci++) {
-            Clip c = snap.get(ci);
-            sel[ci] = new boolean[c.cues.size()][];
-            views[ci] = new TextView[c.cues.size()][];
-            if (snap.size() > 1) body.addView(section("Часть " + (ci + 1)));
-            for (int i = 0; i < c.cues.size(); i++) {
-                Cue q = c.cues.get(i);
-                String[] w = Cue.words(q.text);
-                sel[ci][i] = new boolean[w.length];
-                views[ci][i] = new TextView[w.length];
-                body.addView(Ui.text(this, Ui.fmtClock(off + q.startUs), 11, Ui.TEXT2, false), Ui.lp(this, -2, -2, 4, 8, 0, 2));
-                FlowLayout fl = new FlowLayout(this, Ui.dp(this, 2), Ui.dp(this, 2));
-                for (int k = 0; k < w.length; k++) {
-                    final int fci = ci, fi = i, fk = k;
-                    TextView tv = Ui.text(this, w[k], 16, Ui.TEXT, false);
-                    tv.setPadding(Ui.dp(this, 5), Ui.dp(this, 4), Ui.dp(this, 5), Ui.dp(this, 4));
-                    tv.setOnClickListener(v -> {
-                        sel[fci][fi][fk] = !sel[fci][fi][fk];
-                        anchor[0] = fci; anchor[1] = fi; anchor[2] = fk;
-                        refresh[0].run();
-                    });
-                    tv.setOnLongClickListener(v -> {
-                        if (anchor[0] == fci) {   // диапазон внутри одной части: от прошлого нажатого до этого
-                            int a1 = anchor[1], a2 = anchor[2], b1 = fi, b2 = fk;
-                            if (a1 > b1 || (a1 == b1 && a2 > b2)) { int t = a1; a1 = b1; b1 = t; t = a2; a2 = b2; b2 = t; }
-                            for (int ii = a1; ii <= b1; ii++)
-                                for (int kk = ii == a1 ? a2 : 0; kk <= (ii == b1 ? b2 : sel[fci][ii].length - 1); kk++) sel[fci][ii][kk] = true;
-                        } else {
-                            sel[fci][fi][fk] = true;
-                        }
-                        anchor[0] = fci; anchor[1] = fi; anchor[2] = fk;
-                        v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
-                        refresh[0].run();
-                        return true;
-                    });
-                    views[ci][i][k] = tv;
-                    fl.addView(tv);
-                }
-                body.addView(fl, new LinearLayout.LayoutParams(-1, -2));
-            }
-            off += c.durationUs;
-        }
-        final ImageView clearBtn = Ui.iconButton(this, R.drawable.ic_close, Ui.TEXT, v -> {
-            for (boolean[][] a : sel) for (boolean[] r : a) java.util.Arrays.fill(r, false);
-            refresh[0].run();
-        });
-        clearBtn.setBackground(Ui.ripple(this, Ui.SURFACE2, 26));
-        clearBtn.setContentDescription("Снять выделение");
-        bar.addView(clearBtn, Ui.lp(this, Ui.dp(this, 52), Ui.dp(this, 52), 0, 0, 10, 0));
-        bar.addView(cutBtn, new LinearLayout.LayoutParams(0, Ui.dp(this, 52), 1f));
-        clearRef = clearBtn;
-        cutBtn.setOnClickListener(v -> {
-            final List<List<SmartCut.Range>> found = new ArrayList<>();
-            for (int ci = 0; ci < snap.size(); ci++) found.add(TranscriptCut.ranges(snap.get(ci).cues, sel[ci]));
-            pendingTextEdit = () -> {
-                for (int ci = 0; ci < snap.size(); ci++) TranscriptCut.removeWords(snap.get(ci).cues, sel[ci]);
-            };
-            d.dismiss();
-            confirmCuts(snap, found, "слов");
-        });
-        root.addView(bar, Ui.lp(this, -1, -2, 0, 8, 0, 0));
-        refresh[0].run();
-        d.setContentView(root);
-        d.show();
-    }
-
-    private void confirmCuts(final List<Clip> snap, final List<List<SmartCut.Range>> found, final String what) {
-        long total = 0;
-        int n = 0;
-        final List<List<SmartCut.Range>> norm = new ArrayList<>();
-        for (List<SmartCut.Range> rs : found) {
-            List<SmartCut.Range> r = SmartCut.normalize(rs, 150000L);
-            norm.add(r);
-            n += r.size();
-            for (SmartCut.Range x : r) total += x.b - x.a;
-        }
-        if (n == 0) {
-            pendingFillers = null;
-            pendingTextEdit = null;
-            Toast.makeText(this, "Ничего подходящего не нашла", Toast.LENGTH_LONG).show();
-            return;
-        }
-        long all = Project.total();
-        Ui.dialog(this).setTitle("Вырезать " + n + " " + (what.equals("пауз") ? "пауз" : "кусков") + "?")
-                .setMessage("Уйдёт " + String.format(Locale.ROOT, "%.1f", total / 1e6) + " с из " + Ui.fmtClock(all)
-                        + " (" + Math.round(total * 100f / Math.max(1, all)) + "%). Звук и субтитры сдвинутся сами; музыку, голос и стикеры я тоже подтяну.")
-                .setPositiveButton("Вырезать", (d, w) -> applyCuts(snap, norm))
-                .setNegativeButton("Не надо", (d, w) -> { pendingFillers = null; pendingTextEdit = null; }).show();
-    }
-
-    /** Вырезает диапазоны (время внутри каждой части) и подтягивает дорожки и стикеры. */
-    private void applyCuts(List<Clip> snap, List<List<SmartCut.Range>> cuts) {
+    /** Вырезает выбранное одним шагом отмены. */
+    void applyCuts(CutPlan plan) {
         player.pause();
         Project.push();
-        if (pendingTextEdit != null) {   // монтаж по тексту: слова убираются из субтитров в том же шаге отмены
-            pendingTextEdit.run();
-            pendingTextEdit = null;
-        }
-        // слова-паразиты убираем из текста до резки
-        if (pendingFillers != null) {
-            for (Clip c : snap) SmartCut.removeFillers(c.cues, pendingFillers);
-            pendingFillers = null;
-        }
-        long removed = 0;
-        int pieces = 0;
-        for (int ci = snap.size() - 1; ci >= 0; ci--) {
-            Clip c = snap.get(ci);
-            List<SmartCut.Range> rs = cuts.get(ci);
-            if (rs.isEmpty()) continue;
-            long clipOff = offsetOf(c);
-            SmartCut.prepareCues(c.cues, rs);
-            for (int ri = rs.size() - 1; ri >= 0; ri--) {
-                long a = Math.max(0, rs.get(ri).a), b = Math.min(c.durationUs, rs.get(ri).b);
-                if (b - a < 100000L) continue;
-                long len = b - a;
-                if (b < c.durationUs - 40000L) {
-                    Clip tail = c.splitAt(b);
-                    Project.clips.add(Project.clips.indexOf(c) + 1, tail);
-                } else {
-                    b = c.durationUs;
-                    len = b - a;
-                }
-                if (a > 40000L) {
-                    c.splitAt(a);   // вторая половина (вырезанная) никуда не добавляется
-                } else {
-                    Project.clips.remove(c);
-                    rippleAfter(clipOff + a, len);
-                    removed += len;
-                    pieces++;
-                    break;
-                }
-                rippleAfter(clipOff + a, len);
-                removed += len;
-                pieces++;
-            }
-        }
+        long saved = plan.savedUs();
+        int n = plan.apply(Project.clips, Project.audios, Project.stickers, Project.videoSound);
         posUs = Math.min(posUs, Math.max(0, total() - 1));
         onClipsChanged();
-        Toast.makeText(this, "Вырезано кусков: " + pieces + ", короче на " + String.format(Locale.ROOT, "%.1f", removed / 1e6) + " с", Toast.LENGTH_LONG).show();
+        scheduleAutosave();
+        Toast.makeText(this, "Вырезано кусков: " + n + ", короче на " + CutReview.sec(saved), Toast.LENGTH_LONG).show();
     }
 
-    /** После выреза [g, g+len) всё, что позже, подтягивается к началу. */
-    private void rippleAfter(long g, long len) {
-        for (AudioItem a : Project.audios) a.startUs = shiftT(a.startUs, g, len);
-        for (int i = Project.stickers.size() - 1; i >= 0; i--) {
-            Sticker s = Project.stickers.get(i);
-            s.startUs = shiftT(s.startUs, g, len);
-            s.endUs = shiftT(s.endUs, g, len);
-            if (s.endUs - s.startUs < 100000L) Project.stickers.remove(i);
+    // ---- проигрывание по кускам: прослушать вырез или выделенные слова
+    private Guide guide;
+    private Runnable guideDone;
+
+    void playGuide(Guide g, Runnable done) {
+        stopGuide();
+        if (g.isEmpty()) return;
+        player.pause();
+        setPos(g.startUs(), false);
+        guide = g;
+        guideDone = done;
+        player.play();
+        ui.removeCallbacks(tick);
+        ui.post(tick);
+        updatePlayUi();
+    }
+
+    void stopGuide() {
+        if (guide == null) return;
+        guide = null;
+        guideDone = null;
+        player.pause();
+        updatePlayUi();
+    }
+
+    private void followGuide() {
+        if (guide == null) return;
+        long to = player.isPlaying() ? guide.step(posUs) : Guide.STOP;
+        if (to == Guide.GO) return;
+        if (to != Guide.STOP) {
+            player.seekGlobal(to);
+            return;
         }
-    }
-
-    private static long shiftT(long t, long g, long len) {
-        if (t >= g + len) return t - len;
-        if (t > g) return g;
-        return t;
+        Runnable r = guideDone;
+        stopGuide();
+        if (r != null) r.run();
     }
 
     /** Подсказка показывается один раз. */
@@ -3624,7 +3374,7 @@ public class EditorActivity extends Activity {
             switch (i) {
                 case 0: showCrop(); break;
                 case 1: showTransitions(cl, idx); break;
-                case 2: smartPauses(); break;
+                case 2: speech.pauses(); break;
                 default: showRampSheet();
             }
         }, true);
@@ -4769,14 +4519,14 @@ public class EditorActivity extends Activity {
     // Прогресс, распознавание, экспорт
     // ====================================================================================
     /** Не начинать вторую долгую работу, пока первая доделывается в фоне после закрытого экрана. */
-    private boolean busyElsewhere() {
+    boolean busyElsewhere() {
         String j = runningJob;
         if (j == null || workRunning) return false;
         Toast.makeText(this, "Ещё идёт фоновая работа: «" + j + "». Дождитесь уведомления о завершении.", Toast.LENGTH_LONG).show();
         return true;
     }
 
-    private void showProgress(String title) {
+    void showProgress(String title) {
         if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
                 && !getSharedPreferences("app", MODE_PRIVATE).getBoolean("notifAsked", false)) {
             getSharedPreferences("app", MODE_PRIVATE).edit().putBoolean("notifAsked", true).apply();
@@ -4800,7 +4550,7 @@ public class EditorActivity extends Activity {
         }
     }
 
-    private void progress(final String msg, final float frac) {
+    void progress(final String msg, final float frac) {
         ui.post(() -> {
             if (workDlg != null) {
                 workDlg.update(msg, frac);
@@ -4810,7 +4560,7 @@ public class EditorActivity extends Activity {
         });
     }
 
-    private void hideProgress() {
+    void hideProgress() {
         ui.post(this::releaseWorkResources);
     }
 
@@ -4837,7 +4587,7 @@ public class EditorActivity extends Activity {
         wake = null;
     }
 
-    private void fail(final Throwable t) {
+    void fail(final Throwable t) {
         hideProgress();
         t.printStackTrace();
         if (t instanceof CancellationException) {
@@ -4848,7 +4598,7 @@ public class EditorActivity extends Activity {
         ui.post(() -> Ui.dialog(this).setTitle("Ошибка").setMessage(msg).setPositiveButton("OK", null).show());
     }
 
-    private int cueCount() {
+    int cueCount() {
         int n = 0;
         for (Clip c : Project.clips) n += c.cues.size();
         for (AudioItem a : Project.audios) n += a.cues.size();
