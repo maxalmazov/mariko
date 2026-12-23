@@ -36,6 +36,50 @@ public class UndoRedoTest {
         check(!Project.canRedo(), "new edit clears redo");
         Project.clearAll();
         check(!Project.canUndo() && !Project.canRedo(), "clear resets history");
+        stickerKeys();
         System.out.println("UndoRedoTest ok: " + ok);
+    }
+
+    /** Sticker.key holds the title text and look, and the shape of an overlay window
+     *  ("o:id:shape", see StickerStore.overlayKey; that class needs Android, so the key is written out here). */
+    static void stickerKeys() {
+        Project.clearAll();
+        Sticker title = new Sticker();
+        TextTitle t = new TextTitle();
+        t.text = "Before";
+        title.key = t.key();
+        String before = title.key;
+        Sticker overlay = new Sticker();
+        overlay.key = "o:7:0";
+        Project.stickers.add(title);
+        Project.stickers.add(overlay);
+
+        Project.push();
+        TextTitle n = t.copy();
+        n.text = "After | two\nlines";
+        n.family = "asset:fonts/Lobster-Regular.ttf";
+        n.flags = TextTitle.ITALIC;
+        n.color = 0xFFFFE600;
+        n.outlineColor = 0xFF112233;
+        n.boxColor = 0xFF445566;
+        n.boxOpacity = 40;
+        title.key = n.key();
+        String after = title.key;
+        Project.push();
+        overlay.key = "o:7:2";
+
+        check(Project.pop(), "undo shape");
+        check(overlay.key.equals("o:7:0"), "overlay shape undone");
+        check(title.key.equals(after), "title untouched by the shape step");
+        check(Project.pop(), "undo title");
+        check(title.key.equals(before), "title text and look undone");
+        check(Project.redo(), "redo title");
+        TextTitle r = TextTitle.parse(title.key);
+        check(r.text.equals(n.text) && r.family.equals(n.family) && r.flags == n.flags, "title text, font and flags redone");
+        check(r.color == n.color && r.outlineColor == n.outlineColor && r.boxColor == n.boxColor && r.boxOpacity == 40, "title colours redone");
+        check(Project.redo(), "redo shape");
+        check(overlay.key.equals("o:7:2"), "overlay shape redone");
+        check(Project.stickers.get(0) == title && Project.stickers.get(1) == overlay, "same sticker objects are kept");
+        Project.clearAll();
     }
 }

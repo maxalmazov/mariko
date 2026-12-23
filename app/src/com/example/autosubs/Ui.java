@@ -284,6 +284,11 @@ final class Ui {
     }
 
     static View slider(Context c, String title, int min, int max, int val, String suffix, IntCb cb) {
+        return slider(c, title, min, max, val, suffix, null, null, cb);
+    }
+
+    /** То же, но сообщает о начале и конце каждого движения — чтобы одно движение было одним шагом отмены. */
+    static View slider(Context c, String title, int min, int max, int val, String suffix, Runnable onStart, Runnable onStop, IntCb cb) {
         LinearLayout l = new LinearLayout(c);
         l.setOrientation(LinearLayout.VERTICAL);
         LinearLayout head = new LinearLayout(c);
@@ -301,10 +306,16 @@ final class Ui {
         sb.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar s, int p, boolean user) {
                 v.setText((min + p) + suffix);
-                if (user) cb.on(min + p);
+                if (!user) return;
+                // клавиатура и TalkBack меняют значение без касания: каждый такой шаг — отдельное движение
+                boolean single = !touching;
+                if (single && onStart != null) onStart.run();
+                cb.on(min + p);
+                if (single && onStop != null) onStop.run();
             }
-            @Override public void onStartTrackingTouch(SeekBar s) { }
-            @Override public void onStopTrackingTouch(SeekBar s) { }
+            private boolean touching;
+            @Override public void onStartTrackingTouch(SeekBar s) { touching = true; if (onStart != null) onStart.run(); }
+            @Override public void onStopTrackingTouch(SeekBar s) { touching = false; if (onStop != null) onStop.run(); }
         });
         l.addView(head);
         l.addView(sb, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));

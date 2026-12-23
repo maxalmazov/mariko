@@ -1631,6 +1631,8 @@ public class EditorActivity extends Activity {
         onClipsChanged();
         syncActive(true);
         updateUndoUi();
+        // открытая панель показывает значения из проекта — собираем её заново (вкладку «Видео» обновил onClipsChanged)
+        if ("text".equals(panel) || "overlay".equals(panel)) showPanel(panel);
     }
 
     private void setSpeed(float v) {
@@ -2246,18 +2248,19 @@ public class EditorActivity extends Activity {
         scheduleAutosave();
     }
 
-    /** Меняет текст или оформление выбранного текста; push — один шаг отмены. */
-    private void editTitle(Sticker st, boolean push, java.util.function.Consumer<TextTitle> change) {
+    /** Меняет текст или оформление выбранного текста; push — один шаг отмены. @return false, если ничего не изменилось */
+    private boolean editTitle(Sticker st, boolean push, java.util.function.Consumer<TextTitle> change) {
         TextTitle t = TextTitle.parse(st.key);
         change.accept(t);
         String k = t.key();
-        if (k.equals(st.key)) return;
+        if (k.equals(st.key)) return false;
         if (push) Project.push();
         st.key = k;
         updateUndoUi();
         timeline.invalidate();
         updateStageStickers();
         scheduleAutosave();
+        return true;
     }
 
     private View buildTextPanel() {
@@ -2314,8 +2317,7 @@ public class EditorActivity extends Activity {
             @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
             @Override public void afterTextChanged(android.text.Editable s) {
                 final String v = s.toString();
-                editTitle(st, !textPushed, x -> x.text = v);
-                textPushed = true;
+                if (editTitle(st, !textPushed, x -> x.text = v)) textPushed = true;
             }
         });
         col.addView(et, Ui.lp(this, -1, -2, 0, 8, 0, 0));
@@ -2396,9 +2398,10 @@ public class EditorActivity extends Activity {
             }));
         }
         col.addView(section("Фон"));
-        col.addView(Ui.slider(this, "Плотность фона", 0, 100, t.boxOpacity, "%", v -> {
-            editTitle(st, !textPushed, x -> x.boxOpacity = v);
-            textPushed = true;
+        // каждое движение ползунка — свой шаг отмены, отдельно от набора текста
+        final Runnable newStep = () -> textPushed = false;
+        col.addView(Ui.slider(this, "Плотность фона", 0, 100, t.boxOpacity, "%", newStep, newStep, v -> {
+            if (editTitle(st, !textPushed, x -> x.boxOpacity = v)) textPushed = true;
         }), Ui.lp(this, -1, -2, 0, 2, 0, 0));
         col.addView(Ui.swatches(this, t.boxColor, c -> {
             editTitle(st, true, x -> { x.boxColor = c; if (x.boxOpacity == 0) x.boxOpacity = 70; });
@@ -2417,14 +2420,14 @@ public class EditorActivity extends Activity {
                 showPanel("text");
             });
         }), Ui.lp(this, -1, -2, 0, 4, 0, 0));
-        col.addView(Ui.slider(this, "Размер", 8, 100, Math.round(st.scale * 100), "%", v -> {
+        col.addView(Ui.slider(this, "Размер", 8, 100, Math.round(st.scale * 100), "%", newStep, newStep, v -> {
             if (!textPushed) { Project.push(); textPushed = true; updateUndoUi(); }
             st.scale = v / 100f;
             if (!st.keys.isEmpty()) st.setKey(posUs - st.startUs);
             updateStageStickers();
             scheduleAutosave();
         }), Ui.lp(this, -1, -2, 0, 6, 0, 0));
-        col.addView(Ui.slider(this, "Прозрачность", 10, 100, Math.round(st.alpha * 100), "%", v -> {
+        col.addView(Ui.slider(this, "Прозрачность", 10, 100, Math.round(st.alpha * 100), "%", newStep, newStep, v -> {
             if (!textPushed) { Project.push(); textPushed = true; updateUndoUi(); }
             st.alpha = v / 100f;
             if (!st.keys.isEmpty()) st.setKey(posUs - st.startUs);
@@ -2786,6 +2789,7 @@ public class EditorActivity extends Activity {
         if (StickerStore.isOverlay(st.key)) {
             String[] nm = {"Прямоуг.", "Скруглённое", "Круг"};
             col.addView(Ui.segmented(this, nm, StickerStore.overlayShape(st.key), qq -> {
+                if (qq == StickerStore.overlayShape(st.key)) return;   // та же форма — шаг отмены не нужен
                 Project.push();
                 st.key = StickerStore.overlayKey(StickerStore.overlayId(st.key), qq);
                 afterStickerEdit();
