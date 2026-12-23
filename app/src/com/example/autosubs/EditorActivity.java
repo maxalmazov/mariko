@@ -59,7 +59,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public class EditorActivity extends Activity {
-    private static final int REQ_VIDEO = 1, REQ_MUSIC = 2, REQ_SAVE_VIDEO = 3, REQ_SAVE_SRT = 4, REQ_FONT = 5, REQ_MODEL = 6, REQ_STICKER = 7, REQ_PERM = 8, REQ_IMPORT_SRT = 10, REQ_OVERLAY = 13, REQ_PHOTO = 14;
+    static final int REQ_VIDEO = 1, REQ_MUSIC = 2, REQ_SAVE_VIDEO = 3, REQ_SAVE_SRT = 4, REQ_FONT = 5, REQ_MODEL = 6, REQ_STICKER = 7, REQ_PERM = 8, REQ_IMPORT_SRT = 10, REQ_OVERLAY = 13, REQ_PHOTO = 14;
     private static final String[][] FONTS = {
             {"Montserrat", "asset:fonts/Montserrat-ExtraBold.ttf"}, {"Inter", "asset:fonts/Inter-ExtraBold.ttf"},
             {"Manrope", "asset:fonts/Manrope-ExtraBold.ttf"}, {"Golos", "asset:fonts/GolosText-ExtraBold.ttf"},
@@ -81,7 +81,7 @@ public class EditorActivity extends Activity {
     /** Признак уничтоженного экрана: фоновые задачи после этого ничего не делают с его интерфейсом. */
     private volatile boolean destroyed;
     /** Все обратные вызовы фоновых задач идут через этот обработчик; после onDestroy они отбрасываются. */
-    private final Handler ui = new Handler(Looper.getMainLooper()) {
+    final Handler ui = new Handler(Looper.getMainLooper()) {
         @Override public void dispatchMessage(android.os.Message m) {
             // После закрытия экрана сообщения выполняются, только пока идёт фоновая работа:
             // она должна дойти до конца (сохранить видео, записать субтитры в проект, снять WakeLock).
@@ -96,14 +96,15 @@ public class EditorActivity extends Activity {
     private final ExecutorService pool = Executors.newSingleThreadExecutor();
 
     private StageView stage;
-    private TimelineView timeline;
+    TimelineView timeline;
     private FrameLayout bottomHost;
     private View emptyState;
     private ImageView playBtn;
     private TextView timeLabel, aspectChip;
-    private PlayerController player;
+    PlayerController player;
     /** Обработанный звук для просмотра. */
     SoundPrep soundPrep;
+    private final SoundPanel soundPanel = new SoundPanel(this);
     private TextView soundNote;
     private StyleSettings style;
     private AppPrefs app;
@@ -114,7 +115,7 @@ public class EditorActivity extends Activity {
     private GlPreview glPrev;
     private boolean glFailed;
     private int lastFilterKey = -1;
-    private AudioItem selAudio;
+    AudioItem selAudio;
     private Sticker selSticker;
     private int stickerPack = 0;
     private int stickerTab = 0;
@@ -124,14 +125,14 @@ public class EditorActivity extends Activity {
     private int filterTab = 0;
     private boolean filterAll = false;
     // запись голоса
-    private android.media.MediaRecorder recorder;
+    android.media.MediaRecorder recorder;
     private File recFile;
-    private boolean recPaused;
+    boolean recPaused;
     private long recStartPos, recAccumMs, recSegStart;
     private int recCounter = 0;
-    private TextView recTimeView;
+    TextView recTimeView;
 
-    private long posUs;
+    long posUs;
     private Cue activeCue;
     private String panel;          // null — главная панель инструментов
     private int styleTab = 0;
@@ -855,7 +856,7 @@ public class EditorActivity extends Activity {
 
     private final Runnable autosave = () -> Drafts.save(this, posUs);
 
-    private void scheduleAutosave() {
+    void scheduleAutosave() {
         ui.removeCallbacks(autosave);
         ui.postDelayed(autosave, 2500);
     }
@@ -983,7 +984,7 @@ public class EditorActivity extends Activity {
         }
     }
 
-    private long total() {
+    long total() {
         long t = 0;
         for (Clip c : Project.clips) t += c.durationUs;
         return t;
@@ -1078,7 +1079,7 @@ public class EditorActivity extends Activity {
         stage.ov.setTransition(t[0], Trans.ease(t[1]));
     }
 
-    private void syncActive(boolean force) {
+    void syncActive(boolean force) {
         Project.Ctx cx = Project.clips.isEmpty() ? null : Project.ctxAt(posUs);
         Cue q = cx == null ? null : cx.cue;
         activeCtx = cx;
@@ -1128,7 +1129,7 @@ public class EditorActivity extends Activity {
 
     private int themeAtCreate;
 
-    private void onClipsChanged() {
+    void onClipsChanged() {
         // раскадровки старых файлов (другой проект, удалённые части) больше не нужны
         java.util.HashSet<String> live = new java.util.HashSet<>();
         for (Clip c : Project.clips) if (c.uri != null && !c.photo) live.add(c.uri.toString());
@@ -1250,7 +1251,7 @@ public class EditorActivity extends Activity {
         }
     }
 
-    private TextView section(String t) {
+    TextView section(String t) {
         TextView v = Ui.text(this, t.toUpperCase(Locale.ROOT), 11, Ui.TEXT2, true);
         v.setLetterSpacing(0.08f);
         v.setPadding(0, Ui.dp(this, 12), 0, Ui.dp(this, 4));
@@ -1260,7 +1261,7 @@ public class EditorActivity extends Activity {
     private CappedScroll curScroll;
     private String curScrollPanel;
 
-    private void showPanel(String name) {
+    void showPanel(String name) {
         // Панель перестраивается при каждом нажатии: запоминаем прокрутку, чтобы страница не прыгала вверх
         final int keepY = (!forceTop && curScroll != null && name.equals(curScrollPanel) && bottomHost.getChildCount() > 0) ? curScroll.getScrollY() : 0;
         forceTop = false;
@@ -1278,7 +1279,7 @@ public class EditorActivity extends Activity {
             case "text": title = "Текст"; content = buildTextPanel(); break;
             case "overlay": title = "Наложение"; content = buildOverlayPanel(); break;
             case "filters": title = "Фильтры"; content = buildFiltersPanel(); break;
-            default: title = "Звук"; content = buildSoundPanel(); break;
+            default: title = "Звук"; content = soundPanel.build(); break;
         }
         LinearLayout l = new LinearLayout(this);
         l.setOrientation(LinearLayout.VERTICAL);
@@ -1800,7 +1801,7 @@ public class EditorActivity extends Activity {
 
     private ImageView redoBtn;
 
-    private void updateUndoUi() {
+    void updateUndoUi() {
         if (undoBtn == null) return;
         undoBtn.setAlpha(Project.canUndo() ? 1f : 0.3f);
         undoBtn.setEnabled(Project.canUndo());
@@ -1835,13 +1836,13 @@ public class EditorActivity extends Activity {
         else if ("style".equals(panel)) renderStyleTab();
     }
 
-    private void endSettingsGesture() {
+    void endSettingsGesture() {
         Project.endGesture();
         updateUndoUi();
     }
 
     /** Ползунок настройки проекта: одно движение — один шаг отмены, без изменения шага нет. */
-    private View projectSlider(String title, int min, int max, String suffix, java.util.function.IntSupplier get, Ui.IntCb set) {
+    View projectSlider(String title, int min, int max, String suffix, java.util.function.IntSupplier get, Ui.IntCb set) {
         return Ui.slider(this, title, min, max, get.getAsInt(), suffix, Project::beginGesture, this::endSettingsGesture, v -> {
             if (v == get.getAsInt()) return;
             Project.gestureStep();
@@ -1895,7 +1896,7 @@ public class EditorActivity extends Activity {
     }
 
     /** Режет дорожку под линией на две. У повторяемой режется только первый проход, повтор выключается. */
-    private void splitTrack(AudioItem a) {
+    void splitTrack(AudioItem a) {
         long local = posUs - a.startUs;
         if (local < TrackTrim.MIN_US || local > a.durUs - TrackTrim.MIN_US) {
             Toast.makeText(this, "Поставьте линию внутри дорожки, не у самого края", Toast.LENGTH_SHORT).show();
@@ -1910,7 +1911,7 @@ public class EditorActivity extends Activity {
         showPanel("sound");
     }
 
-    private void duplicateTrack(AudioItem a) {
+    void duplicateTrack(AudioItem a) {
         player.pause();
         Project.push();
         AudioItem n = Duplicates.track(a, total());
@@ -2041,189 +2042,7 @@ public class EditorActivity extends Activity {
     }
 
     // ------------------------------------------------------------------ Звук
-    private View buildSoundPanel() {
-        if (selAudio != null && selAudio.video) selAudio = null;
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        if (recorder != null) {
-            col.addView(Ui.text(this, recPaused ? "Запись на паузе" : "Идёт запись голоса…", 13, recPaused ? Ui.TEXT2 : Ui.ACCENT, true), Ui.lp(this, -2, -2, 0, 4, 0, 2));
-            recTimeView = Ui.text(this, Ui.fmtPrecise(recElapsedMs() * 1000L), 30, Ui.TEXT, true);
-            recTimeView.setTypeface(Ui.brandFont());
-            col.addView(recTimeView, Ui.lp(this, -2, -2, 0, 0, 0, 6));
-            LinearLayout r = new LinearLayout(this);
-            r.addView(Ui.actionChip(this, recPaused ? R.drawable.ic_record : R.drawable.ic_pause, recPaused ? "Продолжить" : "Пауза", false, v -> {
-                if (recPaused) resumeRecording(); else pauseRecording();
-                showPanel("sound");
-            }));
-            r.addView(Ui.actionChip(this, R.drawable.ic_stop, "Готово", false, v -> {
-                stopRecording();
-                showPanel("sound");
-            }), Ui.lp(this, -2, -2, 8, 0, 0, 0));
-            r.addView(Ui.actionChip(this, R.drawable.ic_close, "Отмена", true, v -> {
-                abortRecording();
-                showPanel("sound");
-            }), Ui.lp(this, -2, -2, 8, 0, 0, 0));
-            col.addView(r);
-            col.addView(Ui.text(this, "Видео идёт без звука, чтобы микрофон его не записал. Запись начнётся с места, где стояла линия.", 11, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 8, 0, 0));
-            ui.removeCallbacks(recTick);
-            ui.post(recTick);
-            return col;
-        }
-        col.addView(section("Добавить"));
-        col.addView(tiles(bigAction(R.drawable.ic_music, "Музыка из файла", false, v -> {
-            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("audio/*");
-            startActivityForResult(i, REQ_MUSIC);
-        }), bigAction(R.drawable.ic_mic, "Записать голос", false, v -> startRecordingFlow())));
-        col.addView(section("Звук самого видео"));
-        col.addView(projectSlider("Громкость", 0, 200, "%", () -> Project.origVolPct, v -> {
-            Project.origVolPct = v;
-            player.setVolumes(Project.origVolPct);
-        }));
-        buildVolumeKeys(col, Project.videoSound, "Точки громкости звука видео");
-        // приглушение музыки под речь: пресеты, дальше — тонкая настройка
-        exportTiles(col, "Музыка под речью", Ducking.PRESET_NAMES, new String[]{"как есть", "−3 дБ", "−7 дБ", "−13 дБ"}, Project.duckPreset, k -> {
-            int pct = Ducking.PRESET_LEVEL[k];
-            int at = k > 0 ? Ducking.PRESET_ATTACK_MS[k] : Project.duckAttackMs, rl = k > 0 ? Ducking.PRESET_RELEASE_MS[k] : Project.duckReleaseMs;
-            if (k == Project.duckPreset && pct == Project.duckPct && at == Project.duckAttackMs && rl == Project.duckReleaseMs) return;
-            Project.push();
-            Project.duckPreset = k;
-            Project.duckPct = pct;
-            Project.duckAttackMs = at;
-            Project.duckReleaseMs = rl;
-            updateUndoUi();
-            player.refreshDucking();
-            scheduleAutosave();
-            showPanel("sound");
-        });
-        if (Project.duckPreset > 0) {
-            col.addView(Ui.text(this, "Речь берётся из субтитров видео и дорожек голоса. Работает и в предпросмотре, и в готовом видео.", 11, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 6, 0, 0));
-            col.addView(projectSlider("Уровень музыки под речью", 5, 95, "%", () -> Project.duckPct, v -> {
-                Project.duckPct = v;
-                player.refreshDucking();
-            }), Ui.lp(this, -1, -2, 0, 4, 0, 0));
-            col.addView(projectSlider("Опускание перед речью", 50, 1000, " мс", () -> Project.duckAttackMs, v -> {
-                Project.duckAttackMs = v;
-                player.refreshDucking();
-            }), Ui.lp(this, -1, -2, 0, 2, 0, 0));
-            col.addView(projectSlider("Возврат после речи", 100, 2000, " мс", () -> Project.duckReleaseMs, v -> {
-                Project.duckReleaseMs = v;
-                player.refreshDucking();
-            }), Ui.lp(this, -1, -2, 0, 2, 0, 0));
-        }
-        col.addView(fxButton("Обработка звука видео", Project.clips.isEmpty() ? 0 : Project.clips.get(0).fx, v -> {
-            Project.push();
-            for (Clip c : Project.clips) c.fx = v;
-            updateUndoUi();
-            soundPrep.refresh();
-            scheduleAutosave();
-            showPanel("sound");
-        }), Ui.lp(this, -1, -2, 0, 6, 0, 0));
-        if (Project.audios.isEmpty()) {
-            col.addView(Ui.text(this, "Добавленные дорожки появятся на таймлайне под видео. Чтобы подвинуть дорожку, нажмите на неё, подержите и тяните.", 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 10, 0, 0));
-            return col;
-        }
-        col.addView(section("Дорожки"));
-        for (final AudioItem x : Project.audios) {
-            if (x.video) continue;
-            col.addView(trackCard(x), Ui.lp(this, -1, -2, 0, 6, 0, 0));
-        }
-        final AudioItem a = selAudio;
-        if (a == null) {
-            col.addView(Ui.text(this, "Выберите дорожку, чтобы настроить её.", 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 8, 0, 0));
-            return col;
-        }
-        col.addView(section("Выбрана: " + shortName(a.name)));
-        col.addView(Ui.slider(this, "Громкость дорожки", 0, 200, a.volPct, "%", v -> {
-            a.volPct = v;
-            player.setVolumes(Project.origVolPct);
-        }), Ui.lp(this, -1, -2, 0, 4, 0, 0));
-        final long[] FADES = {0, 500_000, 1_000_000, 2_000_000, 3_000_000};
-        final String[] FN = {"Нет", "0,5 с", "1 с", "2 с", "3 с"};
-        exportTiles(col, "Плавное появление", FN, null, fadeIdx(FADES, a.fadeInUs), k -> {
-            Project.push();
-            a.fadeInUs = FADES[k];
-            updateUndoUi();
-            timeline.invalidate();
-            showPanel("sound");
-        });
-        exportTiles(col, "Плавное затухание", FN, null, fadeIdx(FADES, a.fadeOutUs), k -> {
-            Project.push();
-            a.fadeOutUs = FADES[k];
-            updateUndoUi();
-            timeline.invalidate();
-            showPanel("sound");
-        });
-        buildVolumeKeys(col, a);
-        col.addView(fxButton("Обработка звука дорожки", a.fx, v -> {
-            Project.push();
-            a.fx = v;
-            updateUndoUi();
-            soundPrep.refresh();
-            scheduleAutosave();
-            showPanel("sound");
-        }), Ui.lp(this, -1, -2, 0, 6, 0, 0));
-        col.addView(Ui.switchRow(this, "Выключать звук видео", "Пока играет эта дорожка", a.muteVideo, on -> {
-            Project.push();
-            a.muteVideo = on;
-            updateUndoUi();
-            timeline.invalidate();
-            showPanel("sound");
-        }), Ui.lp(this, -1, -2, 0, 6, 0, 0));
-        col.addView(Ui.switchRow(this, "Повторять до конца видео", "После окончания дорожки", a.loop, on -> {
-            Project.push();
-            a.loop = on;
-            updateUndoUi();
-            timeline.refreshLanes();
-            showPanel("sound");
-        }), Ui.lp(this, -1, -2, 0, 4, 0, 0));
-        col.addView(Ui.text(this, a.loop ? "Дорожка зацикливается до конца видео."
-                : (a.muteVideo ? "Пока дорожка играет, звук видео выключен; когда она закончится, звук видео включится."
-                : "Дорожка играет поверх звука видео и один раз."), 11, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 4, 0, 0));
-        col.addView(tiles(bigAction(R.drawable.ic_cut, "Разрезать", false, v -> splitTrack(a)), bigAction(R.drawable.ic_back, "Начать с линии", false, v -> {
-            Project.push();
-            a.startUs = Math.min(posUs, Math.max(0, total() - 200000));
-            updateUndoUi();
-            timeline.invalidate();
-            showPanel("sound");
-        }), bigAction(R.drawable.ic_overlay, "Копия", false, v -> duplicateTrack(a)), bigAction(R.drawable.ic_delete, "Удалить", true, v -> {
-            Project.push();
-            Project.audios.remove(a);
-            selAudio = null;
-            onClipsChanged();
-            showPanel("sound");
-        })), Ui.lp(this, -1, -2, 0, 10, 0, 0));
-
-        col.addView(section("Субтитры дорожки"));
-        View recBtn = bigAction(R.drawable.ic_mic, a.cues.isEmpty() ? "Создать по речи" : "Создать заново", false, v -> recognizeAudio(a));
-        if (a.cues.isEmpty()) col.addView(recBtn);
-        else col.addView(tiles(recBtn, bigAction(R.drawable.ic_close, "Убрать", true, v -> {
-            Project.push();
-            a.cues.clear();
-            updateUndoUi();
-            timeline.invalidate();
-            syncActive(true);
-            showPanel("sound");
-        })));
-        if (!a.cues.isEmpty()) {
-            col.addView(Ui.text(this, "Там, где звучит эта дорожка, показывать субтитры:", 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 8, 0, 4));
-            col.addView(Ui.segmented(this, new String[]{"Дорожки", "Видео"}, a.subs ? 0 : 1, k -> setSubSource(a, k == 0)));
-            col.addView(Ui.text(this, a.subs ? "Субтитры видео в этих местах скрыты. Править текст — вкладка «Субтитры»."
-                    : "Субтитры дорожки сохранены, но сейчас показываются субтитры видео.", 11, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 4, 0, 0));
-        }
-        return col;
-    }
-
-    private void setSubSource(AudioItem a, boolean own) {
-        if (a.subs == own) return;
-        Project.push();
-        a.subs = own;
-        updateUndoUi();
-        timeline.invalidate();
-        syncActive(true);
-        showPanel("sound");
-    }
-
-    private void recognizeAudio(final AudioItem a) {
+    void recognizeAudio(final AudioItem a) {
         if (offerModel(() -> doRecognizeAudio(a))) return;
         doRecognizeAudio(a);
     }
@@ -2260,7 +2079,7 @@ public class EditorActivity extends Activity {
         });
     }
 
-    private String shortName(String n) {
+    String shortName(String n) {
         if (n == null) return "";
         return n.length() > 18 ? n.substring(0, 17) + "…" : n;
     }
@@ -2299,7 +2118,7 @@ public class EditorActivity extends Activity {
     }
 
     // ---- запись голоса
-    private final Runnable recTick = new Runnable() {
+    final Runnable recTick = new Runnable() {
         @Override public void run() {
             if (recorder == null || !"sound".equals(panel)) return;
             if (recTimeView != null) recTimeView.setText(Ui.fmtPrecise(recElapsedMs() * 1000L));
@@ -2307,11 +2126,11 @@ public class EditorActivity extends Activity {
         }
     };
 
-    private long recElapsedMs() {
+    long recElapsedMs() {
         return recAccumMs + (recorder != null && !recPaused ? android.os.SystemClock.elapsedRealtime() - recSegStart : 0);
     }
 
-    private void startRecordingFlow() {
+    void startRecordingFlow() {
         if (Project.clips.isEmpty()) {
             Toast.makeText(this, "Сначала добавьте видео", Toast.LENGTH_SHORT).show();
             return;
@@ -2365,7 +2184,7 @@ public class EditorActivity extends Activity {
         }
     }
 
-    private void pauseRecording() {
+    void pauseRecording() {
         if (recorder == null || recPaused) return;
         try {
             recorder.pause();
@@ -2377,7 +2196,7 @@ public class EditorActivity extends Activity {
         }
     }
 
-    private void resumeRecording() {
+    void resumeRecording() {
         if (recorder == null || !recPaused) return;
         try {
             recorder.resume();
@@ -2392,7 +2211,7 @@ public class EditorActivity extends Activity {
         }
     }
 
-    private void stopRecording() {
+    void stopRecording() {
         if (recorder == null) return;
         long elapsed = recElapsedMs();
         File f = recFile;
@@ -2415,7 +2234,7 @@ public class EditorActivity extends Activity {
         }
     }
 
-    private void abortRecording() {
+    void abortRecording() {
         if (recorder == null) return;
         try { recorder.stop(); } catch (Throwable ignored) { }
         try { recorder.release(); } catch (Throwable ignored) { }
@@ -3726,7 +3545,7 @@ public class EditorActivity extends Activity {
     private LinearLayout timingCard;
 
     /** Ряд равных крупных плиток-действий. */
-    private View tiles(View... vs) {
+    View tiles(View... vs) {
         LinearLayout r = new LinearLayout(this);
         // без выравнивания по базовой линии: иначе плитка с подписью в две строки «съезжает» вниз
         r.setBaselineAligned(false);
@@ -3735,7 +3554,7 @@ public class EditorActivity extends Activity {
         return r;
     }
 
-    private View bigAction(int icon, String label, boolean danger, View.OnClickListener l) {
+    View bigAction(int icon, String label, boolean danger, View.OnClickListener l) {
         LinearLayout b = new LinearLayout(this);
         b.setOrientation(LinearLayout.VERTICAL);
         b.setGravity(Gravity.CENTER);
@@ -3844,26 +3663,6 @@ public class EditorActivity extends Activity {
         Toast.makeText(this, SpeedRamp.NAMES[preset] + ": часть разделена на " + parts.size() + " кусков с плавной скоростью", Toast.LENGTH_LONG).show();
     }
 
-    /** Кнопка «Обработка звука»: показывает текущий режим, по нажатию открывает шторку. */
-    private View fxButton(String title, int cur, Ui.IntCb cb) {
-        final String[] sb = {"Как есть", "Убирает гул и шум", "Ровная громкость без провалов", "Плотнее низкие частоты", "Чище верхние частоты"};
-        final int[] ic = {R.drawable.ic_close, R.drawable.ic_mic, R.drawable.ic_volume, R.drawable.ic_music, R.drawable.ic_style};
-        LinearLayout row = new LinearLayout(this);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(Ui.dp(this, 60));
-        row.setBackground(Ui.ripple(this, Ui.SURFACE2, 16));
-        row.setPadding(Ui.dp(this, 14), Ui.dp(this, 8), Ui.dp(this, 14), Ui.dp(this, 8));
-        row.addView(Ui.icon(this, R.drawable.ic_volume, 24, Ui.ACCENT), Ui.lp(this, Ui.dp(this, 24), Ui.dp(this, 24), 0, 0, 14, 0));
-        LinearLayout tx = new LinearLayout(this);
-        tx.setOrientation(LinearLayout.VERTICAL);
-        tx.addView(Ui.text(this, title, 15, Ui.TEXT, true));
-        tx.addView(Ui.text(this, AudioFx.NAMES[cur], 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 2, 0, 0));
-        row.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
-        row.addView(Ui.icon(this, R.drawable.ic_forward, 20, Ui.TEXT2));
-        row.setOnClickListener(v -> Ui.sheet(this, "Обработка звука", ic, AudioFx.NAMES, sb, null, cur, cb));
-        return row;
-    }
-
     /** Карточка дорожки: выбранная подсвечена рамкой и галочкой. */
     private android.graphics.drawable.GradientDrawable cardBg(boolean sel) {
         android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
@@ -3907,7 +3706,7 @@ public class EditorActivity extends Activity {
         return row;
     }
 
-    private View trackCard(final AudioItem a) {
+    View trackCard(final AudioItem a) {
         boolean sel = a == selAudio;
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -5193,8 +4992,8 @@ public class EditorActivity extends Activity {
     }
 
     /** Компактные плитки выбора в окне сохранения. */
-    private void exportTiles(LinearLayout box, String title, String[] names, String[] subs, int sel, Ui.IntCb cb) {
-        box.addView(Ui.text(this, title, 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 10, 0, 6));
+    void exportTiles(LinearLayout box, String title, String[] names, String[] subs, int sel, Ui.IntCb cb) {
+        if (title != null) box.addView(Ui.text(this, title, 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 10, 0, 6));
         List<View> ts = new ArrayList<>();
         for (int i = 0; i < names.length; i++) {
             final int k = i;
@@ -5202,62 +5001,7 @@ public class EditorActivity extends Activity {
         }
         LinearLayout row = new LinearLayout(this);
         for (int i = 0; i < ts.size(); i++) row.addView(ts.get(i), Ui.lp(this, 0, -2, i == 0 ? 0 : 6, 0, 0, 0, 1f));
-        box.addView(row);
-    }
-
-    /** Допуск, в пределах которого точка громкости считается «под курсором». */
-    private static final long KEY_TOL_US = 150_000;
-    private boolean keyPushed;
-
-    /** Точки громкости дорожки: ставятся и меняются в месте курсора, линия видна на таймлайне. */
-    private void buildVolumeKeys(LinearLayout col, final AudioItem a) {
-        buildVolumeKeys(col, a, "Точки громкости");
-    }
-
-    private void buildVolumeKeys(LinearLayout col, final AudioItem a, String title) {
-        col.addView(section(title));
-        final long total = Project.total();
-        final long local = posUs - a.startUs;
-        boolean inside = posUs >= a.startUs && posUs < a.endUs(total);
-        keyPushed = false;
-        if (!inside) {
-            col.addView(Ui.text(this, "Поставьте курсор на дорожку, чтобы добавить точку. Точек: " + a.kfT.length + ".", 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 4, 0, 0));
-        } else {
-            final int near = a.keyNear(local, KEY_TOL_US);
-            int cur = Math.round(AudioItem.keyGain(a.kfT, a.kfV, local) * 100);
-            col.addView(Ui.slider(this, near >= 0 ? "Громкость в точке" : "Новая точка у курсора", 0, 100, cur, "%", v -> {
-                long here = posUs - a.startUs;   // курсор мог сдвинуться, пока панель открыта
-                if (posUs < a.startUs || posUs >= a.endUs(Project.total())) return;
-                if (!keyPushed) { Project.push(); keyPushed = true; updateUndoUi(); }
-                a.setKey(here, v, KEY_TOL_US);
-                timeline.invalidate();
-                scheduleAutosave();
-            }), Ui.lp(this, -1, -2, 0, 4, 0, 0));
-            LinearLayout row = new LinearLayout(this);
-            if (near >= 0) {
-                row.addView(Ui.actionChip(this, R.drawable.ic_delete, "Удалить точку", true, v -> {
-                    Project.push();
-                    a.removeKey(a.keyNear(posUs - a.startUs, KEY_TOL_US));
-                    updateUndoUi(); timeline.invalidate(); scheduleAutosave();
-                    showPanel("sound");
-                }), Ui.lp(this, -2, -2, 0, 0, 8, 0));
-            }
-            if (a.hasKeys()) {
-                row.addView(Ui.actionChip(this, R.drawable.ic_undo, "Убрать все (" + a.kfT.length + ")", false, v -> {
-                    Project.push();
-                    a.kfT = new long[0]; a.kfV = new int[0];
-                    updateUndoUi(); timeline.invalidate(); scheduleAutosave();
-                    showPanel("sound");
-                }));
-            }
-            if (row.getChildCount() > 0) col.addView(row, Ui.lp(this, -2, -2, 0, 6, 0, 0));
-        }
-        col.addView(Ui.text(this, "Сдвиньте курсор и поставьте ещё точку — громкость между точками меняется плавно. Точку на таймлайне можно тянуть пальцем: вбок — время, вверх-вниз — громкость.", 11, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 4, 0, 0));
-    }
-
-    private static int fadeIdx(long[] vals, long v) {
-        for (int i = 0; i < vals.length; i++) if (vals[i] == v) return i;
-        return 0;
+        box.addView(row, Ui.lp(this, -1, -2, 0, title == null ? 6 : 0, 0, 0));
     }
 
     private void startExport() {

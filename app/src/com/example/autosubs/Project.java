@@ -16,6 +16,11 @@ public final class Project {
      */
     public static final AudioItem videoSound = newVideoSound();
 
+    static boolean hasVideoSound() {
+        for (Clip c : clips) if (c.hasAudio && !c.photo) return true;
+        return false;
+    }
+
     private static AudioItem newVideoSound() {
         AudioItem a = new AudioItem();
         a.name = "Звук видео";
@@ -115,6 +120,7 @@ public final class Project {
         duckPct = 100; duckAttackMs = 180; duckReleaseMs = 450; duckPreset = 0;
         subMode = TimedText.BURNED; subLang = TimedText.LANGS[0];
         videoSound.kfT = new long[0]; videoSound.kfV = new int[0];
+        videoSound.eqLow = videoSound.eqMid = videoSound.eqHigh = 0;
         clips.clear();
         audios.clear();
         stickers.clear();
@@ -144,10 +150,14 @@ public final class Project {
         final List<AudioItem> audioRefs = new ArrayList<>();
         final List<Sticker> stickerRefs = new ArrayList<>();
         long[] vkT; int[] vkV;
+        int[] sound;
         int vol, duckPct, duckAttackMs, duckReleaseMs, duckPreset;
         StyleSettings style;
         int subMode; String subLang;
     }
+
+    /** Обработка звука видео, кроме готового набора: он хранится у частей. */
+    private static int[] soundSet() { return new int[]{videoSound.eqLow, videoSound.eqMid, videoSound.eqHigh}; }
 
     private static final ArrayDeque<Snap> undo = new ArrayDeque<>();
 
@@ -180,6 +190,7 @@ public final class Project {
         for (AudioItem a : audios) { sn.audioRefs.add(a); sn.audios.add(a.copy()); }
         for (Sticker s : stickers) { sn.stickerRefs.add(s); sn.stickers.add(s.copy()); }
         sn.vkT = videoSound.kfT.clone(); sn.vkV = videoSound.kfV.clone();
+        sn.sound = soundSet();
         sn.vol = origVolPct;
         sn.subMode = subMode; sn.subLang = subLang;
         sn.duckPct = duckPct; sn.duckAttackMs = duckAttackMs; sn.duckReleaseMs = duckReleaseMs; sn.duckPreset = duckPreset;
@@ -234,6 +245,7 @@ public final class Project {
         if (x.vol != y.vol || x.duckPct != y.duckPct || x.duckAttackMs != y.duckAttackMs || x.duckReleaseMs != y.duckReleaseMs || x.duckPreset != y.duckPreset) return false;
         if (x.subMode != y.subMode || !x.subLang.equals(y.subLang)) return false;
         if ((x.style == null) != (y.style == null) || (x.style != null && !x.style.same(y.style))) return false;
+        if (!Arrays.equals(x.sound, y.sound)) return false;
         if (!Arrays.equals(x.vkT, y.vkT) || !Arrays.equals(x.vkV, y.vkV)) return false;
         if (!x.audioRefs.equals(y.audioRefs) || !x.stickerRefs.equals(y.stickerRefs) || x.states.size() != y.states.size()) return false;
         for (int i = 0; i < x.states.size(); i++) {
@@ -264,6 +276,7 @@ public final class Project {
             clips.add(c);
         }
         videoSound.kfT = sn.vkT.clone(); videoSound.kfV = sn.vkV.clone();
+        videoSound.eqLow = sn.sound[0]; videoSound.eqMid = sn.sound[1]; videoSound.eqHigh = sn.sound[2];
         origVolPct = sn.vol;
         subMode = sn.subMode; subLang = sn.subLang;
         duckPct = sn.duckPct; duckAttackMs = sn.duckAttackMs; duckReleaseMs = sn.duckReleaseMs; duckPreset = sn.duckPreset;

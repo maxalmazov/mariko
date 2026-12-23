@@ -38,8 +38,8 @@ final class PreviewSound {
     /** Какие куски файлов где стоят: другой набор — готовое больше не подходит. */
     private static long cuts() {
         long h = 17;
-        for (Clip c : Project.clips) h = ((h * 31 + c.id) * 31 + c.srcStartUs) * 31 + c.durationUs + Float.floatToIntBits(c.speed) + c.fx;
-        for (AudioItem a : Project.audios) h = ((h * 31 + a.id) * 31 + a.inUs) * 31 + a.durUs + Float.floatToIntBits(a.speed) + a.fx;
+        for (Clip c : Project.clips) h = ((h * 31 + c.id) * 31 + c.srcStartUs) * 31 + c.durationUs + Float.floatToIntBits(c.speed) + SoundFx.of(c).key().hashCode();
+        for (AudioItem a : Project.audios) h = ((h * 31 + a.id) * 31 + a.inUs) * 31 + a.durUs + Float.floatToIntBits(a.speed) + SoundFx.of(a).key().hashCode();
         return h;
     }
 

@@ -107,7 +107,7 @@ final class SoundStore {
         Use u = new Use();
         u.item = item;
         u.uri = uri;
-        u.fx = need == Need.RAW ? new SoundFx(0) : fx;
+        u.fx = need == Need.RAW ? SoundFx.NONE : fx;
         u.from = from;
         u.to = from + span;
         u.dur = dur;
@@ -117,10 +117,12 @@ final class SoundStore {
     }
 
     /** Собирает то, что уже лежит на диске. Ничего не считает — можно звать с главного потока. */
-    Ready ready(List<Clip> clips, List<AudioItem> audios, Need need) {
+    Ready ready(List<Clip> clips, List<AudioItem> audios, Need need) { return collect(uses(clips, audios, need)); }
+
+    private Ready collect(List<Use> us) {
         Ready r = new Ready();
         Map<Group, File> found = new HashMap<>();
-        for (Use u : uses(clips, audios, need)) {
+        for (Use u : us) {
             if (mute.contains(u.uri.toString())) continue;
             if (!found.containsKey(u.g)) found.put(u.g, cache.find(u.g.key(), u.g.fromMs(), u.g.toMs()));
             File f = found.get(u.g);
@@ -188,7 +190,7 @@ final class SoundStore {
             }
         }
         cache.trim(keep, 0);
-        return ready(clips, audios, need);
+        return collect(us);   // по тем же настройкам, что были в начале: проект за это время могли изменить
     }
 
     private File make(Group g, Set<File> keep, Cancel cancel, Part part) throws Exception {

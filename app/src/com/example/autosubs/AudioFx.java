@@ -46,6 +46,15 @@ public final class AudioFx {
             return shelf(f, gDb, true);
         }
 
+        /** Полоса вокруг частоты f. */
+        static Bi peak(double f, double gDb, double q) {
+            Bi o = new Bi();
+            double A = Math.pow(10, gDb / 40), w = 2 * Math.PI * f / SR, c = Math.cos(w), al = Math.sin(w) / (2 * q), a0 = 1 + al / A;
+            o.b0 = (1 + al * A) / a0; o.b1 = -2 * c / a0; o.b2 = (1 - al * A) / a0;
+            o.a1 = -2 * c / a0; o.a2 = (1 - al / A) / a0;
+            return o;
+        }
+
         private static Bi shelf(double f, double gDb, boolean high) {
             Bi o = new Bi();
             double A = Math.pow(10, gDb / 40), w = 2 * Math.PI * f / SR, c = Math.cos(w), s = Math.sin(w);
@@ -91,7 +100,7 @@ public final class AudioFx {
         double gate = Math.min(loud - 25.0, floor + 10.0);   // ниже этого уровня — шум между словами
         // целевая громкость «речи» около −18 дБ (по 90-му процентилю уровня 20-мс окон), ограничение усиления
         double gainDb = (fx == 1 || fx == 2) ? Math.max(-6.0, Math.min(18.0, -17.0 - loud)) : Math.max(-3.0, Math.min(8.0, -17.0 - loud));
-        double gain = Math.pow(10, gainDb / 20);
+        double gain = fx > 0 ? Math.pow(10, gainDb / 20) : 1;
 
         Bi[] hp = new Bi[2], eq = new Bi[2];
         for (int c = 0; c < 2; c++) {
@@ -100,6 +109,8 @@ public final class AudioFx {
             if (fx == 4) eq[c] = Bi.highshelf(4000, 5);
         }
         boolean useGate = fx == 1;
+        Bi[][] tone = {set.eq(), set.eq()};
+        final boolean extra = tone[0].length > 0;
         double env = 0, g = 1;
         final double atk = Math.exp(-1.0 / (0.005 * SR)), rel = Math.exp(-1.0 / (0.15 * SR));
         double gateLin = Math.pow(10, gate / 20.0) * 1.0;
@@ -128,7 +139,13 @@ public final class AudioFx {
                         g += (target - g) * (target < g ? 0.002 : 0.0006);
                         l *= g; r *= g;
                     }
-                    l = soft(l * gain); r = soft(r * gain);
+                    l *= gain; r *= gain;
+                    if (fx > 0) { l = soft(l); r = soft(r); }   // готовый набор звучит ровно как раньше, остальное — после него
+                    if (extra) {
+                        for (Bi q : tone[0]) l = q.p(l);
+                        for (Bi q : tone[1]) r = q.p(r);
+                        l = soft(l); r = soft(r);
+                    }
                     int il = (int) Math.round(l * 32767), ir = (int) Math.round(r * 32767);
                     ob[f * 4] = (byte) il; ob[f * 4 + 1] = (byte) (il >> 8);
                     ob[f * 4 + 2] = (byte) ir; ob[f * 4 + 3] = (byte) (ir >> 8);
