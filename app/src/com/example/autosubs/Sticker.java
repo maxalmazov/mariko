@@ -13,6 +13,9 @@ public class Sticker {
     public float rot = 0f;               // градусы
     public float alpha = 1f;             // прозрачность 0..1
     public int anim = 0;                 // см. StickerStore.anim
+    /** Надпись: как появляется и исчезает (см. TitleAnimation) и за сколько. У старых надписей — никак. */
+    public int appear = TitleAnimation.NONE;
+    public long appearUs = TitleAnimation.DEFAULT_US;
 
     /** Ключевой кадр: состояние стикера в момент t (от начала стикера). Между кадрами значения плавно меняются. */
     public static final class Key {
@@ -31,7 +34,7 @@ public class Sticker {
     public Sticker copy() {
         Sticker s = new Sticker();
         s.id = id; s.key = key; s.startUs = startUs; s.endUs = endUs;
-        s.cx = cx; s.cy = cy; s.scale = scale; s.rot = rot; s.alpha = alpha; s.anim = anim;
+        s.cx = cx; s.cy = cy; s.scale = scale; s.rot = rot; s.alpha = alpha; s.anim = anim; s.appear = appear; s.appearUs = appearUs;
         for (Key k : keys) s.keys.add(k.copy());
         return s;
     }
@@ -39,7 +42,7 @@ public class Sticker {
     /** Все изменяемые пользователем поля равны. */
     boolean same(Sticker o) {
         if (!key.equals(o.key) || startUs != o.startUs || endUs != o.endUs || cx != o.cx || cy != o.cy || scale != o.scale
-                || rot != o.rot || alpha != o.alpha || anim != o.anim || keys.size() != o.keys.size()) return false;
+                || rot != o.rot || alpha != o.alpha || anim != o.anim || appear != o.appear || appearUs != o.appearUs || keys.size() != o.keys.size()) return false;
         for (int i = 0; i < keys.size(); i++) {
             Key a = keys.get(i), b = o.keys.get(i);
             if (a.t != b.t || a.cx != b.cx || a.cy != b.cy || a.scale != b.scale || a.rot != b.rot || a.alpha != b.alpha) return false;

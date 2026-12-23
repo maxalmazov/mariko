@@ -234,7 +234,9 @@ public class StageView extends ViewGroup {
         public final java.util.List<Sticker> stickers = new java.util.ArrayList<>();
         public Sticker selSticker;
         public long timeUs;
-        private final float[] an = new float[4];
+        private final float[] an = new float[4], look = new float[3];
+        /** Видео стоит. */
+        boolean still = true;
         private long lastT = -1, lastChangeNs;
         private boolean liveDrawn;
         public void setTime(long t) {
@@ -307,11 +309,13 @@ public class StageView extends ViewGroup {
                 float sh = sw * b.getHeight() / Math.max(1f, b.getWidth());
                 StickerStore.anim(st.anim, timeUs - st.startUs, an);
                 cv.save();
-                cv.translate(st.cx * w + an[0] * sh, st.cy * h + an[1] * sh);
+                // надпись, которую правят на паузе, видна целиком: иначе в самом её начале править было бы нечего
+                TitleAnimation.look(st == selSticker && still ? TitleAnimation.NONE : st.appear, st.appearUs, timeUs - st.startUs, st.endUs - st.startUs, look);
+                cv.translate(st.cx * w + an[0] * sh, st.cy * h + an[1] * sh + look[2] * h);
                 cv.rotate(st.rot + an[3]);
-                cv.scale(an[2], an[2]);
+                cv.scale(an[2] * look[1], an[2] * look[1]);
                 RectF dst = new RectF(-sw / 2, -sh / 2, sw / 2, sh / 2);
-                stickerPaint.setAlpha(Math.round(255 * Math.max(0f, Math.min(1f, st.alpha))));
+                stickerPaint.setAlpha(Math.round(255 * Math.max(0f, Math.min(1f, st.alpha)) * look[0]));
                 cv.drawBitmap(b, null, dst, stickerPaint);
                 stickerPaint.setAlpha(255);
                 if (st == selSticker) {

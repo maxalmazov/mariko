@@ -601,7 +601,7 @@ public final class VideoExporter {
     private final java.util.HashMap<String, int[]> stkTex = new java.util.HashMap<>();
     private final java.util.HashMap<String, StickerStore.GifAnim> heldGifs = new java.util.HashMap<>();
     private final FloatBuffer stkPos = buf(new float[8]);
-    private final float[] anim4 = new float[4];
+    private final float[] anim4 = new float[4], title3 = new float[3];
 
     private void drawStickers(long globalUs) {
         float[] ev = new float[5];
@@ -656,10 +656,14 @@ public final class VideoExporter {
                 t[4] = px;
             }
             StickerStore.anim(st.anim, tl, anim4);
+            TitleAnimation.look(st.appear, st.appearUs, tl, st.endUs - st.startUs, title3);
+            if (title3[0] <= 0.001f) continue;
             float w = ev[2] * W * anim4[2], h = w * t[2] / t[1];
             double a = -Math.toRadians(ev[3] + anim4[3]);   // положительный угол — по часовой стрелке, как в предпросмотре
             float cs = (float) Math.cos(a), sn = (float) Math.sin(a);
-            float cx = ev[0] * W + anim4[0] * h, cy = ev[1] * H + anim4[1] * h;
+            float cx = ev[0] * W + anim4[0] * h, cy = ev[1] * H + anim4[1] * h + title3[2] * H;
+            w *= title3[1];
+            h *= title3[1];
             float[] lx = {-w / 2, w / 2, -w / 2, w / 2}, ly = {h / 2, h / 2, -h / 2, -h / 2};   // порядок: ЛВ ПВ ЛН ПН
             float[] o = new float[8];
             for (int i = 0; i < 4; i++) {
@@ -674,7 +678,7 @@ public final class VideoExporter {
             GLES20.glEnable(GLES20.GL_BLEND);
             GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA);
             GLES20.glUseProgram(sProg);
-            GLES20.glUniform1f(sAlpha, Math.max(0f, Math.min(1f, ev[4])));
+            GLES20.glUniform1f(sAlpha, Math.max(0f, Math.min(1f, ev[4])) * title3[0]);
             GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, t[0]);
             GLES20.glUniform1i(sSamp, 0);

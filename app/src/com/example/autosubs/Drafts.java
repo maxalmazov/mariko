@@ -338,6 +338,7 @@ public final class Drafts {
         for (Sticker s : sn.stickers) {
             JSONObject o = new JSONObject().put("key", s.key).put("s", s.startUs).put("e", s.endUs).put("cx", s.cx).put("cy", s.cy)
                     .put("sc", s.scale).put("rot", s.rot).put("al", s.alpha).put("anim", s.anim);
+            if (TextTitle.is(s.key)) o.put("app", s.appear).put("appUs", s.appearUs);
             JSONArray ks = new JSONArray();
             for (Sticker.Key k : s.keys) ks.put(new JSONObject().put("t", k.t).put("cx", k.cx).put("cy", k.cy).put("sc", k.scale).put("rot", k.rot).put("al", k.alpha));
             o.put("keys", ks);
@@ -602,6 +603,8 @@ public final class Drafts {
             s.rot = (float) o.optDouble("rot", 0);
             s.alpha = (float) o.optDouble("al", 1);
             s.anim = o.optInt("anim");
+            s.appear = Math.max(0, Math.min(TitleAnimation.POP, o.optInt("app", TitleAnimation.NONE)));   // до 4.9.21 не было
+            s.appearUs = Math.max(TitleAnimation.MIN_US, Math.min(TitleAnimation.MAX_US, o.optLong("appUs", TitleAnimation.DEFAULT_US)));
             JSONArray ks = o.optJSONArray("keys");
             if (ks != null) for (int k = 0; k < ks.length(); k++) {
                 JSONObject ko = ks.getJSONObject(k);

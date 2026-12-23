@@ -289,7 +289,7 @@ public final class Project {
         for (int i = 0; i < sn.stickerRefs.size(); i++) {
             Sticker s = sn.stickerRefs.get(i), o = sn.stickers.get(i);
             s.key = o.key;   // текст и оформление надписи, форма окошка
-            s.startUs = o.startUs; s.endUs = o.endUs; s.cx = o.cx; s.cy = o.cy; s.scale = o.scale; s.rot = o.rot; s.anim = o.anim; s.alpha = o.alpha;
+            s.startUs = o.startUs; s.endUs = o.endUs; s.cx = o.cx; s.cy = o.cy; s.scale = o.scale; s.rot = o.rot; s.anim = o.anim; s.appear = o.appear; s.appearUs = o.appearUs; s.alpha = o.alpha;
             s.keys.clear(); s.keys.addAll(o.keys);
             stickers.add(s);
         }

@@ -1128,6 +1128,8 @@ public class EditorActivity extends Activity {
         playBtn.setImageResource(p ? R.drawable.ic_pause : R.drawable.ic_play);
         playBtn.setContentDescription(p ? "Пауза" : "Воспроизвести");
         stage.setPlayBadge(!p && !Project.clips.isEmpty());
+        stage.ov.still = !p;
+        stage.ov.invalidate();
     }
 
     private int themeAtCreate;
@@ -2089,6 +2091,7 @@ public class EditorActivity extends Activity {
             if (TextTitle.is(o.key) && o.endUs > st.startUs && o.startUs < st.startUs + 3000000L) st.cy = Math.min(0.9f, Math.max(st.cy, o.cy + 0.12f));
         st.scale = 0.42f;
         st.anim = 0;
+        st.appear = TitleAnimation.FADE;
         Project.stickers.add(st);
         selSticker = st;
         selAudio = null;
@@ -2260,6 +2263,24 @@ public class EditorActivity extends Activity {
             showPanel("text");
         }), Ui.lp(this, -1, -2, 0, 6, 0, 0));
 
+        exportTiles(col, "Появление и исчезновение", TitleAnimation.NAMES, null, st.appear, k -> {
+            if (k == st.appear) return;
+            Project.push();
+            st.appear = k;
+            afterStickerEdit();
+            scheduleAutosave();
+        });
+        if (st.appear != TitleAnimation.NONE) {
+            col.addView(Ui.sliderFmt(this, "Длительность", 1, 20, Math.round(st.appearUs / 100_000f), v -> String.format(Locale.ROOT, "%.1f с", v / 10f).replace('.', ','),
+                    Project::beginGesture, this::endSettingsGesture, v -> {
+                        if (v * 100_000L == st.appearUs) return;
+                        Project.gestureStep();
+                        st.appearUs = v * 100_000L;
+                        updateUndoUi();
+                        scheduleAutosave();
+                    }), Ui.lp(this, -1, -2, 0, 6, 0, 0));
+            col.addView(Ui.text(this, "Видно при воспроизведении. На паузе выбранный текст показан целиком, чтобы его было удобно править.", 11, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 4, 0, 0));
+        }
         col.addView(section("Вид"));
         col.addView(settingRow(R.drawable.ic_sticker, "Анимация", StickerStore.ANIM_NAMES[st.anim], v -> {
             int[] ic = new int[StickerStore.ANIM_NAMES.length];
