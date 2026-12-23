@@ -67,8 +67,8 @@ keystore and its password: without them installed copies cannot be updated.
 ## Releases
 
 `VERSION` holds the version name, the version code (it must grow with every build) and the
-pre-release flag. Notes live in `docs/releases/<versionName>.md`. Pushing a tag `v<versionName>`
-runs `.github/workflows/release.yml`: it downloads the dependencies pinned in `ci/deps.sha256`
+pre-release flag. Notes live in `docs/releases/<versionName>.md`. Pushing a tag `v<versionName>`, or
+Actions → Release → Run workflow on `main`, runs `.github/workflows/release.yml`: it downloads the dependencies pinned in `ci/deps.sha256`
 (`ci/fetch-deps.sh`, also handy for a local checkout on Linux), builds, runs the tests, checks the
 signing certificate and publishes a GitHub release with the APK and its SHA-256.
 
