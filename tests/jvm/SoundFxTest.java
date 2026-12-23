@@ -46,12 +46,13 @@ public class SoundFxTest {
         return db(run((t, i) -> amp * Math.sin(2 * Math.PI * hz * t), 1, fx), 0.5, 1) - 10 * Math.log10(amp * amp / 2);
     }
 
-    static SoundFx eq(int l, int m, int h) { return new SoundFx(0, l, m, h); }
+    static SoundFx eq(int l, int m, int h) { return new SoundFx(0, l, m, h, 0); }
 
     static void near(double a, double b, double e, String m) { check(Math.abs(a - b) <= e, m + ": " + a + " instead of " + b); }
 
     public static void main(String[] a) throws Exception {
         equalizer();
+        noise();
         System.out.println("SoundFxTest ok: " + ok);
     }
 
@@ -73,6 +74,32 @@ public class SoundFxTest {
         check(SoundFx.EQ.length == SoundFx.EQ_NAMES.length && SoundFx.EQ[1][0] == -4 && SoundFx.EQ[4][0] == -8, "presets");
         // together with a preset: the preset first, exactly as alone, then the equalizer
         Wave w = (t, i) -> ((int) (t * 2) % 2 == 0 ? 0.1 : 0.002) * Math.sin(2 * Math.PI * 1200 * t);
-        near(db(run(w, 2, new SoundFx(2, 0, 6, 0)), 1.1, 1.4) - db(run(w, 2, new SoundFx(2, 0, 0, 0)), 1.1, 1.4), 6, 0.3, "adds to the preset");
+        near(db(run(w, 2, new SoundFx(2, 0, 6, 0, 0)), 1.1, 1.4) - db(run(w, 2, new SoundFx(2, 0, 0, 0, 0)), 1.1, 1.4), 6, 0.3, "adds to the preset");
+    }
+
+    static SoundFx nr(int pct) { return new SoundFx(0, 0, 0, 0, pct); }
+
+    static void noise() throws Exception {
+        final double[] hiss = new double[8 * RATE];
+        java.util.Random r = new java.util.Random(3);
+        for (int i = 0; i < hiss.length; i++) hiss[i] = r.nextGaussian();
+        // speech in every odd second (the gate closes 0.25 s per 9 dB, as on iOS), noise 40 dB, 30 dB and 26 dB below full scale
+        for (double floor : new double[]{0.003, 0.01, 0.025}) {
+            Wave w = (t, i) -> (t % 2 < 1 ? 0.35 * Math.sin(2 * Math.PI * 300 * t) : 0) + floor * hiss[i];
+            double[] full = run(w, 8, nr(100)), half = run(w, 8, nr(50)), none = run(w, 8, eq(0, 0, 1));
+            double was = db(none, 5.8, 5.98), said = db(none, 6.2, 6.8);
+            check(was - db(full, 5.8, 5.98) > 18, "noise " + floor + " falls by " + (was - db(full, 5.8, 5.98)));
+            double h = was - db(half, 5.8, 5.98);
+            check(h > 8 && h < 14, "half strength is about half: " + h);
+            near(db(full, 6.2, 6.8), said, 0.6, "speech stays, noise " + floor);
+        }
+        // quiet speech over quiet noise is still speech
+        Wave quiet = (t, i) -> (t % 2 < 1 ? 0.02 * Math.sin(2 * Math.PI * 300 * t) : 0) + 0.0008 * hiss[i];
+        near(db(run(quiet, 8, nr(100)), 6.2, 6.8), db(run(quiet, 8, eq(0, 0, 1)), 6.2, 6.8), 0.6, "quiet speech is not noise");
+        // loud steady sound from the first sample to the last
+        Wave steady = (t, i) -> 0.3 * Math.sin(2 * Math.PI * 200 * t) + 0.02 * hiss[i];
+        double[] m = run(steady, 8, nr(100));
+        for (int k = 0; k < 8; k++) near(db(m, k + 0.2, k + 0.9), -13.5, 0.5, "steady loud sound stays, second " + k);
+        check(nr(5).key().equals("p0e0,0,0n5") && !nr(5).neutral(), "own files for every setting");
     }
 }

@@ -120,7 +120,7 @@ public final class Project {
         duckPct = 100; duckAttackMs = 180; duckReleaseMs = 450; duckPreset = 0;
         subMode = TimedText.BURNED; subLang = TimedText.LANGS[0];
         videoSound.kfT = new long[0]; videoSound.kfV = new int[0];
-        videoSound.eqLow = videoSound.eqMid = videoSound.eqHigh = 0;
+        videoSound.eqLow = videoSound.eqMid = videoSound.eqHigh = videoSound.noise = 0;
         clips.clear();
         audios.clear();
         stickers.clear();
@@ -157,7 +157,7 @@ public final class Project {
     }
 
     /** Обработка звука видео, кроме готового набора: он хранится у частей. */
-    private static int[] soundSet() { return new int[]{videoSound.eqLow, videoSound.eqMid, videoSound.eqHigh}; }
+    private static int[] soundSet() { return new int[]{videoSound.eqLow, videoSound.eqMid, videoSound.eqHigh, videoSound.noise}; }
 
     private static final ArrayDeque<Snap> undo = new ArrayDeque<>();
 
@@ -276,7 +276,7 @@ public final class Project {
             clips.add(c);
         }
         videoSound.kfT = sn.vkT.clone(); videoSound.kfV = sn.vkV.clone();
-        videoSound.eqLow = sn.sound[0]; videoSound.eqMid = sn.sound[1]; videoSound.eqHigh = sn.sound[2];
+        videoSound.eqLow = sn.sound[0]; videoSound.eqMid = sn.sound[1]; videoSound.eqHigh = sn.sound[2]; videoSound.noise = sn.sound[3];
         origVolPct = sn.vol;
         subMode = sn.subMode; subLang = sn.subLang;
         duckPct = sn.duckPct; duckAttackMs = sn.duckAttackMs; duckReleaseMs = sn.duckReleaseMs; duckPreset = sn.duckPreset;

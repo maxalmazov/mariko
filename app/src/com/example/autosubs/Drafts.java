@@ -197,7 +197,7 @@ public final class Drafts {
         long posUs, savedAt;
         int vol, aspect, quality, fps;
         int[] duck;
-        int[] eq;   // эквалайзер звука видео
+        int[] eq;   // эквалайзер и шумоподавление звука видео
         long[] vkT; int[] vkV;   // точки громкости звука видео
         int subMode;
         String subLang;
@@ -219,13 +219,14 @@ public final class Drafts {
         return r;
     }
 
-    private static int[] eq(AudioItem a) { return new int[]{a.eqLow, a.eqMid, a.eqHigh}; }
+    private static int[] eq(AudioItem a) { return new int[]{a.eqLow, a.eqMid, a.eqHigh, a.noise}; }
 
-    /** В старых черновиках эквалайзера нет: остаётся ровный. */
+    /** В старых черновиках эквалайзера и шумоподавления нет: звук остаётся как был. */
     private static void readEq(JSONArray q, AudioItem a) {
         a.eqLow = q == null ? 0 : q.optInt(0);
         a.eqMid = q == null ? 0 : q.optInt(1);
         a.eqHigh = q == null ? 0 : q.optInt(2);
+        a.noise = q == null ? 0 : q.optInt(3);
     }
 
     static Snapshot snapshot(long posUs) {

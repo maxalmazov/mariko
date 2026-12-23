@@ -261,7 +261,7 @@ final class SoundPanel {
     /** «Точная настройка» эквалайзера открыта: остаётся открытой, пока панель пересобирается. */
     private boolean eqOpen;
 
-    /** Готовый набор, эквалайзер. s — звук видео целиком или дорожка: у обоих настройки лежат одинаково. */
+    /** Готовый набор, эквалайзер, шумоподавление. s — звук видео целиком или дорожка: у обоих настройки лежат одинаково. */
     private void processing(LinearLayout col, final AudioItem s, String title, final int fx, final Ui.IntCb setFx) {
         col.addView(fxButton(title, fx, v -> {
             if (v == fx) return;
@@ -296,6 +296,8 @@ final class SoundPanel {
             col.addView(slider("Средние, около 1200 Гц", -12, 12, 1, " дБ", () -> s.eqMid, v -> s.eqMid = v));
             col.addView(slider("Высокие, от 6000 Гц", -12, 12, 1, " дБ", () -> s.eqHigh, v -> s.eqHigh = v));
         }
+        col.addView(slider("Шумоподавление", 0, 100, 5, "%", () -> s.noise, v -> s.noise = v), Ui.lp(e, -1, -2, 0, 8, 0, 0));
+        col.addView(Ui.text(e, s.noise > 60 ? "Сильное шумоподавление может съедать тихие слова. Послушайте результат." : "Делает тише фон между словами. Сильные значения могут съедать тихие слова.", 11, s.noise > 60 ? Ui.ACCENT : Ui.TEXT2, false), Ui.lp(e, -1, -2, 0, 2, 0, 0));
     }
 
     /** Ползунок обработки: одно движение — один шаг отмены, пересчёт звука — когда палец отпущен. */

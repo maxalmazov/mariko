@@ -111,6 +111,12 @@ public final class AudioFx {
         boolean useGate = fx == 1;
         Bi[][] tone = {set.eq(), set.eq()};
         final boolean extra = tone[0].length > 0;
+        // шумоподавление: ворота, порог которых сам следит за уровнем фона
+        final boolean denoise = set.noise > 0;
+        final double depth = Math.pow(10, -24.0 * set.noise / 100 / 20);
+        final double nAtk = Math.exp(-1 / (0.005 * SR)), nRel = Math.exp(-1 / (0.25 * SR)), nGate = Math.exp(-1 / (0.03 * SR));
+        final double up = Math.exp(-1 / (5.0 * SR)), down = Math.exp(-1 / (0.05 * SR));
+        double nEnv = 0, nGain = 1, noise = noiseStart(s) * gain;
         double env = 0, g = 1;
         final double atk = Math.exp(-1.0 / (0.005 * SR)), rel = Math.exp(-1.0 / (0.15 * SR));
         double gateLin = Math.pow(10, gate / 20.0) * 1.0;
@@ -146,6 +152,15 @@ public final class AudioFx {
                         for (Bi q : tone[1]) r = q.p(r);
                         l = soft(l); r = soft(r);
                     }
+                    if (denoise) {
+                        double lvl = Math.max(Math.abs(l), Math.abs(r));
+                        nEnv = lvl > nEnv ? nAtk * nEnv + (1 - nAtk) * lvl : nRel * nEnv + (1 - nRel) * lvl;
+                        // фон быстро опускается к тихому и медленно растёт, только пока звук рядом с ним: громкое шумом не станет
+                        if (nEnv < noise) noise = Math.max(1e-5, down * noise + (1 - down) * nEnv);
+                        else if (nEnv < noise * 4) noise = up * noise + (1 - up) * nEnv;
+                        nGain = nGate * nGain + (1 - nGate) * (nEnv > noise * 3 ? 1 : depth);
+                        l *= nGain; r *= nGain;
+                    }
                     int il = (int) Math.round(l * 32767), ir = (int) Math.round(r * 32767);
                     ob[f * 4] = (byte) il; ob[f * 4 + 1] = (byte) (il >> 8);
                     ob[f * 4 + 2] = (byte) ir; ob[f * 4 + 3] = (byte) (ir >> 8);
@@ -155,6 +170,16 @@ public final class AudioFx {
                 if (part != null) part.on(done / (float) Math.max(1, frames));
             }
         }
+    }
+
+    /**
+     * С какого уровня начинать следить за фоном. Если в записи есть и тихие, и громкие места, фон — это тихие.
+     * Если звук ровный (музыка, гул мотора на всю запись), решить нельзя: берём очень тихий уровень и ничего не глушим.
+     */
+    static double noiseStart(float[] sorted) {
+        float quiet = sorted[(int) (sorted.length * 0.10)], loud = sorted[(int) (sorted.length * 0.90)];
+        if (loud - quiet < 12) return 0.001;
+        return Math.max(1e-5, Math.min(0.05, Math.pow(10, (quiet + 9) / 20)));   // +9 дБ: пики шума выше среднего уровня
     }
 
     /** Мягкое ограничение: громкие пики не трещат. */

@@ -89,7 +89,7 @@ public class SoundStoreTest {
             }
         }
         for (int k = 1; k < 5; k++) {
-            AudioFx.apply(in, out, new SoundFx(k, 0, 0, 0), new Cancel(), null);
+            AudioFx.apply(in, out, new SoundFx(k, 0, 0, 0, 0), new Cancel(), null);
             StringBuilder b = new StringBuilder();
             for (byte x : java.security.MessageDigest.getInstance("SHA-1").digest(Files.readAllBytes(out.toPath()))) b.append(String.format("%02x", x));
             check(b.toString().equals(was[k - 1]), "preset " + k + " sounds as before");
