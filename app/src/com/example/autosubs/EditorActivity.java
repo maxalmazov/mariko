@@ -1342,7 +1342,8 @@ public class EditorActivity extends Activity {
         col.addView(tiles(bigAction(R.drawable.ic_add, "Добавить", false, v -> pickVideo()),
                 bigAction(R.drawable.ic_speed, "Скорость " + spd(cl.speed), false, v -> showSpeedSheet(cl.speed, k -> setSpeed(SPEEDS[k])))), Ui.lp(this, -1, -2, 0, 8, 0, 0));
         col.addView(tiles(bigAction(R.drawable.ic_text, "Слова-паразиты", false, v -> smartFillers()),
-                bigAction(R.drawable.ic_cut, "Монтаж по тексту", false, v -> showTranscriptEditor())), Ui.lp(this, -1, -2, 0, 8, 0, 0));
+                bigAction(R.drawable.ic_cut, "Монтаж по тексту", false, v -> showTranscriptEditor()),
+                bigAction(R.drawable.ic_photo, "Стоп-кадр", false, v -> freezeFrame())), Ui.lp(this, -1, -2, 0, 8, 0, 0));
         if (cl.hasAudio) {
             col.addView(projectSlider("Громкость части " + (idx + 1), 0, 100, "%", () -> cl.volPct, v -> {
                 cl.volPct = v;
@@ -1414,6 +1415,45 @@ public class EditorActivity extends Activity {
         updateUndoUi();
         photoChanged();
         showPanel("video");
+    }
+
+    /** Неподвижный кадр на 2 секунды из места под линией. */
+    private void freezeFrame() {
+        final Clip c = clipAt(posUs);
+        if (c == null || c.photo || busyElsewhere()) return;
+        player.pause();
+        updatePlayUi();
+        final long local = posUs - offsetOf(c), src = FreezeFrame.sourceUs(c, local);
+        showProgress("Стоп-кадр");
+        final Cancel cn = cancel;
+        pool.submit(() -> {
+            File f = null;
+            try {
+                progress("Снимаю кадр", -1f);
+                Bitmap b = FrameShot.take(this, c, src, cn);
+                f = PhotoStore.saveStill(this, b);
+                final Clip still = FreezeFrame.still(Uri.fromFile(f), b.getWidth(), b.getHeight(), c);
+                b.recycle();
+                still.thumb = PhotoStore.decode(f, 200, new int[2]);
+                cn.check();
+                final File made = f;
+                hideProgress();
+                ui.post(() -> {
+                    if (isDestroyed() || !Project.clips.contains(c)) {
+                        made.delete();
+                        return;
+                    }
+                    Project.push();
+                    FreezeFrame.insert(Project.clips, c, local, still);
+                    posUs = offsetOf(still) + 1000;
+                    onClipsChanged();
+                    Toast.makeText(this, "Стоп-кадр добавлен: 2 секунды", Toast.LENGTH_SHORT).show();
+                });
+            } catch (Throwable t) {
+                if (f != null) f.delete();
+                fail(t instanceof CancellationException ? t : new Exception("Не удалось снять кадр: " + t.getMessage(), t));
+            }
+        });
     }
 
     private void setTransition(int mode) {
