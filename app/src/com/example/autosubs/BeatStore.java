@@ -68,12 +68,15 @@ final class BeatStore {
         MEM.keySet().retainAll(uris);
     }
 
+    static String fileName(String key) { return "beats2_" + Integer.toHexString(key.hashCode()) + "_" + key.length() + ".bin"; }
+
     private static long[] load(Uri u, String key, Cancel c) throws Exception {
         File d = new File(app.getFilesDir(), "wave");
         d.mkdirs();
         // номер способа в имени: посчитанное по-старому не подхватится
-        File f = new File(d, "beats2_" + Integer.toHexString(key.hashCode()) + "_" + key.length() + ".bin");
+        File f = new File(d, fileName(key));
         if (f.isFile()) try (DataInputStream in = new DataInputStream(new java.io.BufferedInputStream(new FileInputStream(f)))) {
+            f.setLastModified(System.currentTimeMillis());
             long[] r = new long[in.readInt()];
             for (int i = 0; i < r.length; i++) r[i] = in.readLong();
             return r;
