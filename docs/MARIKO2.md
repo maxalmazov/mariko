@@ -216,6 +216,39 @@ for Android; their projects are not migrated.
 - Tests: `DuplicatesTest`, `TrackTrimTest`, `ClipVolumeTest`, `CueMergeTest`, `TimelineSnapTest`,
   `GallerySaverTest`, `DraftRoundTripTest`.
 
+### Phase 2 of iOS parity: photos, freeze frame, export (4.9.19)
+- **Photo parts.** `Clip.photo` with `photoFill`, `photoMotion`, `motionUs`, `motionOffUs`; `uri` is a file in
+  `files/photos`. `srcStartUs` sits in the middle of a virtual 24 h source, so both edges trim outwards.
+- `PhotoMotion` holds all the maths (motion, fit, crop, decode size, frame times) for preview, the 480p check
+  and export. A split stores the length of the motion and how much of it has passed, so the second half goes on.
+- **Preview:** `PhotoStage` is a layer over the video. Plain filters use a colour matrix; stylized ones use the
+  export shader with a `sampler2D` (`Filters.stillFrag`, `GlPreview` in still mode). `PlayerController` runs
+  `StillClock` during a photo and keeps `MediaPlayer` ready on the first frame of the next video
+  (`held`/`primed`). The layer leaves only when the video has its frame.
+- **Files:** `PhotoStore` copies picked photos, decodes reduced copies on one background thread (`ImageDecoder`
+  on Android 9+, `BitmapFactory` with `ExifTurn` before) and keeps a bounded cache. At start it deletes files
+  that no draft, open part or undo step uses; an unreadable draft or a running job stops the clean-up.
+- **Freeze frame:** `FrameShot` renders the frame through the same decoder-texture-shader path as the export,
+  because `FrameGrab` converts YUV itself and would not match in colour. `FreezeFrame` inserts it.
+- **Codecs and presets:** `Codecs` asks `MediaCodecList` for the exact size and rate; `ExportPlan` resolves
+  presets, matches them and estimates size (HEVC at 0.65 of the H.264 bitrate, as on iOS). `HevcFailed` leads to
+  a question, never to a silent switch.
+- **Subtitle track experiment:**
+  - `MediaMuxer` cannot write it: in AOSP `MPEG4Writer` accepts video, audio and `application/*` tracks only
+    (read in the source, not run on a phone).
+  - The bundled FFmpegKit min can. Its x86_64 build (n8.1.2) was run here on Linux with the app's own command:
+    `mov_text` was added to H.264 and HEVC files, video and audio packets stayed identical, language and times
+    were right.
+  - `TimedText` builds the lines with the same functions that pick the burned-in subtitle, writes WebVTT
+    (SRT lost text like `a < b & c > d`), and clears the enabled flag of the track, which FFmpeg always sets.
+- `Project.subMode`/`subLang` replace `burn` and are part of undo. Drafts still write `burn` for older versions.
+- **Differences from iOS:** photo length is capped at 30 s on the timeline too; motion survives a split; the
+  freeze frame also keeps colour correction and takes over the transition when it is inserted at the start.
+- Tests: `PhotoMotionTest`, `FreezeFrameTest`, `ExportPlanTest`, `TimedTextTest`,
+  `DraftRoundTripTest`, `UndoRedoTest`.
+  `PreviewPlaybackTest` plays video-photo-video on a fake `MediaPlayer` with opening and seek delays.
+  The photo shader and matrices were also rendered in WebGL and compared with a reference crop.
+
 ## 4. Acceptance status
 
 | Increment | Builds | JVM tests | Undo/redo | Saved/restored | Device-tested |
@@ -236,6 +269,10 @@ for Android; their projects are not migrated.
 | Copies, track trimming, part volume, merging | yes | yes | yes | yes | **no** |
 | Snapping while trimming | yes | yes | yes | n/a | **no** |
 | Gallery and result screen | yes | copy step | n/a | pref | **no** |
+| Photos | yes | yes (preview playback on a fake player) | yes | yes | **no** |
+| Freeze frame | yes | insertion only | yes | yes | **no** |
+| HEVC, presets | yes | yes (decisions) | n/a | prefs | **no** |
+| Subtitle modes | yes | yes, plus the bundled FFmpeg on Linux | yes | yes | **no** |
 
 UI strings are Russian, matching the rest of the app; there is no resource-based localisation yet.
 

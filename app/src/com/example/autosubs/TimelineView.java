@@ -419,7 +419,7 @@ public class TimelineView extends View {
                     // кадр из того места исходного файла, которое попадает в середину плитки
                     long local = (long) ((x + tw / 2 - x0) / pxPerSec * 1e6);
                     long src = c.srcStartUs + (long) (Math.max(0, Math.min(c.durationUs, local)) * (double) c.speed);
-                    Bitmap f = FilmStrip.frame(c.uri, src);
+                    Bitmap f = c.photo ? null : FilmStrip.frame(c.uri, src);   // у фото везде одна картинка
                     tile.set(x, r.top, x + tw, r.bottom);
                     cv.drawBitmap(f != null ? f : t, null, tile, null);
                 }
@@ -1053,6 +1053,7 @@ public class TimelineView extends View {
             // каждый раз от состояния до жеста: если вернуть край назад, субтитры возвращаются
             c.srcStartUs = q.srcStartUs;
             c.durationUs = q.durationUs;
+            c.motionOffUs = q.motionOffUs;
             c.cues = new ArrayList<>();
             for (Cue cue : q.cues) c.cues.add(cue.copy());
             if (trimLeft) {

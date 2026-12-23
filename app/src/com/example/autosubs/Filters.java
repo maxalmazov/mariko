@@ -301,4 +301,19 @@ public final class Filters {
             default: return 1f;
         }
     }
+
+    /** Тот же шейдер для обычной картинки (фото), а не кадра декодера: отличается только вид текстуры. */
+    static String stillFrag() {
+        return FRAG.replace("#extension GL_OES_EGL_image_external : require\n", "").replace("samplerExternalOES", "sampler2D");
+    }
+
+    /** Матрица текстуры: на прямоугольник ложится область l..r × t..b картинки, у которой первая строка — верхняя. */
+    static float[] stillTex(float l, float t, float r, float b) {
+        return new float[]{r - l, 0, 0, 0, 0, t - b, 0, 0, 0, 0, 1, 0, l, b, 0, 1};
+    }
+
+    /** Матрица места: квадрат −1..1 ложится на прямоугольник кадра W×H в пикселях, y вниз. */
+    static float[] stillMvp(float l, float t, float r, float b, float W, float H) {
+        return new float[]{(r - l) / W, 0, 0, 0, 0, (b - t) / H, 0, 0, 0, 0, 1, 0, (l + r) / W - 1, 1 - (t + b) / H, 0, 1};
+    }
 }

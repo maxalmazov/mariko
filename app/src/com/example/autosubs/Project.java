@@ -26,7 +26,12 @@ public final class Project {
     public static int duckPct = 100, duckAttackMs = 180, duckReleaseMs = 450, duckPreset = 0;
     /** Живой стиль субтитров — тот же объект, что у редактора и сцены (null, пока редактор не открыт). В черновик не входит. */
     public static StyleSettings style;
-    public static boolean burn = true;
+    /** Субтитры в готовом видео (см. TimedText) и язык отдельной дорожки. */
+    public static int subMode = TimedText.BURNED;
+    public static String subLang = TimedText.LANGS[0];
+
+    public static boolean burn() { return TimedText.burns(subMode); }
+
     public static int aspectIdx = 0;     // см. OutputSpec.ASPECT_LABELS
     public static int quality = 1080;
     public static int fps = 30;
@@ -108,6 +113,7 @@ public final class Project {
 
     public static void clearAll() {
         duckPct = 100; duckAttackMs = 180; duckReleaseMs = 450; duckPreset = 0;
+        subMode = TimedText.BURNED; subLang = TimedText.LANGS[0];
         videoSound.kfT = new long[0]; videoSound.kfV = new int[0];
         clips.clear();
         audios.clear();
@@ -123,7 +129,9 @@ public final class Project {
         Clip c;
         long srcStart, dur;
         float l, t, r, b, speed;
-        int filter, filterPct, trans, fx, volPct;
+        int filter, filterPct, trans, fx, volPct, photoMotion;
+        boolean photo, photoFill;
+        long motion, motionOff;
         int[] adj;
         long transUs;
         List<Cue> cues;
@@ -138,6 +146,7 @@ public final class Project {
         long[] vkT; int[] vkV;
         int vol, duckPct, duckAttackMs, duckReleaseMs, duckPreset;
         StyleSettings style;
+        int subMode; String subLang;
     }
 
     private static final ArrayDeque<Snap> undo = new ArrayDeque<>();
@@ -162,6 +171,7 @@ public final class Project {
             st.dur = c.durationUs;
             st.l = c.cropL; st.t = c.cropT; st.r = c.cropR; st.b = c.cropB;
             st.adj = c.adj.clone();
+            st.photo = c.photo; st.photoFill = c.photoFill; st.photoMotion = c.photoMotion; st.motion = c.motionUs; st.motionOff = c.motionOffUs;
             st.speed = c.speed; st.filter = c.filter; st.filterPct = c.filterPct; st.trans = c.trans; st.transUs = c.transUs; st.fx = c.fx; st.volPct = c.volPct;
             st.cues = new ArrayList<>();
             for (Cue q : c.cues) st.cues.add(q.copy());
@@ -171,6 +181,7 @@ public final class Project {
         for (Sticker s : stickers) { sn.stickerRefs.add(s); sn.stickers.add(s.copy()); }
         sn.vkT = videoSound.kfT.clone(); sn.vkV = videoSound.kfV.clone();
         sn.vol = origVolPct;
+        sn.subMode = subMode; sn.subLang = subLang;
         sn.duckPct = duckPct; sn.duckAttackMs = duckAttackMs; sn.duckReleaseMs = duckReleaseMs; sn.duckPreset = duckPreset;
         sn.style = style == null ? null : style.copy();
         return sn;
@@ -221,6 +232,7 @@ public final class Project {
     /** Состояние проекта в точности то же, что в снимке: действие ничего не изменило. */
     private static boolean same(Snap x, Snap y) {
         if (x.vol != y.vol || x.duckPct != y.duckPct || x.duckAttackMs != y.duckAttackMs || x.duckReleaseMs != y.duckReleaseMs || x.duckPreset != y.duckPreset) return false;
+        if (x.subMode != y.subMode || !x.subLang.equals(y.subLang)) return false;
         if ((x.style == null) != (y.style == null) || (x.style != null && !x.style.same(y.style))) return false;
         if (!Arrays.equals(x.vkT, y.vkT) || !Arrays.equals(x.vkV, y.vkV)) return false;
         if (!x.audioRefs.equals(y.audioRefs) || !x.stickerRefs.equals(y.stickerRefs) || x.states.size() != y.states.size()) return false;
@@ -228,6 +240,7 @@ public final class Project {
             State a = x.states.get(i), b = y.states.get(i);
             if (a.c != b.c || a.srcStart != b.srcStart || a.dur != b.dur || a.l != b.l || a.t != b.t || a.r != b.r || a.b != b.b || a.speed != b.speed
                     || a.filter != b.filter || a.filterPct != b.filterPct || a.trans != b.trans || a.fx != b.fx || a.volPct != b.volPct || a.transUs != b.transUs
+                    || a.photo != b.photo || a.photoFill != b.photoFill || a.photoMotion != b.photoMotion || a.motion != b.motion || a.motionOff != b.motionOff
                     || !Arrays.equals(a.adj, b.adj) || !Cue.same(a.cues, b.cues)) return false;
         }
         for (int i = 0; i < x.audios.size(); i++) if (!x.audios.get(i).same(y.audios.get(i))) return false;
@@ -244,6 +257,7 @@ public final class Project {
             c.srcStartUs = st.srcStart;
             c.durationUs = st.dur;
             c.adj = st.adj.clone();
+            c.photo = st.photo; c.photoFill = st.photoFill; c.photoMotion = st.photoMotion; c.motionUs = st.motion; c.motionOffUs = st.motionOff;
             c.speed = st.speed; c.filter = st.filter; c.filterPct = st.filterPct; c.trans = st.trans; c.transUs = st.transUs; c.fx = st.fx; c.volPct = st.volPct;
             c.setCrop(st.l, st.t, st.r, st.b);
             c.cues = st.cues;
@@ -251,6 +265,7 @@ public final class Project {
         }
         videoSound.kfT = sn.vkT.clone(); videoSound.kfV = sn.vkV.clone();
         origVolPct = sn.vol;
+        subMode = sn.subMode; subLang = sn.subLang;
         duckPct = sn.duckPct; duckAttackMs = sn.duckAttackMs; duckReleaseMs = sn.duckReleaseMs; duckPreset = sn.duckPreset;
         if (style != null && sn.style != null) style.set(sn.style);
         audios.clear();
@@ -287,6 +302,22 @@ public final class Project {
         Runnable oc = onChange;
         if (oc != null) oc.run();
         return true;
+    }
+
+    /** Файлы фото открытого проекта и всех шагов отмены: удалять их нельзя. Только с главного потока. */
+    static java.util.Set<String> photoFiles() {
+        java.util.Set<String> out = new java.util.HashSet<>();
+        for (Clip c : clips) addPhoto(out, c);
+        List<Snap> all = new ArrayList<>(undo);
+        all.addAll(redo);
+        if (gestureUndo != null) all.addAll(gestureUndo);
+        if (gestureRedo != null) all.addAll(gestureRedo);
+        for (Snap s : all) for (State st : s.states) addPhoto(out, st.c);
+        return out;
+    }
+
+    private static void addPhoto(java.util.Set<String> out, Clip c) {
+        if (c.photo && c.uri != null) out.add(String.valueOf(c.uri).substring(String.valueOf(c.uri).lastIndexOf('/') + 1));
     }
 
     public static void clearUndo() { undo.clear(); redo.clear(); beginGesture(); }

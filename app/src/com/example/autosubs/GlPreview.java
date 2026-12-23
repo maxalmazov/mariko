@@ -36,6 +36,9 @@ public final class GlPreview {
     private final float[] texM = new float[16];
     private final float[] mvp = new float[16];
     private volatile boolean released;
+    /** true — рисуем фото (обычная картинка), а не кадры плеера. */
+    private final boolean still;
+    private final int kind;
     private boolean haveFrame;
     private int width = 1, height = 1;
     // параметры (читаются в потоке GL)
@@ -47,7 +50,11 @@ public final class GlPreview {
         return fb;
     }
 
-    public GlPreview(SurfaceTexture target, int w, int h) {
+    public GlPreview(SurfaceTexture target, int w, int h) { this(target, w, h, false); }
+
+    GlPreview(SurfaceTexture target, int w, int h, boolean still) {
+        this.still = still;
+        this.kind = still ? GLES20.GL_TEXTURE_2D : GLES11Ext.GL_TEXTURE_EXTERNAL_OES;
         this.target = target;
         this.width = Math.max(1, w);
         this.height = Math.max(1, h);
@@ -102,7 +109,7 @@ public final class GlPreview {
         if (surf == null || surf == EGL14.EGL_NO_SURFACE) throw new Exception("EGL surface");
         if (!EGL14.eglMakeCurrent(dpy, surf, surf, ctx)) throw new Exception("eglMakeCurrent");
 
-        prog = link(Filters.VERT, Filters.FRAG);
+        prog = link(Filters.VERT, still ? Filters.stillFrag() : Filters.FRAG);
         aPos = GLES20.glGetAttribLocation(prog, "aPos");
         aTex = GLES20.glGetAttribLocation(prog, "aTex");
         uMvp = GLES20.glGetUniformLocation(prog, "uMVP");
@@ -120,11 +127,13 @@ public final class GlPreview {
         int[] t = new int[1];
         GLES20.glGenTextures(1, t, 0);
         tex = t[0];
-        GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, tex);
-        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR);
-        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR);
-        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE);
-        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE);
+        GLES20.glBindTexture(kind, tex);
+        GLES20.glTexParameteri(kind, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR);
+        GLES20.glTexParameteri(kind, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR);
+        GLES20.glTexParameteri(kind, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE);
+        GLES20.glTexParameteri(kind, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE);
+        android.opengl.Matrix.setIdentityM(mvp, 0);
+        if (still) return;
         in = new SurfaceTexture(tex);
         in.setOnFrameAvailableListener(st -> {
             if (released) return;
@@ -139,7 +148,6 @@ public final class GlPreview {
             });
         }, h);
         inSurface = new Surface(in);
-        android.opengl.Matrix.setIdentityM(mvp, 0);
     }
 
     public void setSize(int w, int hh) {
@@ -165,15 +173,41 @@ public final class GlPreview {
     }
 
     public void redraw() {
-        if (h == null || released) return;
+        if (h == null || released || still) return;   // фото рисует setStill
         h.post(() -> {
             if (!released && haveFrame) draw();
         });
     }
 
+    private android.graphics.Bitmap loaded;   // что сейчас в текстуре
+
+    /** Фото и его место в кадре W×H (см. PhotoMotion.place). */
+    void setStill(final android.graphics.Bitmap b, final float[] p, final int W, final int H) {
+        if (h == null || released || b == null) return;
+        h.removeCallbacksAndMessages(this);   // не успели нарисовать прошлое положение — уже не нужно
+        h.postAtTime(() -> {
+            if (released || prog == 0) return;
+            try {
+                if (b != loaded) {
+                    GLES20.glBindTexture(kind, tex);
+                    android.opengl.GLUtils.texImage2D(kind, 0, b, 0);
+                    loaded = b;
+                }
+                System.arraycopy(Filters.stillTex(p[0], p[1], p[2], p[3]), 0, texM, 0, 16);
+                System.arraycopy(Filters.stillMvp(p[4], p[5], p[6], p[7], W, H), 0, mvp, 0, 16);
+                haveFrame = true;
+                draw();
+            } catch (Throwable ignored) { }
+        }, this, android.os.SystemClock.uptimeMillis());
+    }
+
     private void draw() {
         if (released || surf == EGL14.EGL_NO_SURFACE) return;
         GLES20.glViewport(0, 0, width, height);
+        if (still) {
+            GLES20.glClearColor(0f, 0f, 0f, 1f);
+            GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT);
+        }
         GLES20.glUseProgram(prog);
         GLES20.glUniformMatrix4fv(uMvp, 1, false, mvp, 0);
         GLES20.glUniformMatrix4fv(uTexM, 1, false, texM, 0);
@@ -189,7 +223,7 @@ public final class GlPreview {
         GLES20.glUniform1f(uAspect, width / (float) height);
         GLES20.glUniform1f(uBlur, Filters.blurPx(style, Math.max(dispW, dispH)));
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
-        GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, tex);
+        GLES20.glBindTexture(kind, tex);
         GLES20.glUniform1i(uSamp, 0);
         GLES20.glEnableVertexAttribArray(aPos);
         GLES20.glVertexAttribPointer(aPos, 2, GLES20.GL_FLOAT, false, 8, pos);

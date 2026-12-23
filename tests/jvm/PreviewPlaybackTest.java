@@ -1,0 +1,140 @@
+package com.example.autosubs;
+
+import android.content.Context;
+import android.media.MediaPlayer;
+import android.net.Uri;
+import android.view.Surface;
+
+/** Preview playback of video, photo and mixed projects, on a fake MediaPlayer with real-like delays. */
+public class PreviewPlaybackTest {
+    static int ok;
+    static void check(boolean c, String m) { if (!c) throw new AssertionError(m); ok++; }
+
+    static final long TICK = 33_000;
+    static PlayerController pl;
+    static int ended;
+
+    static Clip video(String u, long src, long dur, float speed) {
+        Clip c = new Clip();
+        c.uri = Uri.parse("content://" + u);
+        c.srcStartUs = src; c.durationUs = dur; c.speed = speed; c.srcDurUs = 60_000_000; c.hasAudio = true;
+        return c;
+    }
+
+    static Clip photo(long dur) {
+        Clip c = PhotoMotion.part(Uri.parse("file:///p/a.img"), "p", 400, 300);
+        c.durationUs = dur;
+        return c;
+    }
+
+    static void open(Clip... cs) {
+        MediaPlayer.ALL.clear();
+        MediaPlayer.opened = 0;
+        Project.clearAll();
+        for (Clip c : cs) Project.clips.add(c);
+        ended = 0;
+        pl = new PlayerController(new Context());
+        pl.nano = () -> MediaPlayer.nowUs * 1000;
+        pl.setListener(new PlayerController.Listener() {
+            @Override public void onEnded() { ended++; }
+            @Override public void onError(String m) { throw new AssertionError(m); }
+        });
+        pl.setSurface(new Surface());
+        pl.reset();
+        MediaPlayer.advance(400_000);
+        MediaPlayer.advance(100_000);
+        MediaPlayer.opened = 0;
+    }
+
+    static MediaPlayer mp() { return MediaPlayer.ALL.get(0); }
+
+    static long tick() { MediaPlayer.advance(TICK); return pl.positionUs(); }
+
+    /** Plays to the end. Returns how long the position stood still in total. */
+    static long playThrough(boolean strict) {
+        pl.play();
+        long last = pl.positionUs(), stall = 0;
+        for (int i = 0; ended == 0; i++) {
+            check(i < 2000, "never ends, stuck at " + last);
+            long p = tick();
+            check(p >= last, "time never goes back: " + last + " -> " + p);
+            if (p == last) stall += TICK;
+            if (strict) check(p - last <= 2 * TICK + 31_000, "no jumps: " + last + " -> " + p);
+            Clip c = at(p);
+            if (c != null && c.photo) check(!mpPlaying(), "the video player is silent under a photo at " + p);
+            if (pl.videoReady() && ended == 0) check(!at(pl.positionUs()).photo, "a video is on screen");
+            last = p;
+        }
+        check(last == Project.total() && !pl.isPlaying(), "stops at the end");
+        return stall;
+    }
+
+    static boolean mpPlaying() { return !MediaPlayer.ALL.isEmpty() && mp().playing; }
+
+    static Clip at(long t) {
+        for (Clip c : Project.clips) { if (t < c.durationUs) return c; t -= c.durationUs; }
+        return null;
+    }
+
+    public static void main(String[] a) {
+        // only photos: no video player at all, exact length
+        open(photo(2_000_000), photo(500_000), photo(1_000_000));
+        long t0 = MediaPlayer.nowUs;
+        check(playThrough(true) == 0, "photos never wait");
+        check(MediaPlayer.ALL.isEmpty(), "nothing opened for photos");
+        check(Math.abs(MediaPlayer.nowUs - t0 - 3_500_000) <= TICK, "photos keep real time, so music stays in step");
+        pl.play();
+        check(tick() < 100_000, "plays again from the start");
+
+        // video, photo, another video: the second one opens while the photo is shown
+        open(video("a", 5_000_000, 2_000_000, 1), photo(2_000_000), video("b", 1_000_000, 2_000_000, 1));
+        check(playThrough(true) <= 2 * TICK, "no pause at either join");
+        check(MediaPlayer.opened == 1, "the second video opened once");
+
+        // the same file on both sides (freeze frame): sought, not reopened
+        open(video("a", 5_000_000, 2_000_000, 1), photo(2_000_000), video("a", 7_000_000, 2_000_000, 1));
+        check(playThrough(true) <= 2 * TICK, "freeze frame without pauses");
+        check(MediaPlayer.opened == 0, "the file is not opened again");
+
+        // a photo shorter than the opening: waits for the video instead of skipping it
+        open(video("a", 0, 1_000_000, 1), photo(200_000), video("b", 0, 1_000_000, 1));
+        check(playThrough(false) <= 300_000, "a short wait only");
+
+        // speed around a photo
+        open(video("a", 0, 1_000_000, 2), photo(1_000_000), video("a", 2_000_000, 1_000_000, 1), photo(500_000), video("a", 3_000_000, 1_000_000, 0.5f));
+        playThrough(true);
+        check(mp().speed == 0.5f, "every part has its own speed");
+
+        // pause and scrubbing
+        open(video("a", 5_000_000, 2_000_000, 1), photo(3_000_000), video("b", 1_000_000, 2_000_000, 1));
+        check(pl.videoReady(), "video on screen");
+        pl.seekGlobal(3_000_000);
+        for (int i = 0; i < 20; i++) check(tick() == 3_000_000 && !mpPlaying(), "a photo stands still on pause");
+        check(!pl.videoReady() && mp().uri.equals("content://b") && mp().getCurrentPosition() == 1000, "the next video waits on its first frame");
+        pl.play();
+        for (int i = 0; i < 10; i++) tick();
+        pl.pause();
+        long p = pl.positionUs();
+        check(Math.abs(p - 3_330_000) <= 1, "paused inside the photo: " + p);
+        for (int i = 0; i < 10; i++) check(tick() == p, "and stays there");
+        pl.seekGlobal(6_000_000);
+        check(!pl.videoReady(), "not before the seek is done");
+        for (int i = 0; i < 5; i++) tick();
+        check(pl.videoReady() && pl.positionUs() == 6_000_000 && !mpPlaying(), "video found, still paused");
+        pl.seekGlobal(4_000_000);             // back to the photo: the video returns to its first frame
+        for (int i = 0; i < 5; i++) tick();
+        check(mp().getCurrentPosition() == 1000, "rewound for the join");
+        pl.play();
+        for (int i = 0; i < 35; i++) tick();
+        check(mpPlaying() && pl.positionUs() > 5_000_000, "goes on into the video");
+        pl.seekGlobal(2_500_000);             // while playing
+        check(!mpPlaying(), "a jump to a photo stops the video");
+        tick();
+        check(pl.positionUs() > 2_500_000 && pl.positionUs() < 2_600_000, "and the photo runs");
+        pl.seekGlobal(500_000);
+        for (int i = 0; i < 20; i++) tick();
+        check(mp().uri.equals("content://a") && mpPlaying() && pl.positionUs() < 1_200_000, "back to the first video");
+        Project.clearAll();
+        System.out.println("PreviewPlaybackTest ok: " + ok);
+    }
+}

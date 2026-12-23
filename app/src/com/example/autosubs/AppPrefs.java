@@ -11,6 +11,7 @@ public final class AppPrefs {
     public int fps = 30;                   // кадров в секунду по умолчанию
     public int aspectIdx = 0;              // формат кадра по умолчанию
     public int bitrateLevel = 1;           // 0 — экономный, 1 — обычный, 2 — высокий
+    public boolean hevc = false;           // кодек экспорта: HEVC вместо H.264
     public boolean hints = true;           // подсказки
 
     private AppPrefs() {}
@@ -24,6 +25,7 @@ public final class AppPrefs {
         a.aspectIdx = p.getInt("aspectIdx", a.aspectIdx);
         a.fps = p.getInt("fps", a.fps);
         a.bitrateLevel = p.getInt("bitrateLevel", a.bitrateLevel);
+        a.hevc = p.getBoolean("hevc", a.hevc);
         a.hints = p.getBoolean("hints", a.hints);
         return a;
     }
@@ -32,6 +34,6 @@ public final class AppPrefs {
         c.getSharedPreferences("app", Context.MODE_PRIVATE).edit()
                 .putBoolean("autoRecognize", autoRecognize).putInt("maxChars", maxChars)
                 .putInt("quality", quality).putInt("fps", fps).putInt("aspectIdx", aspectIdx)
-                .putInt("bitrateLevel", bitrateLevel).putBoolean("hints", hints).apply();
+                .putInt("bitrateLevel", bitrateLevel).putBoolean("hevc", hevc).putBoolean("hints", hints).apply();
     }
 }

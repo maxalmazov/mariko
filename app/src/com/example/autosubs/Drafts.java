@@ -19,6 +19,8 @@ public final class Drafts {
 
     public interface ClipLoader {
         Clip load(Uri u) throws Exception;
+        /** Файл фото из памяти приложения. */
+        default Clip photo(Uri u) throws Exception { return load(u); }
     }
 
     // ---- несколько проектов: filesDir/projects/<id>.json, текущий запомнен в настройках
@@ -196,7 +198,8 @@ public final class Drafts {
         int vol, aspect, quality, fps;
         int[] duck;
         long[] vkT; int[] vkV;   // точки громкости звука видео
-        boolean burn;
+        int subMode;
+        String subLang;
         String name;
         final List<Object[]> clips = new java.util.ArrayList<>();   // {Clip-поля..., cues}
         final List<AudioItem> audios = new java.util.ArrayList<>();
@@ -222,7 +225,8 @@ public final class Drafts {
         sn.vol = Project.origVolPct;
         sn.duck = new int[]{Project.duckPct, Project.duckAttackMs, Project.duckReleaseMs, Project.duckPreset};
         sn.vkT = Project.videoSound.kfT.clone(); sn.vkV = Project.videoSound.kfV.clone();
-        sn.burn = Project.burn;
+        sn.subMode = Project.subMode;
+        sn.subLang = Project.subLang;
         sn.aspect = Project.aspectIdx;
         sn.quality = Project.quality;
         sn.fps = Project.fps;
@@ -231,7 +235,8 @@ public final class Drafts {
             List<Cue> cues = new java.util.ArrayList<>(c.cues.size());
             for (Cue q : c.cues) cues.add(q.copy());
             sn.clips.add(new Object[]{String.valueOf(c.uri), c.name, c.durationUs, c.srcStartUs, c.speed, c.filter, c.filterPct,
-                    c.trans, c.transUs, c.fx, new float[]{c.cropL, c.cropT, c.cropR, c.cropB}, cues, c.adj.clone(), c.volPct});
+                    c.trans, c.transUs, c.fx, new float[]{c.cropL, c.cropT, c.cropR, c.cropB}, cues, c.adj.clone(), c.volPct,
+                    c.photo ? new long[]{c.photoFill ? 1 : 0, c.photoMotion, c.motionUs, c.motionOffUs} : null});
         }
         for (AudioItem a : Project.audios) {
             AudioItem x = a.copy();
@@ -249,7 +254,8 @@ public final class Drafts {
     @SuppressWarnings("unchecked")
     static String toJson(Snapshot sn) throws Exception {
         JSONObject root = new JSONObject();
-        root.put("v", 1).put("pos", sn.posUs).put("vol", sn.vol).put("burn", sn.burn)
+        root.put("v", 1).put("pos", sn.posUs).put("vol", sn.vol).put("burn", TimedText.burns(sn.subMode))
+                .put("subMode", sn.subMode).put("subLang", sn.subLang)
                 .put("aspect", sn.aspect).put("quality", sn.quality).put("fps", sn.fps)
                 .put("saved", sn.savedAt).put("name", sn.name)
                 .put("duck", new JSONArray().put(sn.duck[0]).put(sn.duck[1]).put(sn.duck[2]).put(sn.duck[3]))
@@ -257,12 +263,14 @@ public final class Drafts {
         JSONArray cl = new JSONArray();
         for (Object[] c : sn.clips) {
             float[] cr = (float[]) c[10];
-            cl.put(new JSONObject().put("uri", c[0]).put("name", c[1]).put("dur", c[2])
+            JSONObject o = new JSONObject().put("uri", c[0]).put("name", c[1]).put("dur", c[2])
                     .put("src", c[3]).put("speed", (double) (Float) c[4]).put("filter", c[5]).put("fpct", c[6])
                     .put("trans", c[7]).put("transUs", c[8]).put("fx", c[9])
                     .put("crop", new JSONArray().put((double) cr[0]).put((double) cr[1]).put((double) cr[2]).put((double) cr[3]))
                     .put("cues", cuesJson((List<Cue>) c[11]))
-                    .put("adj", adjJson((int[]) c[12])).put("vol", c[13]));
+                    .put("adj", adjJson((int[]) c[12])).put("vol", c[13]);
+            if (c[14] != null) o.put("photo", longsJson((long[]) c[14]));   // только у фото: видео пишется как раньше
+            cl.put(o);
         }
         root.put("clips", cl);
         JSONArray au = new JSONArray();
@@ -354,6 +362,26 @@ public final class Drafts {
         }
     }
 
+    /** Тексты всех черновиков для поиска нужных файлов; null вместо того, который не прочитался. */
+    static List<String> texts(Context c) {
+        flush();
+        List<String> out = new java.util.ArrayList<>();
+        File[] fs = dir(c).listFiles((d, n) -> n.contains(".json"));
+        if (fs == null) out.add(null);
+        else for (File f : fs) {
+            try (FileInputStream in = new FileInputStream(f)) {
+                ByteArrayOutputStream bo = new ByteArrayOutputStream();
+                byte[] b = new byte[8192];
+                int n;
+                while ((n = in.read(b)) > 0) bo.write(b, 0, n);
+                out.add(bo.toString("UTF-8"));
+            } catch (Throwable t) {
+                out.add(null);
+            }
+        }
+        return out;
+    }
+
     /** Краткое описание для вопроса «продолжить?»; null, если черновика нет или он не читается. */
     public static String summary(Context c) {
         try {
@@ -406,7 +434,17 @@ public final class Drafts {
             JSONObject o = cl.getJSONObject(i);
             String name = o.optString("name", "видео");
             try {
-                Clip k = loader.load(Uri.parse(o.getString("uri")));
+                Uri file = Uri.parse(o.getString("uri"));
+                JSONArray ph = o.optJSONArray("photo");   // у видео и в старых черновиках нет
+                Clip k = ph == null ? loader.load(file) : loader.photo(file);
+                if (ph != null) {
+                    k.photo = true;
+                    k.name = name;
+                    k.photoFill = ph.optInt(0, 1) == 1;
+                    k.photoMotion = ph.optInt(1, PhotoMotion.ZOOM_IN);
+                    k.motionUs = ph.optLong(2);
+                    k.motionOffUs = ph.optLong(3);
+                }
                 k.srcStartUs = o.optLong("src", k.srcStartUs);
                 k.speed = (float) o.optDouble("speed", 1.0);
                 k.durationUs = o.optLong("dur", k.durationUs);
@@ -426,7 +464,7 @@ public final class Drafts {
                 problems.append(problems.length() > 0 ? ", " : "").append(name);
             }
         }
-        if (clips.isEmpty()) throw new IOException("Ни одно видео из черновика не открылось: система закрыла доступ к файлам");
+        if (clips.isEmpty()) throw new IOException("Ни один файл из черновика не открылся: система закрыла доступ к файлам");
         Project.clearAll();
         Project.cleared = false;
         Project.clips.addAll(clips);
@@ -441,7 +479,9 @@ public final class Drafts {
         if (vkt != null && vkv != null && vkt.length() == vkv.length()) {
             for (int q = 0; q < vkt.length(); q++) Project.videoSound.setKey(vkt.optLong(q), vkv.optInt(q, 100), -1);
         }
-        Project.burn = r.optBoolean("burn", true);
+        // раньше был только переключатель «показывать на видео»
+        Project.subMode = r.optInt("subMode", r.optBoolean("burn", true) ? TimedText.BURNED : TimedText.NONE) & TimedText.BOTH;
+        Project.subLang = r.optString("subLang", TimedText.LANGS[0]);
         Project.aspectIdx = r.optInt("aspect", 0);
         Project.quality = r.optInt("quality", 1080);
         Project.fps = r.optInt("fps", 30);

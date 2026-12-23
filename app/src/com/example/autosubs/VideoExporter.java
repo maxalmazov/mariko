@@ -57,15 +57,17 @@ public final class VideoExporter {
 
     public void setBitrateLevel(int l) { bitrateLevel = Math.max(0, Math.min(2, l)); }
 
-    /** Битрейт видео, бит/с — тот же расчёт, что при кодировании. */
-    static int videoBitrate(int w, int h, int fps, int level) {
-        double bf = level == 0 ? 0.08 : level == 2 ? 0.18 : 0.12;
-        return (int) Math.min(60_000_000L, Math.max(1_500_000L, (long) (w * (long) h * fps * bf)));
-    }
+    private boolean hevc;
+    /** Язык отдельной дорожки субтитров или null, если она не нужна. */
+    private String subLang;
 
-    /** Примерный размер готового файла, байт (видео + звук AAC 160 кбит/с). */
-    static long estimateBytes(int w, int h, int fps, int level, long durUs) {
-        return (long) ((videoBitrate(w, h, fps, level) + 160_000L) * (durUs / 1e6) / 8);
+    void setHevc(boolean on) { hevc = on; }
+
+    void setSubtitleTrack(String lang) { subLang = lang; }
+
+    /** Кодер HEVC не запустился: спрашиваем, сохранить ли в H.264. Сами молча не переключаемся. */
+    static final class HevcFailed extends IOException {
+        HevcFailed(Throwable t) { super("Кодер HEVC не запустился" + (t.getMessage() == null ? "" : ": " + t.getMessage()), t); }
     }
 
     private int W, H;
@@ -77,7 +79,31 @@ public final class VideoExporter {
     private EGLDisplay dpy = EGL14.EGL_NO_DISPLAY;
     private EGLContext eglCtx = EGL14.EGL_NO_CONTEXT;
     private EGLSurface eglSurf = EGL14.EGL_NO_SURFACE;
-    private int vProg, vMvp, vTexM, vPos, vTex, vSamp, uCM, uOff, uAM, uAO, uStr, uStyle, uTexel, uAspect, uBlur;
+    /** Шейдер кадра: один для видео (текстура декодера), второй такой же для фото (обычная текстура). */
+    private static final class Shader {
+        final int kind, prog, mvp, texM, pos, tex, samp, cm, off, am, ao, str, style, texel, aspect, blur;
+
+        Shader(int kind, String frag) {
+            this.kind = kind;
+            prog = program(Filters.VERT, frag);
+            mvp = GLES20.glGetUniformLocation(prog, "uMVP");
+            texM = GLES20.glGetUniformLocation(prog, "uTexM");
+            samp = GLES20.glGetUniformLocation(prog, "sTex");
+            pos = GLES20.glGetAttribLocation(prog, "aPos");
+            tex = GLES20.glGetAttribLocation(prog, "aTex");
+            cm = GLES20.glGetUniformLocation(prog, "uCM");
+            off = GLES20.glGetUniformLocation(prog, "uOff");
+            am = GLES20.glGetUniformLocation(prog, "uAM");
+            ao = GLES20.glGetUniformLocation(prog, "uAO");
+            str = GLES20.glGetUniformLocation(prog, "uStrength");
+            style = GLES20.glGetUniformLocation(prog, "uStyle");
+            texel = GLES20.glGetUniformLocation(prog, "uTexel");
+            aspect = GLES20.glGetUniformLocation(prog, "uAspect");
+            blur = GLES20.glGetUniformLocation(prog, "uBlur");
+        }
+    }
+
+    private Shader forVideo, forPhoto;
     private int sProg, sPos, sTex, sSamp, sAlpha;
     private int pProg, pMvp, pTexM, pPos, pTex, pSamp, pAlpha, pShape, pSize, pCM, pOff, pAM, pAO, pFeather, pKeyOn, pKey, pKeySim, pKeySm, pStr, pStyle, pTexel, pAspect, pBlur, pRawHalf, pRotCS, pCenter, pHalf, pS;
     private final java.util.HashMap<Integer, Ovl> ovls = new java.util.HashMap<>();
@@ -229,13 +255,13 @@ public final class VideoExporter {
         remux(vtmp, atmp, fin);
         vtmp.delete();
         if (atmp != null) atmp.delete();
-        return fin;
+        return subLang == null ? fin : addSubtitles(work, fin, p);
     }
 
     // ============================== ВИДЕО ===============================================
     private void renderVideo(File out, Progress p) throws Exception {
-        int bitrate = videoBitrate(W, H, fps, bitrateLevel);
-        MediaFormat vf = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, W, H);
+        int bitrate = ExportPlan.bitrate(W, H, fps, bitrateLevel, hevc);
+        MediaFormat vf = MediaFormat.createVideoFormat(hevc ? MediaFormat.MIMETYPE_VIDEO_HEVC : MediaFormat.MIMETYPE_VIDEO_AVC, W, H);
         vf.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
         vf.setInteger(MediaFormat.KEY_BIT_RATE, bitrate);
         vf.setInteger(MediaFormat.KEY_FRAME_RATE, fps);
@@ -246,14 +272,26 @@ public final class VideoExporter {
         Surface encSurface = null;
         boolean encStarted = false;
         try {
-            venc = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC);
             try {
+                if (hevc) {
+                    String name = Codecs.encoder(true, W, H, fps);   // тот самый кодер, который обещал этот размер
+                    if (name == null) throw new IOException("нет кодера для " + W + "×" + H + ", " + fps + " к/с");
+                    venc = MediaCodec.createByCodecName(name);
+                } else {
+                    venc = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC);
+                }
                 venc.configure(vf, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
             } catch (Throwable t) {
+                if (hevc) throw new HevcFailed(t);
                 throw new IOException("Телефон не умеет записывать видео " + W + "×" + H + " " + fps + " к/с. Выберите качество ниже.");
             }
-            encSurface = venc.createInputSurface();
-            venc.start();
+            try {
+                encSurface = venc.createInputSurface();
+                venc.start();
+            } catch (Throwable t) {
+                if (hevc) throw new HevcFailed(t);
+                throw t;
+            }
             encStarted = true;
             vmux = new MediaMuxer(out.getPath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
             vTrack = -1;
@@ -265,7 +303,8 @@ public final class VideoExporter {
             long lastPts = -1;
             for (int i = 0; i < clips.size(); i++) {
                 cancel.check();
-                lastPts = renderClip(clips.get(i), offFrames[i] * 1000000L / RATE, i, lastPts, p);
+                long off = offFrames[i] * 1000000L / RATE;
+                lastPts = clips.get(i).photo ? renderPhoto(clips.get(i), off, i, lastPts, p) : renderClip(clips.get(i), off, i, lastPts, p);
             }
             venc.signalEndOfInputStream();
             drainVideo(true);
@@ -384,7 +423,7 @@ public final class VideoExporter {
                     if (useFrame) {
                         st.updateTexImage();
                         st.getTransformMatrix(texM);
-                        drawFrame(tex[0], mvp, texM, clip, index, local, global);
+                        drawFrame(forVideo, tex[0], mvp, texM, clip, index, local, global);
                         EGLExt.eglPresentationTimeANDROID(dpy, eglSurf, global * 1000L);
                         EGL14.eglSwapBuffers(dpy, eglSurf);
                         lastPts = global;
@@ -408,6 +447,55 @@ public final class VideoExporter {
         }
     }
 
+    /** Часть-фото: кадры рисуем сами, место фото в каждом — из PhotoMotion, как в предпросмотре. */
+    private long renderPhoto(Clip clip, long offsetUs, int index, long lastPts, Progress p) throws Exception {
+        if (forPhoto == null) forPhoto = new Shader(GLES20.GL_TEXTURE_2D, Filters.stillFrag());
+        int[] max = new int[1], tex = new int[1];
+        GLES20.glGetIntegerv(GLES20.GL_MAX_TEXTURE_SIZE, max, 0);
+        p.update("Фото: часть " + (index + 1) + "/" + clips.size(), Math.min(1f, offsetUs / (totalFrames * 1000000f / RATE)) * 0.8f);
+        Bitmap bm;
+        try {
+            bm = PhotoStore.decodeFor(clip, W, H, Math.max(2048, max[0]));
+        } catch (Exception e) {
+            throw new IOException("Фото «" + clip.name + "»: " + e.getMessage(), e);
+        }
+        try {
+            GLES20.glGenTextures(1, tex, 0);
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tex[0]);
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR);
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR);
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE);
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE);
+            GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bm, 0);
+            bm.recycle();
+            curCue = null;
+            curWord = -1;
+            curHasSub = false;
+            float[] at = new float[8];
+            for (long k = 0; ; k++) {
+                cancel.check();
+                long local = PhotoMotion.frameUs(k, fps), global = offsetUs + local;
+                if (local >= clip.durationUs) break;
+                if (global <= lastPts) continue;   // этот миг уже занял последний кадр прошлой части
+                PhotoMotion.place(clip, local, W, H, at);
+                scX = Math.max(0, Math.round(at[PhotoMotion.DL]));
+                scY = Math.max(0, Math.round(H - at[PhotoMotion.DB]));
+                scW = Math.min(W - 2 * scX, Math.round(at[PhotoMotion.DR] - at[PhotoMotion.DL]));
+                scH = Math.min(H - 2 * scY, Math.round(at[PhotoMotion.DB] - at[PhotoMotion.DT]));
+                drawFrame(forPhoto, tex[0], Filters.stillMvp(at[4], at[5], at[6], at[7], W, H), Filters.stillTex(at[0], at[1], at[2], at[3]), clip, index, local, global);
+                EGLExt.eglPresentationTimeANDROID(dpy, eglSurf, global * 1000L);
+                EGL14.eglSwapBuffers(dpy, eglSurf);
+                lastPts = global;
+                drainVideo(false);
+                p.update("Кадры: часть " + (index + 1) + "/" + clips.size(), Math.min(1f, global / (totalFrames * 1000000f / RATE)) * 0.8f);
+            }
+            return lastPts;
+        } finally {
+            if (!bm.isRecycled()) bm.recycle();
+            if (tex[0] != 0) GLES20.glDeleteTextures(1, tex, 0);
+        }
+    }
+
     private void awaitFrame() throws IOException, InterruptedException {
         synchronized (frameLock) {
             long deadline = System.currentTimeMillis() + 4000;
@@ -420,7 +508,7 @@ public final class VideoExporter {
         }
     }
 
-    private void drawFrame(int extTex, float[] mvp0, float[] texM, Clip clip, int clipIndex, long localUs, long globalUs) {
+    private void drawFrame(Shader sh, int srcTex, float[] mvp0, float[] texM, Clip clip, int clipIndex, long localUs, long globalUs) {
         float[] tr = Trans.at(clips, clipIndex, localUs);
         float[] mvp = mvp0;
         float tAmt = Trans.ease(tr[1]);
@@ -444,30 +532,31 @@ public final class VideoExporter {
         GLES20.glEnable(GLES20.GL_SCISSOR_TEST);
         GLES20.glScissor(scX, scY, Math.max(1, scW), Math.max(1, scH));
 
-        GLES20.glUseProgram(vProg);
-        GLES20.glUniformMatrix4fv(vMvp, 1, false, mvp, 0);
-        GLES20.glUniformMatrix4fv(vTexM, 1, false, texM, 0);
+        GLES20.glUseProgram(sh.prog);
+        GLES20.glUniformMatrix4fv(sh.mvp, 1, false, mvp, 0);
+        GLES20.glUniformMatrix4fv(sh.texM, 1, false, texM, 0);
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
-        GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, extTex);
-        GLES20.glUniform1i(vSamp, 0);
+        GLES20.glBindTexture(sh.kind, srcTex);
+        GLES20.glUniform1i(sh.samp, 0);
         float[] cm = Filters.matrix(Filters.isStyle(clip.filter) ? 0 : clip.filter);
-        GLES20.glUniformMatrix4fv(uCM, 1, false, Filters.glMat4(cm), 0);
-        GLES20.glUniform4fv(uOff, 1, Filters.glOffset(cm), 0);
-        GLES20.glUniform1f(uStr, clip.filter == 0 ? 0f : clip.filterPct / 100f);
+        GLES20.glUniformMatrix4fv(sh.cm, 1, false, Filters.glMat4(cm), 0);
+        GLES20.glUniform4fv(sh.off, 1, Filters.glOffset(cm), 0);
+        GLES20.glUniform1f(sh.str, clip.filter == 0 ? 0f : clip.filterPct / 100f);
         float[] am = clip.adjMatrix();   // цветокоррекция части — после фильтра, как в предпросмотре
-        GLES20.glUniformMatrix4fv(uAM, 1, false, Filters.glMat4(am), 0);
-        GLES20.glUniform4fv(uAO, 1, Filters.glOffset(am), 0);
-        GLES20.glUniform1i(uStyle, Filters.isStyle(clip.filter) ? Filters.styleIndex(clip.filter) : 0);
-        GLES20.glUniform2f(uTexel, 1f / Math.max(1, clip.rawW), 1f / Math.max(1, clip.rawH));
-        GLES20.glUniform1f(uAspect, W / (float) H);
-        GLES20.glUniform1f(uBlur, Filters.blurPx(Filters.isStyle(clip.filter) ? Filters.styleIndex(clip.filter) : 0, Math.max(clip.rawW, clip.rawH)));
-        GLES20.glEnableVertexAttribArray(vPos);
-        GLES20.glVertexAttribPointer(vPos, 2, GLES20.GL_FLOAT, false, 8, quadPos);
-        GLES20.glEnableVertexAttribArray(vTex);
-        GLES20.glVertexAttribPointer(vTex, 2, GLES20.GL_FLOAT, false, 8, quadTex);
+        GLES20.glUniformMatrix4fv(sh.am, 1, false, Filters.glMat4(am), 0);
+        GLES20.glUniform4fv(sh.ao, 1, Filters.glOffset(am), 0);
+        GLES20.glUniform1i(sh.style, Filters.isStyle(clip.filter) ? Filters.styleIndex(clip.filter) : 0);
+        float[] px = clip.photo ? PhotoMotion.styleSize(clip.dispW(), clip.dispH()) : new float[]{Math.max(1, clip.rawW), Math.max(1, clip.rawH)};
+        GLES20.glUniform2f(sh.texel, 1f / px[0], 1f / px[1]);
+        GLES20.glUniform1f(sh.aspect, W / (float) H);
+        GLES20.glUniform1f(sh.blur, Filters.blurPx(Filters.isStyle(clip.filter) ? Filters.styleIndex(clip.filter) : 0, Math.round(Math.max(px[0], px[1]))));
+        GLES20.glEnableVertexAttribArray(sh.pos);
+        GLES20.glVertexAttribPointer(sh.pos, 2, GLES20.GL_FLOAT, false, 8, quadPos);
+        GLES20.glEnableVertexAttribArray(sh.tex);
+        GLES20.glVertexAttribPointer(sh.tex, 2, GLES20.GL_FLOAT, false, 8, quadTex);
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4);
-        GLES20.glDisableVertexAttribArray(vPos);
-        GLES20.glDisableVertexAttribArray(vTex);
+        GLES20.glDisableVertexAttribArray(sh.pos);
+        GLES20.glDisableVertexAttribArray(sh.tex);
         GLES20.glDisable(GLES20.GL_SCISSOR_TEST);
 
         if (burn) drawSubtitle(clip, localUs, globalUs);
@@ -878,7 +967,13 @@ public final class VideoExporter {
         MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
         int idle = 0;
         while (true) {
-            int idx = venc.dequeueOutputBuffer(info, end ? 10000 : 0);
+            int idx;
+            try {
+                idx = venc.dequeueOutputBuffer(info, end ? 10000 : 0);
+            } catch (IllegalStateException e) {
+                if (hevc && !vStarted) throw new HevcFailed(e);   // сломался, не выдав ни одного кадра
+                throw e;
+            }
             if (idx == MediaCodec.INFO_TRY_AGAIN_LATER) {
                 if (!end) return;
                 if (++idle > 3000) throw new IOException("Кодер видео завис");
@@ -935,21 +1030,8 @@ public final class VideoExporter {
     }
 
     private void initPrograms() {
-        vProg = program(Filters.VERT, Filters.FRAG);
-        vMvp = GLES20.glGetUniformLocation(vProg, "uMVP");
-        vTexM = GLES20.glGetUniformLocation(vProg, "uTexM");
-        vSamp = GLES20.glGetUniformLocation(vProg, "sTex");
-        vPos = GLES20.glGetAttribLocation(vProg, "aPos");
-        vTex = GLES20.glGetAttribLocation(vProg, "aTex");
-        uCM = GLES20.glGetUniformLocation(vProg, "uCM");
-        uOff = GLES20.glGetUniformLocation(vProg, "uOff");
-        uAM = GLES20.glGetUniformLocation(vProg, "uAM");
-        uAO = GLES20.glGetUniformLocation(vProg, "uAO");
-        uStr = GLES20.glGetUniformLocation(vProg, "uStrength");
-        uStyle = GLES20.glGetUniformLocation(vProg, "uStyle");
-        uTexel = GLES20.glGetUniformLocation(vProg, "uTexel");
-        uAspect = GLES20.glGetUniformLocation(vProg, "uAspect");
-        uBlur = GLES20.glGetUniformLocation(vProg, "uBlur");
+        forVideo = new Shader(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, Filters.FRAG);
+        forPhoto = null;   // понадобится — соберём
 
         sProg = program(
                 "attribute vec2 aPos; attribute vec2 aTex; varying vec2 vTex;"
@@ -1238,6 +1320,24 @@ public final class VideoExporter {
     }
 
     // ============================== СБОРКА ==============================================
+    /** Добавляет субтитры отдельной дорожкой: MediaMuxer этого не умеет, поэтому встроенным FFmpeg, без перекодирования. */
+    private File addSubtitles(File work, File video, Progress p) throws Exception {
+        List<Cue> lines = TimedText.lines(clips, audios);
+        if (lines.isEmpty()) return video;
+        File vtt = new File(work, "subs.vtt"), out = new File(work, "out_subs.mp4");
+        try (java.io.FileOutputStream os = new java.io.FileOutputStream(vtt)) {
+            os.write(TimedText.vtt(lines).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+        p.update("Дорожка субтитров", 0.98f);
+        String err = Convert.run(TimedText.command(video.getPath(), vtt.getPath(), subLang, out.getPath()), cancel);
+        if (err != null || out.length() == 0) throw new IOException("Не удалось добавить дорожку субтитров. " + (err == null ? "" : err));
+        try (RandomAccessFile f = new RandomAccessFile(out, "rw")) {
+            if (TimedText.switchOff(f) != 1) throw new IOException("В готовом файле нет дорожки субтитров");
+        }
+        video.delete();
+        return out;
+    }
+
     private void remux(File video, File audio, File out) throws IOException {
         MediaMuxer mux = new MediaMuxer(out.getPath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
         MediaExtractor ve = new MediaExtractor();
@@ -1275,7 +1375,7 @@ public final class VideoExporter {
     }
 
     private static void copy(MediaExtractor e, MediaMuxer m, int track) {
-        ByteBuffer b = ByteBuffer.allocateDirect(2 * 1024 * 1024);
+        ByteBuffer b = ByteBuffer.allocateDirect(8 * 1024 * 1024);
         MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
         while (true) {
             b.clear();

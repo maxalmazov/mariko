@@ -59,7 +59,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public class EditorActivity extends Activity {
-    private static final int REQ_VIDEO = 1, REQ_MUSIC = 2, REQ_SAVE_VIDEO = 3, REQ_SAVE_SRT = 4, REQ_FONT = 5, REQ_MODEL = 6, REQ_STICKER = 7, REQ_PERM = 8, REQ_IMPORT_SRT = 10, REQ_OVERLAY = 13;
+    private static final int REQ_VIDEO = 1, REQ_MUSIC = 2, REQ_SAVE_VIDEO = 3, REQ_SAVE_SRT = 4, REQ_FONT = 5, REQ_MODEL = 6, REQ_STICKER = 7, REQ_PERM = 8, REQ_IMPORT_SRT = 10, REQ_OVERLAY = 13, REQ_PHOTO = 14;
     private static final String[][] FONTS = {
             {"Montserrat", "asset:fonts/Montserrat-ExtraBold.ttf"}, {"Inter", "asset:fonts/Inter-ExtraBold.ttf"},
             {"Manrope", "asset:fonts/Manrope-ExtraBold.ttf"}, {"Golos", "asset:fonts/GolosText-ExtraBold.ttf"},
@@ -164,6 +164,8 @@ public class EditorActivity extends Activity {
         Ui.initFonts(this);
         themeAtCreate = Ui.themeIdx;
         OverlayFrames.init(this);
+        PhotoStore.onReady = () -> { if (!isDestroyed() && stage != null) stage.ph.refresh(); };
+        new Thread(() -> { Codecs.ok(true, 1920, 1080, 30); Convert.available(); }, "warm").start();   // чтобы окно экспорта открылось сразу
         FilmStrip.init(this);
         Waveform.init(this);
         Waveform.onUpdate = () -> runOnUiThread(() -> { if (timeline != null) timeline.postInvalidate(); });
@@ -191,6 +193,7 @@ public class EditorActivity extends Activity {
                 });
             }
             @Override public void onError(String m) { ui.post(() -> Toast.makeText(EditorActivity.this, m, Toast.LENGTH_LONG).show()); }
+            @Override public void onVideoReady() { ui.post(hidePhoto); }
             @Override public void onInterrupted() { ui.post(() -> { updatePlayUi(); PerfMon.event("Пауза: звук забрало другое приложение"); }); }
         });
 
@@ -380,6 +383,7 @@ public class EditorActivity extends Activity {
             }
             @Override public void onTrim(Clip c, long ns, long nd, boolean left) {
                 c.trimTo(ns, nd);
+                if (c.photo) stage.ph.show(c, left ? 0 : nd);
                 stage.setCanvasAspect(OutputSpec.aspect(Project.clips.get(0).effW(), Project.clips.get(0).effH(), Project.aspectIdx));
                 timeLabel.setText(Ui.fmtHund(offsetOf(c) + (left ? 0 : nd)) + " / " + Ui.fmtClock(total()));
                 player.seekGlobal(offsetOf(c) + (left ? 1000 : Math.max(1000, nd - 100000)));
@@ -511,6 +515,7 @@ public class EditorActivity extends Activity {
         sub.setGravity(Gravity.CENTER);
         l.addView(sub, Ui.lp(this, -2, -2, 24, 8, 24, 0));
         l.addView(Ui.primaryButton(this, "Выбрать видео из галереи", v -> pickVideo()), Ui.lp(this, -2, Ui.dp(this, 50), 0, 22, 0, 0));
+        l.addView(Ui.actionChip(this, R.drawable.ic_photo, "Собрать из фото", false, v -> pickPhotos()), Ui.lp(this, -2, -2, 0, 10, 0, 0));
         return l;
     }
 
@@ -640,7 +645,7 @@ public class EditorActivity extends Activity {
         st.add(new TourOverlay.Step("Управление", "Слева время с сотыми долями секунды и общая длина. Справа пуск и пауза, а также выбор формата кадра (Reels, квадрат и другие).", () -> controlsV, null));
         st.add(new TourOverlay.Step("Таймлайн", "Тяните линию времени для перемотки. Края части видео тяните пальцем, чтобы обрезать начало и конец. Удерживайте часть и тяните, чтобы поменять порядок. Ниже идут дорожки субтитров, звука, стикеров и окон «Наложение»: нажмите на элемент, чтобы выбрать его, удерживайте и тяните, чтобы сдвинуть.", () -> timeline, null));
         st.add(new TourOverlay.Step("Инструменты", "Внизу шесть вкладок: Видео, Субтитры, Звук, Наложение, Стикеры, Фильтры. Сейчас пройдёмся по каждой.", () -> bottomHost, () -> showToolbar()));
-        st.add(new TourOverlay.Step("Видео", "Разрезать часть в месте линии, удалить часть, добавить ещё видео из галереи. Ниже скорость части (от 0,25× до 4×), «Убрать слова-паразиты» и «Монтаж по тексту»: выделите слова — они вырежутся из видео. Кнопка со значком списка открывает кадр, переходы между частями и вырезание пауз.", () -> bottomHost, () -> showPanel("video")));
+        st.add(new TourOverlay.Step("Видео", "Разрезать часть в месте линии, удалить часть, сделать стоп-кадр, добавить ещё видео или фото. Ниже скорость части (от 0,25× до 4×), «Убрать слова-паразиты» и «Монтаж по тексту»: выделите слова — они вырежутся из видео. Кнопка со значком списка открывает кадр, переходы между частями и вырезание пауз.", () -> bottomHost, () -> showPanel("video")));
         st.add(new TourOverlay.Step("Субтитры", "Субтитры создаются по голосу без интернета. Добавить, разбить и удалить субтитр можно крупными кнопками. Выберите субтитр на таймлайне: появятся точные время и кнопки сдвига, а края можно тянуть пальцем. Кнопка со значком списка: список всех субтитров, правка всего текста, .srt, сдвиг подсветки слов. Вторая вкладка «Оформление» задаёт шаблоны, подсветку слов, шрифт, цвет, фон, обводку и позицию.", () -> bottomHost, () -> showPanel("captions")));
         st.add(new TourOverlay.Step("Звук", "Добавьте музыку из файла или запишите голос с микрофоном (с паузой). Дорожки идут списком, выбранная подсвечена. Для каждой настраиваются громкость, обработка звука (чистый голос, бас и другое), повтор до конца видео и приглушение звука видео. Дорожку можно двигать по таймлайну.", () -> bottomHost, () -> showPanel("sound")));
         st.add(new TourOverlay.Step("Наложение", "Второе видео маленьким окошком поверх основного: реакция, лицо в углу, вставка. Двигайте его по кадру, меняйте форму и размер, обрезайте и разрезайте на таймлайне. Кнопка со значком списка: фильтры, скорость, кадр и движение.", () -> bottomHost, () -> showPanel("overlay")));
@@ -855,7 +860,10 @@ public class EditorActivity extends Activity {
         pool.submit(() -> {
             final StringBuilder problems = new StringBuilder();
             try {
-                final long pos = Drafts.restore(this, this::loadClip, problems);
+                final long pos = Drafts.restore(this, new Drafts.ClipLoader() {
+                    @Override public Clip load(Uri u) throws Exception { return loadClip(u); }
+                    @Override public Clip photo(Uri u) throws Exception { return PhotoStore.open(u, "фото"); }
+                }, problems);
                 hideProgress();
                 ui.post(() -> {
                     updateProjectTitle();
@@ -891,7 +899,7 @@ public class EditorActivity extends Activity {
         boolean hard = level >= TRIM_MEMORY_MODERATE || level == TRIM_MEMORY_RUNNING_CRITICAL;
         boolean bg = level >= TRIM_MEMORY_BACKGROUND || level == TRIM_MEMORY_RUNNING_LOW || level == TRIM_MEMORY_RUNNING_CRITICAL;
         if (bg) { FilmStrip.trim(); Waveform.trim(); }
-        if (bg && !player.isPlaying()) OverlayFrames.trim();
+        if (bg && !player.isPlaying()) { OverlayFrames.trim(); PhotoStore.trim(); }
         boolean unloaded = hard && workDlg == null && SpeechEngine.unloadIfIdle();
         PerfMon.event("Нехватка памяти, уровень " + level + ": освобождено " + (bg ? "кэши, раскадровки" : "кэши")
                 + (unloaded ? ", модели распознавания" : "") + " · " + StickerStore.memoryInfo());
@@ -912,7 +920,10 @@ public class EditorActivity extends Activity {
         for (AudioItem a : Project.audios) if (a.pcm != null) keep.add(a.pcm.getName());
         final File dir = getCacheDir();
         final android.content.Context appCtx = getApplicationContext();
+        final java.util.Set<String> photos = Project.photoFiles();
+        final boolean idle = runningJob == null;   // фоновый экспорт ещё читает фото закрытого проекта
         pool.submit(() -> {
+            if (idle) PhotoStore.cleanup(appCtx, photos);
             VideoExporter.cleanStale(appCtx, 6 * 3600_000L);   // остатки экспорта после вылета
             File[] fs = dir.listFiles();
             if (fs == null) return;
@@ -941,6 +952,7 @@ public class EditorActivity extends Activity {
         Project.onChange = null;
         OverlayFrames.onFrame = null;
         FilmStrip.onUpdate = null;
+        PhotoStore.onReady = null;
         Waveform.onUpdate = null;
         StickerStore.onGifReady = null;
         OverlayFrames.release();
@@ -992,8 +1004,12 @@ public class EditorActivity extends Activity {
                     + ". Части, субтитры, звук и стикеры редактируются кнопками на вкладках внизу.");
         Clip c = clipAt(posUs);
         if (c != null) {
-            stage.setCrop(c.cropL, c.cropT, c.cropR, c.cropB);
-            stage.setVideoDims(c.dispW(), c.dispH());
+            showPhotoLayer(c);
+            Clip v = videoAt(posUs);
+            if (v != null) {
+                stage.setCrop(v.cropL, v.cropT, v.cropR, v.cropB);
+                stage.setVideoDims(v.dispW(), v.dispH());
+            }
             applyFilterPreview();
         }
         updateStageStickers();
@@ -1002,6 +1018,36 @@ public class EditorActivity extends Activity {
         syncActive(false);
         // линия перешла на другую часть — панель показывает её скорость и громкость
         if (!fromPlayer && "video".equals(panel) && c != null && c != shownClip) showPanel("video");
+    }
+
+    /** Видео под линией; если там фото — следующее видео: оно уже готовится под слоем с фото. */
+    private Clip videoAt(long us) {
+        Clip c = clipAt(us);
+        if (c == null || !c.photo) return c;
+        for (int i = Project.clips.indexOf(c) + 1; i < Project.clips.size(); i++) if (!Project.clips.get(i).photo) return Project.clips.get(i);
+        return null;
+    }
+
+    private boolean photoHideWaits;
+    private final Runnable hidePhoto = () -> {
+        photoHideWaits = false;
+        Clip c = clipAt(posUs);
+        if (c == null || !c.photo) stage.ph.hide();
+    };
+
+    private void showPhotoLayer(Clip c) {
+        if (c.photo) {
+            stage.ph.show(c, posUs - offsetOf(c));
+        } else if (stage.ph.shown()) {
+            // фото остаётся, пока видео не покажет свой кадр: иначе на стыке мелькнул бы чужой
+            if (player.videoReady()) stage.ph.hide();
+            else if (!photoHideWaits) {
+                photoHideWaits = true;
+                ui.postDelayed(hidePhoto, 1500);
+            }
+        }
+        int i = Project.clips.indexOf(c) + 1;
+        if (i < Project.clips.size() && Project.clips.get(i).photo) PhotoStore.preview(Project.clips.get(i));   // читаем заранее
     }
 
     private void updateStageTrans() {
@@ -1027,7 +1073,7 @@ public class EditorActivity extends Activity {
     }
 
     private void updateStageText() {
-        String t = (Project.burn && activeCue != null) ? activeCue.text : "";
+        String t = (Project.burn() && activeCue != null) ? activeCue.text : "";
         int word = -1;
         if (!t.trim().isEmpty() && activeCue != null && activeCtx != null) word = activeCue.activeWord(posUs - activeCtx.off);
         if (t.trim().isEmpty() && "style".equals(panel) && !Project.clips.isEmpty()) {
@@ -1067,7 +1113,7 @@ public class EditorActivity extends Activity {
     private void onClipsChanged() {
         // раскадровки старых файлов (другой проект, удалённые части) больше не нужны
         java.util.HashSet<String> live = new java.util.HashSet<>();
-        for (Clip c : Project.clips) if (c.uri != null) live.add(c.uri.toString());
+        for (Clip c : Project.clips) if (c.uri != null && !c.photo) live.add(c.uri.toString());
         for (AudioItem a : Project.audios) if (a.video && a.uri != null) live.add(a.uri.toString());
         FilmStrip.retain(live);
         for (AudioItem a : Project.audios) if (a.uri != null) live.add(a.uri.toString());
@@ -1076,6 +1122,7 @@ public class EditorActivity extends Activity {
         loadOverlayThumbs();
         boolean empty = Project.clips.isEmpty();
         emptyState.setVisibility(empty ? View.VISIBLE : View.GONE);
+        if (empty) stage.ph.hide();
         if (!empty) {
             Clip f = Project.clips.get(0);
             stage.setCanvasAspect(OutputSpec.aspect(f.effW(), f.effH(), Project.aspectIdx));
@@ -1285,6 +1332,7 @@ public class EditorActivity extends Activity {
         }
         Clip cl = Project.clips.get(idx);
         shownClip = cl;
+        if (cl.photo) return buildPhotoPanel(col, cl, idx);
         String info = "Часть " + (idx + 1) + " из " + Project.clips.size() + " · " + Ui.fmtClock(cl.durationUs)
                 + " · " + cl.effW() + "×" + cl.effH() + (cl.hasCrop() ? " (кадр обрезан)" : "") + (cl.hasAudio ? "" : " · без звука");
         col.addView(Ui.text(this, info, 13, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 0, 0, 0));
@@ -1292,10 +1340,11 @@ public class EditorActivity extends Activity {
         col.addView(tiles(bigAction(R.drawable.ic_cut, "Разрезать", false, v -> splitClip()),
                 bigAction(R.drawable.ic_overlay, "Копия", false, v -> duplicateClip()),
                 bigAction(R.drawable.ic_delete, "Удалить часть", true, v -> deleteClipAtPos())), Ui.lp(this, -1, -2, 0, 10, 0, 0));
-        col.addView(tiles(bigAction(R.drawable.ic_add, "Добавить видео", false, v -> pickVideo()),
+        col.addView(tiles(bigAction(R.drawable.ic_add, "Добавить", false, v -> pickVideo()),
                 bigAction(R.drawable.ic_speed, "Скорость " + spd(cl.speed), false, v -> showSpeedSheet(cl.speed, k -> setSpeed(SPEEDS[k])))), Ui.lp(this, -1, -2, 0, 8, 0, 0));
         col.addView(tiles(bigAction(R.drawable.ic_text, "Слова-паразиты", false, v -> smartFillers()),
-                bigAction(R.drawable.ic_cut, "Монтаж по тексту", false, v -> showTranscriptEditor())), Ui.lp(this, -1, -2, 0, 8, 0, 0));
+                bigAction(R.drawable.ic_cut, "Монтаж по тексту", false, v -> showTranscriptEditor()),
+                bigAction(R.drawable.ic_photo, "Стоп-кадр", false, v -> freezeFrame())), Ui.lp(this, -1, -2, 0, 8, 0, 0));
         if (cl.hasAudio) {
             col.addView(projectSlider("Громкость части " + (idx + 1), 0, 100, "%", () -> cl.volPct, v -> {
                 cl.volPct = v;
@@ -1305,6 +1354,107 @@ public class EditorActivity extends Activity {
         col.addView(Ui.actionChip(this, R.drawable.ic_list, "Кадр, переходы, вырезать паузы…", false, v -> showVideoMore(cl, idx)), Ui.lp(this, -1, -2, 0, 10, 0, 0));
         hint("hintSplit", "Края выделенной части на таймлайне можно тянуть пальцем — так обрезаются начало и конец.");
         return col;
+    }
+
+    /** Инструменты фото: длина, вписывание и движение. Скорости, звука, речи и пауз у фото нет. */
+    private View buildPhotoPanel(LinearLayout col, final Clip c, final int idx) {
+        col.addView(Ui.text(this, "Фото, часть " + (idx + 1) + " из " + Project.clips.size() + " · " + Ui.fmtHund(c.durationUs) + " · " + c.effW() + "×" + c.effH()
+                + (c.hasCrop() ? " (кадр обрезан)" : "") + " · без звука", 13, Ui.TEXT2, false));
+        col.addView(tiles(bigAction(R.drawable.ic_cut, "Разрезать", false, v -> splitClip()),
+                bigAction(R.drawable.ic_overlay, "Копия", false, v -> duplicateClip()),
+                bigAction(R.drawable.ic_delete, "Удалить часть", true, v -> deleteClipAtPos())), Ui.lp(this, -1, -2, 0, 10, 0, 0));
+        col.addView(tiles(bigAction(R.drawable.ic_add, "Добавить", false, v -> pickVideo()),
+                bigAction(R.drawable.ic_crop, "Обрезать кадр", false, v -> showCrop()),
+                bigAction(R.drawable.ic_video, idx == 0 ? "Появление" : "Переход", false, v -> showTransitions(c, idx))), Ui.lp(this, -1, -2, 0, 8, 0, 0));
+        // шаг ползунков — десятая доля секунды; одно движение — один шаг отмены
+        final List<Cue> cues = new ArrayList<>();   // укоротили и вернули обратно — субтитры на месте
+        for (Cue q : c.cues) cues.add(q.copy());
+        col.addView(secondsSlider("Длительность", PhotoMotion.MAX_US, () -> c.durationUs, us -> {
+            c.cues = new ArrayList<>();
+            for (Cue q : cues) c.cues.add(q.copy());
+            c.trimTo(c.srcStartUs, us);
+            posUs = Math.min(posUs, offsetOf(c) + us - 1000);   // линия остаётся на этом фото
+            photoChanged();
+        }), Ui.lp(this, -1, -2, 0, 8, 0, 0));
+        exportTiles(col, "Вписать", new String[]{"Заполнить кадр", "Фото целиком"}, null, c.photoFill ? 0 : 1, k -> editPhoto(c.photoFill != (k == 0), () -> c.photoFill = k == 0));
+        exportTiles(col, "Движение", PhotoMotion.NAMES, null, c.photoMotion, k -> editPhoto(c.photoMotion != k, () -> c.photoMotion = k));
+        if (c.photoMotion != PhotoMotion.NONE && c.durationUs > PhotoMotion.MIN_US)
+            col.addView(secondsSlider("Длина движения", c.durationUs, () -> Math.min(c.durationUs, PhotoMotion.lengthUs(c)), us -> {
+                PhotoMotion.setLength(c, us);
+                photoChanged();
+            }), Ui.lp(this, -1, -2, 0, 8, 0, 0));
+        return col;
+    }
+
+    private View secondsSlider(String title, long maxUs, final java.util.function.LongSupplier get, final java.util.function.LongConsumer set) {
+        int max = (int) Math.max(6, maxUs / 100_000L);
+        return Ui.sliderFmt(this, title, (int) (PhotoMotion.MIN_US / 100_000L), max, (int) Math.round(get.getAsLong() / 1e5),
+                v -> String.format(Locale.ROOT, "%.1f с", v / 10f).replace('.', ','), Project::beginGesture, () -> {
+                    endSettingsGesture();
+                    onClipsChanged();
+                }, v -> {
+                    long us = Math.min(maxUs, v * 100_000L);
+                    if (us == get.getAsLong()) return;
+                    Project.gestureStep();
+                    set.accept(us);
+                    updateUndoUi();
+                    scheduleAutosave();
+                });
+    }
+
+    /** Пока ползунок тянут, панель не пересобирается: обновляем только кадр и таймлайн. */
+    private void photoChanged() {
+        timeline.invalidate();
+        setPos(posUs, true);
+        timeLabel.setText(Ui.fmtHund(posUs) + " / " + Ui.fmtClock(total()));
+    }
+
+    private void editPhoto(boolean changed, Runnable edit) {
+        if (!changed) return;
+        Project.push();
+        edit.run();
+        updateUndoUi();
+        photoChanged();
+        showPanel("video");
+    }
+
+    /** Неподвижный кадр на 2 секунды из места под линией. */
+    private void freezeFrame() {
+        final Clip c = clipAt(posUs);
+        if (c == null || c.photo || busyElsewhere()) return;
+        player.pause();
+        updatePlayUi();
+        final long local = posUs - offsetOf(c), src = FreezeFrame.sourceUs(c, local);
+        showProgress("Стоп-кадр");
+        final Cancel cn = cancel;
+        pool.submit(() -> {
+            File f = null;
+            try {
+                progress("Снимаю кадр", -1f);
+                Bitmap b = FrameShot.take(this, c, src, cn);
+                f = PhotoStore.saveStill(this, b);
+                final Clip still = FreezeFrame.still(Uri.fromFile(f), b.getWidth(), b.getHeight(), c);
+                b.recycle();
+                still.thumb = PhotoStore.decode(f, 200, new int[2]);
+                cn.check();
+                final File made = f;
+                hideProgress();
+                ui.post(() -> {
+                    if (isDestroyed() || !Project.clips.contains(c)) {
+                        made.delete();
+                        return;
+                    }
+                    Project.push();
+                    FreezeFrame.insert(Project.clips, c, local, still);
+                    posUs = offsetOf(still) + 1000;
+                    onClipsChanged();
+                    Toast.makeText(this, "Стоп-кадр добавлен: 2 секунды", Toast.LENGTH_SHORT).show();
+                });
+            } catch (Throwable t) {
+                if (f != null) f.delete();
+                fail(t instanceof CancellationException ? t : new Exception("Не удалось снять кадр: " + t.getMessage(), t));
+            }
+        });
     }
 
     private void setTransition(int mode) {
@@ -1684,7 +1834,7 @@ public class EditorActivity extends Activity {
 
     private void setSpeed(float v) {
         Clip c = clipAt(posUs);
-        if (c == null || Math.abs(c.speed - v) < 0.01f) return;
+        if (c == null || c.photo || Math.abs(c.speed - v) < 0.01f) return;
         player.pause();
         Project.push();
         long local = posUs - offsetOf(c);
@@ -1824,7 +1974,10 @@ public class EditorActivity extends Activity {
         if (c.thumb != null) cv.setFrame(c.thumb);
         root.addView(cv, new LinearLayout.LayoutParams(-1, 0, 1));
         pool.submit(() -> {   // кадр побольше для точной обрезки
-            final Bitmap bm = FrameGrab.one(this, c.uri, srcTime, 1280);
+            Bitmap got = null;
+            if (c.photo) try { got = PhotoStore.decode(PhotoStore.file(c.uri), 1280, new int[2]); } catch (Exception ignored) { }
+            else got = FrameGrab.one(this, c.uri, srcTime, 1280);
+            final Bitmap bm = got;
             if (bm != null) ui.post(() -> cv.setFrame(bm));
         });
         LinearLayout bottom = new LinearLayout(this);
@@ -1846,7 +1999,7 @@ public class EditorActivity extends Activity {
         int same = 0;
         for (Clip o : Project.clips) if (o != c && o.uri.equals(c.uri)) same++;
         final boolean[] all = {same > 0};
-        final TextView allChip = Ui.chip(this, "Для всех частей этого видео", all[0], null);
+        final TextView allChip = Ui.chip(this, c.photo ? "Для всех частей этого фото" : "Для всех частей этого видео", all[0], null);
         allChip.setOnClickListener(v -> {
             all[0] = !all[0];
             allChip.setBackground(Ui.round(this, all[0] ? Ui.ACCENT : Ui.SURFACE2, 18));
@@ -3416,7 +3569,8 @@ public class EditorActivity extends Activity {
 
     // ---- предпросмотр фильтров
     private void applyFilterPreview() {
-        Clip c = clipAt(posUs);
+        stage.ph.refresh();
+        Clip c = videoAt(posUs);
         if (c == null || stageST == null) return;
         boolean wantGl = Filters.isStyle(c.filter) && c.filterPct > 0 && !glFailed;
         if (glReleasing) return;   // предыдущий GL ещё отпускает окно: решим заново, когда он закончит
@@ -3459,7 +3613,7 @@ public class EditorActivity extends Activity {
             @Override public void onReady(android.view.Surface in) {
                 if (glPrev != g || isDestroyed()) return;   // устаревший запуск
                 player.setSurface(in);
-                Clip c = clipAt(posUs);
+                Clip c = videoAt(posUs);
                 if (c != null) g.setParams(c.filter, c.filterPct, c.dispW(), c.dispH());
             }
             @Override public void onError(Exception e) {
@@ -3550,10 +3704,13 @@ public class EditorActivity extends Activity {
         col.addView(timingCard, Ui.lp(this, -1, -2, 0, 10, 0, 0));
         timingCard.setVisibility(activeCue == null ? View.GONE : View.VISIBLE);
 
-        col.addView(Ui.switchRow(this, "Показывать субтитры на видео", Project.burn ? "Будут вшиты в готовое видео" : "В готовом видео субтитров не будет", Project.burn, v -> {
-            Project.burn = v;
-            showPanel("captions");
-        }), Ui.lp(this, -1, -2, 0, 10, 0, 0));
+        final String[] subNote = {"В готовом видео субтитров не будет.", "Субтитры станут частью картинки.",
+                "Субтитры лягут в файл отдельно: их включают в плеере. На картинке их нет.", "И на картинке, и отдельной дорожкой."};
+        exportTiles(col, "Субтитры в готовом видео", TimedText.MODE_NAMES, null, Project.subMode, k -> {
+            if (TimedText.tracks(k) && !Convert.available()) Toast.makeText(this, "Отдельная дорожка субтитров работает только на 64-битных телефонах", Toast.LENGTH_LONG).show();
+            else setSubtitles(k, Project.subLang);
+        });
+        col.addView(Ui.text(this, subNote[Project.subMode], 12, Ui.TEXT2, false), Ui.lp(this, -1, -2, 0, 6, 0, 0));
         col.addView(Ui.actionChip(this, R.drawable.ic_list, "Список, весь текст, .srt, сдвиг слов…", false, v -> showCaptionMore()), Ui.lp(this, -1, -2, 0, 10, 0, 0));
         return col;
     }
@@ -3609,6 +3766,27 @@ public class EditorActivity extends Activity {
         Ui.sheet(this, "Скорость", ic, n, sb, null, sel, cb);
     }
 
+    private void showTransitions(final Clip cl, final int idx) {
+        int[] ti = new int[Trans.NAMES.length];
+        java.util.Arrays.fill(ti, R.drawable.ic_video);
+        Ui.sheet(this, idx == 0 ? "Появление" : "Переход перед частью", ti, Trans.NAMES, null, null, cl.trans, k -> {
+            setTransition(k);
+            if (k > 0) {
+                int[] li = new int[Trans.LENGTHS.length];
+                java.util.Arrays.fill(li, R.drawable.ic_speed);
+                int cur = -1;
+                for (int q = 0; q < Trans.LENGTHS.length; q++) if (cl.transUs == Trans.LENGTHS[q]) cur = q;
+                Ui.sheet(this, "Длительность", li, Trans.LENGTH_NAMES, null, null, cur, q -> {
+                    Project.push();
+                    cl.transUs = Trans.LENGTHS[q];
+                    updateUndoUi();
+                    updateStageTrans();
+                    showPanel("video");
+                });
+            }
+        });
+    }
+
     private void showVideoMore(final Clip cl, final int idx) {
         final String[] names = {"Обрезать кадр", idx == 0 ? "Появление" : "Переход перед частью", "Вырезать паузы", "Плавная скорость"};
         final String[] subs = {cl.hasCrop() ? "Кадр изменён" : "Показать только часть кадра", "Сейчас: " + Trans.NAMES[cl.trans], "Ищу по звуку и показываю, сколько уйдёт", "Разгон, торможение, замедление"};
@@ -3616,27 +3794,7 @@ public class EditorActivity extends Activity {
         Ui.sheet(this, "Видео", ics, names, subs, null, -1, i -> {
             switch (i) {
                 case 0: showCrop(); break;
-                case 1: {
-                    int[] ti = new int[Trans.NAMES.length];
-                    java.util.Arrays.fill(ti, R.drawable.ic_video);
-                    Ui.sheet(this, idx == 0 ? "Появление" : "Переход перед частью", ti, Trans.NAMES, null, null, cl.trans, k -> {
-                        setTransition(k);
-                        if (k > 0) {
-                            int[] li = new int[Trans.LENGTHS.length];
-                            java.util.Arrays.fill(li, R.drawable.ic_speed);
-                            int cur = -1;
-                            for (int q = 0; q < Trans.LENGTHS.length; q++) if (cl.transUs == Trans.LENGTHS[q]) cur = q;
-                            Ui.sheet(this, "Длительность", li, Trans.LENGTH_NAMES, null, null, cur, q -> {
-                                Project.push();
-                                cl.transUs = Trans.LENGTHS[q];
-                                updateUndoUi();
-                                updateStageTrans();
-                                showPanel("video");
-                            });
-                        }
-                    });
-                    break;
-                }
+                case 1: showTransitions(cl, idx); break;
                 case 2: smartPauses(); break;
                 default: showRampSheet();
             }
@@ -3652,7 +3810,7 @@ public class EditorActivity extends Activity {
     /** Кривая скорости: часть под линией делится на куски с плавно меняющейся скоростью. */
     private void applyRamp(int preset) {
         Clip c = clipAt(posUs);
-        if (c == null) return;
+        if (c == null || c.photo) return;
         if (c.durationUs < SpeedRamp.MIN_CLIP_US) {
             Toast.makeText(this, "Часть слишком короткая для плавной скорости (нужно от 1,2 с)", Toast.LENGTH_LONG).show();
             return;
@@ -4367,7 +4525,18 @@ public class EditorActivity extends Activity {
     // ====================================================================================
     /** Выбор источника: галерея (фото и видео телефона) или файлы (любые форматы, в том числе MOV с iPhone, AVI, MKV). */
     private void pickSource(final boolean overlay) {
-        Ui.sheet(this, overlay ? "Видео для окошка" : "Добавить видео",
+        if (!overlay) {
+            Ui.sheet(this, "Добавить", new int[]{R.drawable.ic_video, R.drawable.ic_photo, R.drawable.ic_folder},
+                    new String[]{"Видео", "Фото", "Файлы"},
+                    new String[]{"Из галереи, в конец проекта", "Одно или несколько, после текущей части", "Любые форматы: MOV с iPhone, AVI, MKV, HEIC… Если файла нет в галерее — ищите здесь"},
+                    null, -1, k -> {
+                        if (k == 0) openGallery(false);
+                        else if (k == 1) pickPhotos();
+                        else openFiles(false);
+                    });
+            return;
+        }
+        Ui.sheet(this, "Видео для окошка",
                 new int[]{R.drawable.ic_video, R.drawable.ic_folder},
                 new String[]{"Галерея", "Файлы"},
                 new String[]{"Видео с телефона", "Любые форматы: MOV с iPhone, AVI, MKV, WMV… Если файла нет в галерее — ищите здесь"},
@@ -4405,6 +4574,69 @@ public class EditorActivity extends Activity {
         } catch (Throwable t) {
             Toast.makeText(this, "Не удалось открыть выбор файлов", Toast.LENGTH_LONG).show();
         }
+    }
+
+    private void pickPhotos() {
+        Intent i;
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            i = new Intent(android.provider.MediaStore.ACTION_PICK_IMAGES).setType("image/*")
+                    .putExtra(android.provider.MediaStore.EXTRA_PICK_IMAGES_MAX, android.provider.MediaStore.getPickImagesMaxLimit());
+        } else {
+            i = Intent.createChooser(new Intent(Intent.ACTION_GET_CONTENT).setType("image/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), "Выберите фото");
+        }
+        try {
+            startActivityForResult(i, REQ_PHOTO);
+        } catch (Throwable t) {
+            openFiles(false);
+        }
+    }
+
+    /** Копирует и читает фото в фоне, затем ставит их после части под линией — одним шагом отмены. */
+    private void importPhotos(final List<Uri> uris) {
+        if (uris.isEmpty() || busyElsewhere()) return;
+        player.pause();
+        updatePlayUi();
+        showProgress("Добавляю фото");
+        final Cancel cn = cancel;
+        pool.submit(() -> {
+            final List<Clip> got = new ArrayList<>();
+            String err = null;
+            try {
+                for (int k = 0; k < uris.size(); k++) {
+                    progress("Фото " + (k + 1) + " из " + uris.size(), k / (float) uris.size());
+                    String nm = nameOf(uris.get(k));
+                    try {
+                        got.add(PhotoStore.add(this, uris.get(k), nm, cn));
+                    } catch (CancellationException e) {
+                        throw e;
+                    } catch (Throwable t) {
+                        if (err == null) err = "«" + nm + "»: " + t.getMessage();
+                    }
+                }
+                cn.check();
+            } catch (Throwable t) {
+                for (Clip c : got) PhotoStore.file(c.uri).delete();
+                fail(t);
+                return;
+            }
+            hideProgress();
+            final String e = err;
+            ui.post(() -> {
+                if (isDestroyed()) return;   // файлы без проекта уберёт уборка при следующем запуске
+                insertPhotos(got);
+                if (e != null) Ui.dialog(this).setTitle("Не все фото открылись").setMessage(e).setPositiveButton("Понятно", null).show();
+            });
+        });
+    }
+
+    private void insertPhotos(List<Clip> photos) {
+        if (photos.isEmpty()) return;
+        Project.push();
+        int at = clipIndexAtPos() + 1;   // пустой проект: −1 + 1
+        Project.clips.addAll(at, photos);
+        posUs = offsetOf(photos.get(0)) + 1000;
+        onClipsChanged();
+        if (!"video".equals(panel)) showPanel("video");
     }
 
     private void pickOverlay() { pickSource(true); }
@@ -4478,7 +4710,8 @@ public class EditorActivity extends Activity {
                 String tag = uris.size() > 1 ? (k + 1) + "/" + uris.size() + " · " : "";
                 try {
                     step(tag + "Читаю «" + nameOf(u) + "»");
-                    Clip c = loadClip(u);
+                    String nm = nameOf(u);
+                    Clip c = PhotoStore.isImage(this, u, nm) ? PhotoStore.add(this, u, nm, cn) : loadClip(u);
                     loaded.add(c);
                     step(tag + "Готово: " + c.rawW + "×" + c.rawH + ", " + Ui.fmtClock(c.durationUs));
                 } catch (Throwable t) {
@@ -4591,7 +4824,7 @@ public class EditorActivity extends Activity {
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
         if (res != RESULT_OK || data == null) return;
-        if (req == REQ_VIDEO) {
+        if (req == REQ_VIDEO || req == REQ_PHOTO) {
             final List<Uri> uris = new ArrayList<>();
             ClipData cd = data.getClipData();
             if (cd != null) for (int i = 0; i < cd.getItemCount(); i++) uris.add(cd.getItemAt(i).getUri());
@@ -4602,7 +4835,10 @@ public class EditorActivity extends Activity {
                 } catch (Throwable ignored) {
                 }
             }
-            importVideos(uris);
+            // из «Файлов» могут прийти и фото
+            boolean photos = !uris.isEmpty();
+            for (Uri pu : uris) photos &= PhotoStore.isImage(this, pu, nameOf(pu));
+            if (photos) importPhotos(uris); else importVideos(uris);
         } else if (req == REQ_MUSIC && data.getData() != null) {
             try {
                 getContentResolver().takePersistableUriPermission(data.getData(), Intent.FLAG_GRANT_READ_URI_PERMISSION);
@@ -4868,8 +5104,11 @@ public class EditorActivity extends Activity {
             return;
         }
         final List<Clip> todo = new ArrayList<>();
-        for (Clip c : Project.clips) if (replaceAll || c.cues.isEmpty()) todo.add(c);
-        if (todo.isEmpty()) return;
+        for (Clip c : Project.clips) if (!c.photo && (replaceAll || c.cues.isEmpty())) todo.add(c);
+        if (todo.isEmpty()) {
+            if (videoAt(0) == null) Toast.makeText(this, "В проекте только фото: распознавать нечего", Toast.LENGTH_LONG).show();
+            return;
+        }
         player.pause();
         updatePlayUi();
         hideKeyboard();
@@ -5011,13 +5250,6 @@ public class EditorActivity extends Activity {
         return 0;
     }
 
-    /** «≈ 85 МБ» / «≈ 1,2 ГБ». */
-    private static String sizeText(long bytes) {
-        double mb = bytes / 1e6;
-        if (mb >= 1000) return String.format(Locale.ROOT, "≈ %.1f ГБ", mb / 1000).replace('.', ',');
-        return "≈ " + Math.max(1, Math.round(mb)) + " МБ";
-    }
-
     private void startExport() {
         if (Project.clips.isEmpty()) {
             Toast.makeText(this, "Сначала добавьте видео", Toast.LENGTH_SHORT).show();
@@ -5026,55 +5258,47 @@ public class EditorActivity extends Activity {
         player.pause();
         updatePlayUi();
         style.save(this);
-        // одно окно: качество + формат кадра
-        final int[] QV = {720, 1080, 1440, 2160};
-        final int[] FV = {24, 30, 60};
-        final int[] q = {Project.quality >= 2160 ? 3 : Project.quality >= 1440 ? 2 : Project.quality == 720 ? 0 : 1};
-        final int[] fp = {Project.fps >= 60 ? 2 : Project.fps <= 24 ? 0 : 1};
-        final int[] asp = {Project.aspectIdx};
-        final int[] dest = {getSharedPreferences("ui", MODE_PRIVATE).getInt("exportTo", 0)};   // 0 — галерея, 1 — папка
-        final LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        int pad = Ui.dp(this, 20);
-        box.setPadding(pad, pad / 2, pad, 0);
-        final Runnable[] draw = new Runnable[1];
-        draw[0] = () -> {
-            box.removeAllViews();
-            // у каждого разрешения — примерный размер файла при текущих кадрах/с, формате и сжатии
-            String[] qn = {"720p", "1080p", "2K", "4K"};
-            String[] qs = new String[qn.length];
-            for (int i = 0; i < qn.length; i++) {
-                int[] w2 = sizeFor(asp[0], QV[i]);
-                qs[i] = sizeText(VideoExporter.estimateBytes(w2[0], w2[1], FV[fp[0]], app.bitrateLevel, total()));
-            }
-            exportTiles(box, "Качество", qn, qs, q[0], k -> { q[0] = k; draw[0].run(); });
-            exportTiles(box, "Кадров в секунду", new String[]{"24", "30", "60"}, null, fp[0], k -> { fp[0] = k; draw[0].run(); });
-            exportTiles(box, "Формат кадра", new String[]{"Авто", "9:16", "16:9", "1:1", "4:5"}, null, asp[0], k -> { asp[0] = k; draw[0].run(); });
-            if (GallerySaver.available())
-                exportTiles(box, "Куда сохранить", new String[]{"Галерея", "Папка"}, new String[]{"альбом Mariko", "выбрать место"}, dest[0], k -> { dest[0] = k; draw[0].run(); });
-            int[] wh = sizeFor(asp[0], QV[q[0]]);
-            box.addView(Ui.text(this, "Итог: " + wh[0] + "×" + wh[1] + ", " + FV[fp[0]] + " к/с, " + Ui.fmtClock(total())
-                    + ", файл " + sizeText(VideoExporter.estimateBytes(wh[0], wh[1], FV[fp[0]], app.bitrateLevel, total())) + " (примерно)" + (q[0] >= 2 ? "\nЭто тяжело для телефона: дольше и больше файл. Не все телефоны умеют 4K." : ""), 12, Ui.TEXT2, false));
-        };
-        draw[0].run();
-        ScrollView esv = new ScrollView(this);
-        esv.addView(box);
-        Ui.dialog(this).setTitle("Сохранить видео").setView(esv)
-                .setPositiveButton("Сохранить", (d, w) -> {
-                    Project.quality = QV[q[0]];
-                    Project.fps = FV[fp[0]];
-                    boolean changed = Project.aspectIdx != asp[0];
-                    Project.aspectIdx = asp[0];
-                    if (changed) onClipsChanged();
-                    getSharedPreferences("ui", MODE_PRIVATE).edit().putInt("exportTo", dest[0]).apply();
-                    String name = "video_" + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date()) + ".mp4";
-                    if (GallerySaver.available() && dest[0] == 0) {
-                        doExport(null, name);
-                        return;
-                    }
-                    startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                            .setType("video/mp4").putExtra(Intent.EXTRA_TITLE, name), REQ_SAVE_VIDEO);
-                }).setNegativeButton("Отмена", null).show();
+        final ExportSheet.Choice c = new ExportSheet.Choice();
+        c.plan = new ExportPlan(ExportPlan.QUALITY[ExportSheet.index(ExportPlan.QUALITY, Project.quality)],
+                ExportPlan.FPS[ExportSheet.index(ExportPlan.FPS, Project.fps)], app.bitrateLevel, app.hevc);
+        c.aspect = Project.aspectIdx;
+        c.dest = getSharedPreferences("ui", MODE_PRIVATE).getInt("exportTo", 0);   // 0 — галерея, 1 — папка
+        c.subMode = Project.subMode;
+        c.subLang = Project.subLang;
+        if (!Convert.available()) c.subMode &= ~TimedText.TRACK;   // проект с 64-битного телефона
+        ExportSheet.show(this, c, this::sizeFor, total(), cueCount() > 0, this::saveChosen);
+    }
+
+    private void saveChosen(ExportSheet.Choice c) {
+        Project.quality = c.plan.quality;
+        Project.fps = c.plan.fps;
+        app.bitrateLevel = c.plan.level;
+        app.hevc = c.plan.hevc;
+        app.save(this);
+        setSubtitles(c.subMode, c.subLang);
+        boolean changed = Project.aspectIdx != c.aspect;
+        Project.aspectIdx = c.aspect;
+        if (changed) onClipsChanged();
+        scheduleAutosave();
+        getSharedPreferences("ui", MODE_PRIVATE).edit().putInt("exportTo", c.dest).apply();
+        String name = "video_" + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date()) + ".mp4";
+        if (GallerySaver.available() && c.dest == 0) {
+            doExport(null, name);
+            return;
+        }
+        startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("video/mp4").putExtra(Intent.EXTRA_TITLE, name), REQ_SAVE_VIDEO);
+    }
+
+    /** Режим субтитров — часть проекта: одно изменение, один шаг отмены. */
+    private void setSubtitles(int mode, String lang) {
+        if (mode == Project.subMode && lang.equals(Project.subLang)) return;
+        Project.push();
+        Project.subMode = mode;
+        Project.subLang = lang;
+        updateUndoUi();
+        updateStageText();
+        if ("captions".equals(panel)) showPanel("captions");
     }
 
     /** «Проверка»: быстрый черновой рендер тем же кодом, что и экспорт (все эффекты, переходы, окошки, звук), и просмотр. */
@@ -5091,7 +5315,7 @@ public class EditorActivity extends Activity {
         final Cancel cn = cancel;
         final List<Clip> clips = new ArrayList<>(Project.clips);
         final StyleSettings st = StyleSettings.load(this);
-        final boolean burn = Project.burn;
+        final boolean burn = Project.burn();
         final List<AudioItem> auds = new ArrayList<>(Project.audios);
         final List<Sticker> stks = new ArrayList<>(Project.stickers);
         final int ov = Project.origVolPct, asp = Project.aspectIdx;
@@ -5149,23 +5373,29 @@ public class EditorActivity extends Activity {
     }
 
     /** target — выбранный файл или null: тогда видео сохраняется в галерею под именем name. */
-    private void doExport(final Uri target, final String name) {
+    private void doExport(Uri target, String name) { doExport(target, name, app.hevc); }
+
+    private void doExport(final Uri target, final String name, final boolean hevc) {
         if (busyElsewhere()) return;
         showProgress("Создание видео");
         final Cancel cn = cancel;
         final List<Clip> clips = new ArrayList<>(Project.clips);
         final StyleSettings st = StyleSettings.load(this);
-        final boolean burn = Project.burn;
+        final boolean burn = Project.burn();
         final List<AudioItem> auds = new ArrayList<>(Project.audios);
         final List<Sticker> stks = new ArrayList<>(Project.stickers);
         final int ov = Project.origVolPct, asp = Project.aspectIdx, qual = Project.quality, fpsv = Project.fps;
         final long durUs = total();
+        final int level = app.bitrateLevel;
+        final String track = TimedText.tracks(Project.subMode) && Convert.available() ? Project.subLang : null;
         pool.submit(() -> {
             File tmp = null;
             try {
                 VideoExporter ex = new VideoExporter(this, clips, st, burn, auds, stks, ov, asp, qual, cn);
-                ex.setBitrateLevel(app.bitrateLevel);
+                ex.setBitrateLevel(level);
                 ex.setFps(fpsv);
+                ex.setHevc(hevc);
+                ex.setSubtitleTrack(track);
                 long pt = PerfMon.begin("Экспорт " + qual + "p " + fpsv + " к/с");
                 tmp = ex.export(this::progress);
                 PerfMon.end(pt, "Экспорт " + qual + "p, файл " + (tmp.length() >> 20) + " МБ" + PerfMon.speed(total(), pt));
@@ -5180,19 +5410,45 @@ public class EditorActivity extends Activity {
                     }
                     saved = target;
                 }
-                final String info = sizeText(tmp.length()) + " · " + Ui.fmtClock(durUs);
+                final String info = ExportSheet.sizeText(tmp.length()) + " · " + Ui.fmtClock(durUs);
                 final String where = target == null ? "Сохранено в галерею, альбом Mariko" : "Сохранено в выбранное место";
                 final Bitmap thumb = clips.get(0).thumb;
                 hideProgress();
                 // редактор уже закрыт: его обработчик сообщений молчит, поэтому говорим через приложение
                 if (destroyed) new Handler(Looper.getMainLooper()).post(() -> Toast.makeText(getApplicationContext(), "Видео готово. " + where, Toast.LENGTH_LONG).show());
                 else ui.post(() -> { if (!isFinishing()) ResultScreen.show(this, saved, where, info, thumb); });
+            } catch (VideoExporter.HevcFailed t) {
+                PerfMon.event(String.valueOf(t.getMessage()));
+                hideProgress();
+                new Handler(Looper.getMainLooper()).post(() -> hevcFailed(target, name));
             } catch (Throwable t) {
-                if (target != null) try { android.provider.DocumentsContract.deleteDocument(getContentResolver(), target); } catch (Throwable ignored) { }
+                dropTarget(target);
                 fail(t);
             } finally {
                 VideoExporter.discard(tmp);
             }
         });
+    }
+
+    /** HEVC не запустился: предлагаем H.264, сами ничего не меняем. */
+    private void hevcFailed(final Uri target, final String name) {
+        if (destroyed || isFinishing()) {
+            dropTarget(target);
+            Toast.makeText(getApplicationContext(), "Видео не сохранено: кодер HEVC не запустился. Выберите H.264.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        Ui.dialog(this).setTitle("HEVC не запустился")
+                .setMessage("Телефон сообщил, что умеет HEVC, но кодер не начал работу. Сохранить это видео в H.264? Файл будет больше примерно на треть.")
+                .setPositiveButton("Сохранить в H.264", (d, w) -> {
+                    app.hevc = false;
+                    app.save(this);
+                    doExport(target, name, false);
+                })
+                .setNegativeButton("Отмена", (d, w) -> dropTarget(target)).setCancelable(false).show();
+    }
+
+    /** Пустой файл в выбранной папке после неудачи не нужен. */
+    private void dropTarget(Uri target) {
+        if (target != null) try { android.provider.DocumentsContract.deleteDocument(getContentResolver(), target); } catch (Throwable ignored) { }
     }
 }

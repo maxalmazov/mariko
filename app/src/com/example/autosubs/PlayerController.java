@@ -18,6 +18,8 @@ public final class PlayerController {
         void onError(String msg);
         /** Звук забрало другое приложение (звонок, музыка): воспроизведение уже на паузе. */
         default void onInterrupted() { }
+        /** Кадр видео под линией показан: слой с фото можно убрать. */
+        default void onVideoReady() { }
     }
 
     // ---- аудиофокус: не играем поверх звонка и чужой музыки, встаём на паузу при «шумной» ситуации
@@ -75,6 +77,15 @@ public final class PlayerController {
     private MediaPlayer mp;
     private Surface surface;
     private int idx = -1, gen;
+    /**
+     * Какую часть держит плеер видео. Обычно это idx, но пока на экране фото, он уже открыл следующее видео
+     * и стоит на его первом кадре (primed), чтобы смена прошла без паузы.
+     */
+    private int held = -1;
+    private boolean primed;
+    /** Фото плеер не показывает: пока оно на экране, время идёт по этим часам. */
+    private final StillClock still = new StillClock();
+    java.util.function.LongSupplier nano = System::nanoTime;   // тест подставляет свои часы
     private boolean prepared, seeking, wantPlay;
     private long pendingLocalUs, lastPos;
     private long pendingSeekMs = -1;
@@ -111,10 +122,47 @@ public final class PlayerController {
         return (c.srcStartUs + Math.round(localUs * (double) c.speed)) / 1000;
     }
 
+    private boolean photo(int i) { return i >= 0 && i < clips().size() && clips().get(i).photo; }
+
+    /** Под линией видео, и его кадр уже на экране. */
+    boolean videoReady() { return idx >= 0 && !photo(idx) && held == idx && prepared && !seeking; }
+
+    /** Показывает фото с места localUs и заранее открывает следующее видео. */
+    private void enterPhoto(int i, long localUs) {
+        idx = i;
+        try { if (mp != null && prepared && mp.isPlaying()) mp.pause(); } catch (Exception ignored) { }
+        still.set(localUs, nano.getAsLong());
+        if (wantPlay) still.run(nano.getAsLong()); else still.stop(nano.getAsLong());
+        int n = i + 1;
+        while (photo(n)) n++;
+        if (n >= clips().size()) return;
+        if (held == n && primed) return;
+        if (mp != null && prepared && holds(n)) {
+            held = n;
+            seekHeld(srcMs(clips().get(n), 0));
+        } else {
+            load(n, 0);
+        }
+        primed = true;
+    }
+
+    /** Плеер уже открыл файл этой части. */
+    private boolean holds(int i) {
+        Clip c = clips().get(i);
+        return held >= 0 && held < clips().size() && c.uri != null && c.uri.equals(clips().get(held).uri);
+    }
+
+    private void seekHeld(long ms) {
+        if (seeking) pendingSeekMs = ms;
+        else doSeek(ms);
+    }
+
     public void setSurface(Surface s) {
         surface = s;
         if (mp != null) {
             try { mp.setSurface(s); } catch (Exception ignored) { }
+            // новое окно пустое: следующее видео под фото должно снова нарисовать свой первый кадр
+            if (s != null && primed && prepared && held >= 0 && held < clips().size()) seekHeld(srcMs(clips().get(held), 0));
         }
         if (s != null && mp == null && !clips().isEmpty()) seekGlobal(lastPos);
     }
@@ -122,7 +170,8 @@ public final class PlayerController {
     /** Список клипов изменился (добавление, порядок, удаление, скорость). */
     public void reset() {
         gen++;
-        idx = -1;
+        idx = held = -1;
+        primed = false;
         prepared = false;
         seeking = false;
         if (mp != null) {
@@ -147,17 +196,22 @@ public final class PlayerController {
         int i = clipIndexAt(us);
         Clip c = clips().get(i);
         long local = Math.max(0, Math.min(us - offset(i), c.durationUs - 1));
+        if (c.photo) {
+            enterPhoto(i, local);
+            if (wantPlay) audioTick(us); else pauseAudio();
+            return;
+        }
         long sm = srcMs(c, local);
-        if (mp != null && i == idx && prepared) {
-            if (seeking) pendingSeekMs = sm;
-            else doSeek(sm);
-        } else if (mp != null && i == idx) {
+        idx = i;
+        primed = false;
+        if (mp != null && i == held && prepared) {
+            seekHeld(sm);
+        } else if (mp != null && i == held) {
             pendingLocalUs = local;
-        } else if (mp != null && prepared && idx >= 0 && idx < clips().size() && c.uri != null && c.uri.equals(clips().get(idx).uri)) {
+        } else if (mp != null && prepared && holds(i)) {
             // та же запись (куски одной части): перематываем без открытия файла заново
-            idx = i;
-            if (seeking) pendingSeekMs = sm;
-            else doSeek(sm);
+            held = i;
+            seekHeld(sm);
             applySpeed(true);
             applyVol();   // у частей одного файла громкость может быть разной
         } else {
@@ -167,8 +221,15 @@ public final class PlayerController {
     }
 
     private void openClip(int i, long localUs) {
-        final int g = ++gen;
         idx = i;
+        primed = false;
+        load(i, localUs);
+    }
+
+    /** Открывает файл части в плеере видео; на экране при этом может быть фото. */
+    private void load(int i, long localUs) {
+        final int g = ++gen;
+        held = i;
         prepared = false;
         seeking = false;
         pendingSeekMs = -1;
@@ -176,11 +237,13 @@ public final class PlayerController {
         try {
             if (mp == null) mp = new MediaPlayer();
             else mp.reset();
+            mpSpeed = 1f;
             mp.setOnPreparedListener(p -> {
                 if (g != gen) return;
                 prepared = true;
                 applyVol();
-                doSeek(srcMs(clips().get(i), pendingLocalUs));
+                if (held < 0 || held >= clips().size()) return;
+                doSeek(srcMs(clips().get(held), pendingLocalUs));
             });
             mp.setOnSeekCompleteListener(p -> {
                 if (g != gen) return;
@@ -191,14 +254,21 @@ public final class PlayerController {
                     doSeek(m);
                     return;
                 }
+                if (held != idx) return;   // на экране фото: ждём своей очереди на первом кадре
                 if (wantPlay && !mp.isPlaying()) startMp();
+                if (listener != null) listener.onVideoReady();
             });
             mp.setOnCompletionListener(p -> {
-                if (g != gen) return;
+                if (g != gen || held != idx) return;
                 onComplete();
             });
             mp.setOnErrorListener((p, what, extra) -> {
-                if (g == gen && listener != null) listener.onError("Не удалось воспроизвести видео (" + what + "/" + extra + ")");
+                if (g != gen) return true;
+                if (held != idx) {   // не открылось следующее видео: скажем, когда до него дойдёт
+                    held = -1;
+                    prepared = primed = false;
+                    gen++;
+                } else if (listener != null) listener.onError("Не удалось воспроизвести видео (" + what + "/" + extra + ")");
                 return true;
             });
             mp.setDataSource(ctx, clips().get(i).uri);
@@ -216,22 +286,27 @@ public final class PlayerController {
         } catch (Exception ignored) { }
     }
 
+    /** Скорость, с которой плеер играет сейчас. */
+    private float mpSpeed = 1f;
+
     /** Скорость текущей части; force — выставить и обычную (при бесшовном переходе с другой скорости). */
     private void applySpeed(boolean force) {
-        if (Build.VERSION.SDK_INT < 23 || mp == null || idx < 0 || idx >= clips().size()) return;
+        if (Build.VERSION.SDK_INT < 23 || mp == null || idx != held || idx < 0 || idx >= clips().size()) return;
+        if (!wantPlay) return;   // установка скорости сама запускает плеер; при пуске startMp выставит её
         float sp = clips().get(idx).speed;
-        if (!force && Math.abs(sp - 1f) <= 0.01f) return;
+        if (!force && Math.abs(sp - 1f) <= 0.01f && Math.abs(mpSpeed - 1f) <= 0.01f) return;
         try {
             PlaybackParams pp = new PlaybackParams();
             pp.setSpeed(sp);
             pp.setPitch(1f);
             mp.setPlaybackParams(pp);
+            mpSpeed = sp;
         } catch (Exception ignored) { }
     }
 
     /** Следующая часть продолжает тот же файл с того же места (куски плавной скорости, разрезанная часть). */
     static boolean continues(Clip a, Clip b) {
-        return a.uri != null && a.uri.equals(b.uri) && Math.abs(b.srcStartUs - (a.srcStartUs + a.srcSpanUs())) < 50_000L;
+        return !a.photo && !b.photo && a.uri != null && a.uri.equals(b.uri) && Math.abs(b.srcStartUs - (a.srcStartUs + a.srcSpanUs())) < 50_000L;
     }
 
     private void doSeek(long ms) {
@@ -244,20 +319,35 @@ public final class PlayerController {
         }
     }
 
-    private void onComplete() {
-        if (idx + 1 < clips().size() && prepared && !seeking && wantPlay && continues(clips().get(idx), clips().get(idx + 1))) {
+    private void onComplete() { onComplete(0); }
+
+    /** over — на сколько часы фото уже ушли за его конец: следующее фото начинается с этого места, чтобы не отстать от музыки. */
+    private void onComplete(long over) {
+        if (idx + 1 < clips().size() && held == idx && prepared && !seeking && wantPlay && continues(clips().get(idx), clips().get(idx + 1))) {
             // тот же файл дальше: не открываем заново, только меняем скорость — без паузы на стыке
-            idx++;
+            held = ++idx;
             lastPos = offset(idx);
             applySpeed(true);
             applyVol();
             return;
         }
         if (idx + 1 < clips().size()) {
-            lastPos = offset(idx + 1);
-            openClip(idx + 1, 0);
+            int n = idx + 1;
+            lastPos = offset(n);
+            if (photo(n)) {
+                enterPhoto(n, Math.max(0, Math.min(over, clips().get(n).durationUs - 1)));
+                lastPos += still.at(nano.getAsLong());
+            } else if (held == n && primed) {   // видео уже стоит на первом кадре под фото
+                idx = n;
+                primed = false;
+                applyVol();
+                if (prepared && !seeking) startMp();   // иначе запустится само, когда откроется
+            } else {
+                openClip(n, 0);
+            }
         } else {
             wantPlay = false;
+            still.stop(nano.getAsLong());
             try { if (mp != null && prepared && mp.isPlaying()) mp.pause(); } catch (Exception ignored) { }
             pauseAudio();
             lastPos = total();
@@ -275,8 +365,9 @@ public final class PlayerController {
         }
         if (positionUs() >= total() - 150000) seekGlobal(0);
         wantPlay = true;
-        if (mp == null) seekGlobal(lastPos);
-        else if (prepared && !seeking && !mp.isPlaying()) startMp();
+        if (photo(idx)) still.run(nano.getAsLong());
+        else if (mp == null || idx < 0 || held != idx) seekGlobal(lastPos);
+        else if (held == idx && prepared && !seeking && !mp.isPlaying()) startMp();
         audioTick(positionUs());
     }
 
@@ -284,6 +375,7 @@ public final class PlayerController {
         abandonFocus();
         long p = positionUs();
         wantPlay = false;
+        still.stop(nano.getAsLong());
         try {
             if (mp != null && prepared && mp.isPlaying()) mp.pause();
         } catch (Exception ignored) { }
@@ -294,7 +386,17 @@ public final class PlayerController {
     public boolean isPlaying() { return wantPlay; }
 
     public long positionUs() {
-        if (idx < 0 || idx >= clips().size() || mp == null) return lastPos;
+        if (photo(idx)) {
+            long at = still.at(nano.getAsLong()), len = clips().get(idx).durationUs;
+            if (wantPlay && at >= len) {
+                onComplete(at - len);
+                return lastPos;
+            }
+            lastPos = offset(idx) + Math.min(at, len);
+            if (wantPlay) audioTick(lastPos);
+            return lastPos;
+        }
+        if (idx < 0 || idx >= clips().size() || mp == null || held != idx) return lastPos;
         Clip cur = clips().get(idx);
         long local;
         try {
@@ -449,7 +551,7 @@ public final class PlayerController {
 
     private void applyVol() {
         try {
-            float part = idx >= 0 && idx < clips().size() ? clips().get(idx).volPct / 100f : 1f;
+            float part = held >= 0 && held < clips().size() ? clips().get(held).volPct / 100f : 1f;
             float v = (mutedByItem || recMute) ? 0f : videoGain(volOrig, part, vkGain);
             if (mp != null && prepared) mp.setVolume(v, v);
             for (AP ap : aps.values()) {

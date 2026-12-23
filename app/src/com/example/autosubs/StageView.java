@@ -33,6 +33,8 @@ public class StageView extends ViewGroup {
 
     public final TextureView tv;
     public final SubtitleOverlay ov;
+    /** Фото: слой между видео и субтитрами, во весь кадр. */
+    final PhotoStage ph;
     private final ImageView badge;
     private float canvasAspect = 16f / 9f;
     private int vidW = 16, vidH = 9;
@@ -44,6 +46,7 @@ public class StageView extends ViewGroup {
         setBackgroundColor(0xFF000000);
         tv = new TextureView(c);
         ov = new SubtitleOverlay(c);
+        ph = new PhotoStage(c);
         badge = new ImageView(c);
         badge.setImageResource(R.drawable.ic_play);
         badge.setImageTintList(android.content.res.ColorStateList.valueOf(0xFFFFFFFF));
@@ -51,6 +54,7 @@ public class StageView extends ViewGroup {
         badge.setPadding(p, p, p, p);
         badge.setBackground(Ui.round(c, 0x88000000, 32));
         addView(tv);
+        addView(ph);
         addView(ov);
         addView(badge);
     }
@@ -124,6 +128,7 @@ public class StageView extends ViewGroup {
         }
         tv.measure(MeasureSpec.makeMeasureSpec(baseFullW, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(baseFullH, MeasureSpec.EXACTLY));
         ov.measure(MeasureSpec.makeMeasureSpec(baseCw, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(baseCh, MeasureSpec.EXACTLY));
+        ph.measure(MeasureSpec.makeMeasureSpec(baseCw, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(baseCh, MeasureSpec.EXACTLY));
         badge.measure(MeasureSpec.makeMeasureSpec(Ui.dp(getContext(), 64), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(Ui.dp(getContext(), 64), MeasureSpec.EXACTLY));
     }
 
@@ -137,6 +142,7 @@ public class StageView extends ViewGroup {
     private void apply(float sc, float ox, float oy, float tx, float ty) {
         curS = sc; curOx = ox; curOy = oy; curTx = tx; curTy = ty;
         ov.setScaleX(sc); ov.setScaleY(sc); ov.setTranslationX(ox); ov.setTranslationY(oy);
+        ph.setScaleX(sc); ph.setScaleY(sc); ph.setTranslationX(ox); ph.setTranslationY(oy);
         // видео масштабируется тем же коэффициентом, что и кадр
         tv.setScaleX(sc); tv.setScaleY(sc); tv.setTranslationX(tx); tv.setTranslationY(ty);
     }
@@ -145,10 +151,12 @@ public class StageView extends ViewGroup {
     protected void onLayout(boolean changed, int l, int t, int r, int b) {
         tv.setPivotX(0); tv.setPivotY(0);
         ov.setPivotX(0); ov.setPivotY(0);
+        ph.setPivotX(0); ph.setPivotY(0);
         tv.layout(0, 0, baseFullW, baseFullH);
         tv.setClipBounds(new Rect(Math.round(cropL * baseFullW), Math.round(cropT * baseFullH),
                 Math.round(cropL * baseFullW) + baseVw, Math.round(cropT * baseFullH) + baseVh));
         ov.layout(0, 0, baseCw, baseCh);
+        ph.layout(0, 0, baseCw, baseCh);
         final float ts = cw / (float) baseCw;
         final float tox = cl, toy = ct;
         // положение всего кадра видео (с учётом обрезки) в масштабе ts
