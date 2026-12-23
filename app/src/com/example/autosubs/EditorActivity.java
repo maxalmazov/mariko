@@ -1073,7 +1073,7 @@ public class EditorActivity extends Activity {
     }
 
     private void updateStageText() {
-        String t = (Project.burn && activeCue != null) ? activeCue.text : "";
+        String t = (Project.burn() && activeCue != null) ? activeCue.text : "";
         int word = -1;
         if (!t.trim().isEmpty() && activeCue != null && activeCtx != null) word = activeCue.activeWord(posUs - activeCtx.off);
         if (t.trim().isEmpty() && "style".equals(panel) && !Project.clips.isEmpty()) {
@@ -3704,10 +3704,13 @@ public class EditorActivity extends Activity {
         col.addView(timingCard, Ui.lp(this, -1, -2, 0, 10, 0, 0));
         timingCard.setVisibility(activeCue == null ? View.GONE : View.VISIBLE);
 
-        col.addView(Ui.switchRow(this, "Показывать субтитры на видео", Project.burn ? "Будут вшиты в готовое видео" : "В готовом видео субтитров не будет", Project.burn, v -> {
-            Project.burn = v;
-            showPanel("captions");
-        }), Ui.lp(this, -1, -2, 0, 10, 0, 0));
+        final String[] subNote = {"В готовом видео субтитров не будет.", "Субтитры станут частью картинки.",
+                "Субтитры лягут в файл отдельно: их включают в плеере. На картинке их нет.", "И на картинке, и отдельной дорожкой."};
+        exportTiles(col, "Субтитры в готовом видео", TimedText.MODE_NAMES, null, Project.subMode, k -> {
+            if (TimedText.tracks(k) && !Convert.available()) Toast.makeText(this, "Отдельная дорожка субтитров работает только на 64-битных телефонах", Toast.LENGTH_LONG).show();
+            else setSubtitles(k, Project.subLang);
+        });
+        col.addView(Ui.text(this, subNote[Project.subMode], 12, Ui.TEXT2, false), Ui.lp(this, -1, -2, 0, 6, 0, 0));
         col.addView(Ui.actionChip(this, R.drawable.ic_list, "Список, весь текст, .srt, сдвиг слов…", false, v -> showCaptionMore()), Ui.lp(this, -1, -2, 0, 10, 0, 0));
         return col;
     }
@@ -5313,6 +5316,17 @@ public class EditorActivity extends Activity {
                 }).setNegativeButton("Отмена", null).show();
     }
 
+    /** Режим субтитров — часть проекта: одно изменение, один шаг отмены. */
+    private void setSubtitles(int mode, String lang) {
+        if (mode == Project.subMode && lang.equals(Project.subLang)) return;
+        Project.push();
+        Project.subMode = mode;
+        Project.subLang = lang;
+        updateUndoUi();
+        updateStageText();
+        if ("captions".equals(panel)) showPanel("captions");
+    }
+
     /** «Проверка»: быстрый черновой рендер тем же кодом, что и экспорт (все эффекты, переходы, окошки, звук), и просмотр. */
     private void checkResult() {
         if (busyElsewhere()) return;
@@ -5327,7 +5341,7 @@ public class EditorActivity extends Activity {
         final Cancel cn = cancel;
         final List<Clip> clips = new ArrayList<>(Project.clips);
         final StyleSettings st = StyleSettings.load(this);
-        final boolean burn = Project.burn;
+        final boolean burn = Project.burn();
         final List<AudioItem> auds = new ArrayList<>(Project.audios);
         final List<Sticker> stks = new ArrayList<>(Project.stickers);
         final int ov = Project.origVolPct, asp = Project.aspectIdx;
@@ -5393,12 +5407,13 @@ public class EditorActivity extends Activity {
         final Cancel cn = cancel;
         final List<Clip> clips = new ArrayList<>(Project.clips);
         final StyleSettings st = StyleSettings.load(this);
-        final boolean burn = Project.burn;
+        final boolean burn = Project.burn();
         final List<AudioItem> auds = new ArrayList<>(Project.audios);
         final List<Sticker> stks = new ArrayList<>(Project.stickers);
         final int ov = Project.origVolPct, asp = Project.aspectIdx, qual = Project.quality, fpsv = Project.fps;
         final long durUs = total();
         final int level = app.bitrateLevel;
+        final String track = TimedText.tracks(Project.subMode) && Convert.available() ? Project.subLang : null;
         pool.submit(() -> {
             File tmp = null;
             try {
@@ -5406,6 +5421,7 @@ public class EditorActivity extends Activity {
                 ex.setBitrateLevel(level);
                 ex.setFps(fpsv);
                 ex.setHevc(hevc);
+                ex.setSubtitleTrack(track);
                 long pt = PerfMon.begin("Экспорт " + qual + "p " + fpsv + " к/с");
                 tmp = ex.export(this::progress);
                 PerfMon.end(pt, "Экспорт " + qual + "p, файл " + (tmp.length() >> 20) + " МБ" + PerfMon.speed(total(), pt));

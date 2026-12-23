@@ -26,7 +26,12 @@ public final class Project {
     public static int duckPct = 100, duckAttackMs = 180, duckReleaseMs = 450, duckPreset = 0;
     /** Живой стиль субтитров — тот же объект, что у редактора и сцены (null, пока редактор не открыт). В черновик не входит. */
     public static StyleSettings style;
-    public static boolean burn = true;
+    /** Субтитры в готовом видео (см. TimedText) и язык отдельной дорожки. */
+    public static int subMode = TimedText.BURNED;
+    public static String subLang = TimedText.LANGS[0];
+
+    public static boolean burn() { return TimedText.burns(subMode); }
+
     public static int aspectIdx = 0;     // см. OutputSpec.ASPECT_LABELS
     public static int quality = 1080;
     public static int fps = 30;
@@ -108,6 +113,7 @@ public final class Project {
 
     public static void clearAll() {
         duckPct = 100; duckAttackMs = 180; duckReleaseMs = 450; duckPreset = 0;
+        subMode = TimedText.BURNED; subLang = TimedText.LANGS[0];
         videoSound.kfT = new long[0]; videoSound.kfV = new int[0];
         clips.clear();
         audios.clear();
@@ -140,6 +146,7 @@ public final class Project {
         long[] vkT; int[] vkV;
         int vol, duckPct, duckAttackMs, duckReleaseMs, duckPreset;
         StyleSettings style;
+        int subMode; String subLang;
     }
 
     private static final ArrayDeque<Snap> undo = new ArrayDeque<>();
@@ -174,6 +181,7 @@ public final class Project {
         for (Sticker s : stickers) { sn.stickerRefs.add(s); sn.stickers.add(s.copy()); }
         sn.vkT = videoSound.kfT.clone(); sn.vkV = videoSound.kfV.clone();
         sn.vol = origVolPct;
+        sn.subMode = subMode; sn.subLang = subLang;
         sn.duckPct = duckPct; sn.duckAttackMs = duckAttackMs; sn.duckReleaseMs = duckReleaseMs; sn.duckPreset = duckPreset;
         sn.style = style == null ? null : style.copy();
         return sn;
@@ -224,6 +232,7 @@ public final class Project {
     /** Состояние проекта в точности то же, что в снимке: действие ничего не изменило. */
     private static boolean same(Snap x, Snap y) {
         if (x.vol != y.vol || x.duckPct != y.duckPct || x.duckAttackMs != y.duckAttackMs || x.duckReleaseMs != y.duckReleaseMs || x.duckPreset != y.duckPreset) return false;
+        if (x.subMode != y.subMode || !x.subLang.equals(y.subLang)) return false;
         if ((x.style == null) != (y.style == null) || (x.style != null && !x.style.same(y.style))) return false;
         if (!Arrays.equals(x.vkT, y.vkT) || !Arrays.equals(x.vkV, y.vkV)) return false;
         if (!x.audioRefs.equals(y.audioRefs) || !x.stickerRefs.equals(y.stickerRefs) || x.states.size() != y.states.size()) return false;
@@ -256,6 +265,7 @@ public final class Project {
         }
         videoSound.kfT = sn.vkT.clone(); videoSound.kfV = sn.vkV.clone();
         origVolPct = sn.vol;
+        subMode = sn.subMode; subLang = sn.subLang;
         duckPct = sn.duckPct; duckAttackMs = sn.duckAttackMs; duckReleaseMs = sn.duckReleaseMs; duckPreset = sn.duckPreset;
         if (style != null && sn.style != null) style.set(sn.style);
         audios.clear();

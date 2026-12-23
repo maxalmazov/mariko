@@ -58,7 +58,12 @@ public final class VideoExporter {
     public void setBitrateLevel(int l) { bitrateLevel = Math.max(0, Math.min(2, l)); }
 
     private boolean hevc;
+    /** Язык отдельной дорожки субтитров или null, если она не нужна. */
+    private String subLang;
+
     void setHevc(boolean on) { hevc = on; }
+
+    void setSubtitleTrack(String lang) { subLang = lang; }
 
     /** Кодер HEVC не запустился: спрашиваем, сохранить ли в H.264. Сами молча не переключаемся. */
     static final class HevcFailed extends IOException {
@@ -250,7 +255,7 @@ public final class VideoExporter {
         remux(vtmp, atmp, fin);
         vtmp.delete();
         if (atmp != null) atmp.delete();
-        return fin;
+        return subLang == null ? fin : addSubtitles(work, fin, p);
     }
 
     // ============================== ВИДЕО ===============================================
@@ -1315,6 +1320,24 @@ public final class VideoExporter {
     }
 
     // ============================== СБОРКА ==============================================
+    /** Добавляет субтитры отдельной дорожкой: MediaMuxer этого не умеет, поэтому встроенным FFmpeg, без перекодирования. */
+    private File addSubtitles(File work, File video, Progress p) throws Exception {
+        List<Cue> lines = TimedText.lines(clips, audios);
+        if (lines.isEmpty()) return video;
+        File vtt = new File(work, "subs.vtt"), out = new File(work, "out_subs.mp4");
+        try (java.io.FileOutputStream os = new java.io.FileOutputStream(vtt)) {
+            os.write(TimedText.vtt(lines).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+        p.update("Дорожка субтитров", 0.98f);
+        String err = Convert.run(TimedText.command(video.getPath(), vtt.getPath(), subLang, out.getPath()), cancel);
+        if (err != null || out.length() == 0) throw new IOException("Не удалось добавить дорожку субтитров. " + (err == null ? "" : err));
+        try (RandomAccessFile f = new RandomAccessFile(out, "rw")) {
+            if (TimedText.switchOff(f) != 1) throw new IOException("В готовом файле нет дорожки субтитров");
+        }
+        video.delete();
+        return out;
+    }
+
     private void remux(File video, File audio, File out) throws IOException {
         MediaMuxer mux = new MediaMuxer(out.getPath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
         MediaExtractor ve = new MediaExtractor();

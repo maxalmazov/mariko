@@ -40,6 +40,7 @@ public class UndoRedoTest {
         soundSettings();
         gestures();
         styleHistory();
+        photoHistory();
         System.out.println("UndoRedoTest ok: " + ok);
     }
 
@@ -84,6 +85,44 @@ public class UndoRedoTest {
         check(overlay.key.equals("o:7:2"), "overlay shape redone");
         check(Project.stickers.get(0) == title && Project.stickers.get(1) == overlay, "same sticker objects are kept");
         Project.clearAll();
+    }
+
+    static void photoHistory() {
+        Project.clearAll();
+        Clip p = PhotoMotion.part(android.net.Uri.parse("file:///p/a.img"), "a", 400, 300);
+        Project.push();                       // several photos are one step
+        Project.clips.add(p);
+        Project.clips.add(p.duplicate());
+        check(Project.pop() && Project.clips.isEmpty() && Project.redo() && Project.clips.size() == 2, "adding photos");
+
+        Project.push();
+        p.photoFill = false; p.photoMotion = PhotoMotion.PAN; p.motionUs = 1_000_000; p.motionOffUs = 5;
+        check(Project.pop() && p.photoFill && p.photoMotion == PhotoMotion.ZOOM_IN && p.motionUs == 0 && p.motionOffUs == 0, "photo settings undone");
+        check(Project.redo() && !p.photoFill && p.photoMotion == PhotoMotion.PAN && p.motionUs == 1_000_000 && p.motionOffUs == 5, "photo settings redone");
+        Project.pop();
+
+        Project.push();
+        Project.clips.add(1, p.splitAt(1_000_000));
+        check(Project.pop() && Project.clips.size() == 2 && p.durationUs == 4_000_000 && p.motionUs == 0, "split undone with its motion");
+
+        Project.clearUndo();
+        Project.beginGesture();               // the length slider
+        for (long d = 3_900_000; d >= 2_000_000; d -= 100_000) { Project.gestureStep(); p.trimTo(p.srcStartUs, d); }
+        Project.endGesture();
+        check(Project.pop() && p.durationUs == 4_000_000 && !Project.canUndo(), "one move is one step");
+        Project.beginGesture();
+        Project.gestureStep(); PhotoMotion.setLength(p, 1_000_000);
+        Project.gestureStep(); PhotoMotion.setLength(p, 4_000_000);
+        Project.endGesture();
+        check(!Project.canUndo(), "back to the start: no step");
+
+        Project.push();
+        Project.subMode = TimedText.TRACK;
+        Project.subLang = "eng";
+        check(Project.pop() && Project.subMode == TimedText.BURNED && Project.subLang.equals("rus"), "subtitle mode undone");
+        check(Project.redo() && Project.subMode == TimedText.TRACK && Project.subLang.equals("eng"), "subtitle mode redone");
+        Project.clearAll();
+        check(Project.subMode == TimedText.BURNED && Project.subLang.equals("rus"), "a new project starts with burned-in subtitles");
     }
 
     static void sound(int vol, int pct, int attack, int release, int preset) {

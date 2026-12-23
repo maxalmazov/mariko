@@ -103,4 +103,21 @@ final class Convert {
         }
         throw new Exception("FFmpeg не смог перевести файл. " + last.trim());
     }
+
+    /** Выполняет команду FFmpeg с отменой. Возвращает null или конец журнала с ошибкой. */
+    static String run(String[] args, Cancel cancel) throws Exception {
+        if (!available()) throw new Exception("доступно только на 64-битных телефонах");
+        final CountDownLatch done = new CountDownLatch(1);
+        FFmpegSession s = FFmpegKit.executeWithArgumentsAsync(args, x -> done.countDown());
+        while (!done.await(200, TimeUnit.MILLISECONDS)) {
+            if (cancel.flag) {
+                FFmpegKit.cancel(s.getSessionId());
+                done.await(5, TimeUnit.SECONDS);
+            }
+            cancel.check();
+        }
+        if (ReturnCode.isSuccess(s.getReturnCode())) return null;
+        String l = s.getAllLogsAsString();
+        return l == null ? "" : l.substring(Math.max(0, l.length() - 300)).trim();
+    }
 }

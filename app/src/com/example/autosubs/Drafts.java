@@ -198,7 +198,8 @@ public final class Drafts {
         int vol, aspect, quality, fps;
         int[] duck;
         long[] vkT; int[] vkV;   // точки громкости звука видео
-        boolean burn;
+        int subMode;
+        String subLang;
         String name;
         final List<Object[]> clips = new java.util.ArrayList<>();   // {Clip-поля..., cues}
         final List<AudioItem> audios = new java.util.ArrayList<>();
@@ -224,7 +225,8 @@ public final class Drafts {
         sn.vol = Project.origVolPct;
         sn.duck = new int[]{Project.duckPct, Project.duckAttackMs, Project.duckReleaseMs, Project.duckPreset};
         sn.vkT = Project.videoSound.kfT.clone(); sn.vkV = Project.videoSound.kfV.clone();
-        sn.burn = Project.burn;
+        sn.subMode = Project.subMode;
+        sn.subLang = Project.subLang;
         sn.aspect = Project.aspectIdx;
         sn.quality = Project.quality;
         sn.fps = Project.fps;
@@ -252,7 +254,8 @@ public final class Drafts {
     @SuppressWarnings("unchecked")
     static String toJson(Snapshot sn) throws Exception {
         JSONObject root = new JSONObject();
-        root.put("v", 1).put("pos", sn.posUs).put("vol", sn.vol).put("burn", sn.burn)
+        root.put("v", 1).put("pos", sn.posUs).put("vol", sn.vol).put("burn", TimedText.burns(sn.subMode))
+                .put("subMode", sn.subMode).put("subLang", sn.subLang)
                 .put("aspect", sn.aspect).put("quality", sn.quality).put("fps", sn.fps)
                 .put("saved", sn.savedAt).put("name", sn.name)
                 .put("duck", new JSONArray().put(sn.duck[0]).put(sn.duck[1]).put(sn.duck[2]).put(sn.duck[3]))
@@ -476,7 +479,9 @@ public final class Drafts {
         if (vkt != null && vkv != null && vkt.length() == vkv.length()) {
             for (int q = 0; q < vkt.length(); q++) Project.videoSound.setKey(vkt.optLong(q), vkv.optInt(q, 100), -1);
         }
-        Project.burn = r.optBoolean("burn", true);
+        // раньше был только переключатель «показывать на видео»
+        Project.subMode = r.optInt("subMode", r.optBoolean("burn", true) ? TimedText.BURNED : TimedText.NONE) & TimedText.BOTH;
+        Project.subLang = r.optString("subLang", TimedText.LANGS[0]);
         Project.aspectIdx = r.optInt("aspect", 0);
         Project.quality = r.optInt("quality", 1080);
         Project.fps = r.optInt("fps", 30);
