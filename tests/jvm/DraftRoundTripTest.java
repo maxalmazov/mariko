@@ -100,6 +100,31 @@ public class DraftRoundTripTest {
         same(q, Project.clips.get(1), skip, "second half");
     }
 
+    /** The moving frame: pieces of a part share one stored measurement, and old or broken drafts still open. */
+    static void framing() throws Exception {
+        Project.clearAll();
+        Clip a = load(Uri.parse("content://v/1"));
+        a.durationUs = 6_000_000;
+        check(!Drafts.toJson(0).contains("\"move\"") && !Drafts.toJson(0).contains("tracks"), "nothing extra without it");
+        a.framing.shake = new Shake(new long[]{0, 100_033, 5_000_000_000L}, new int[]{0, -1234, 250_000}, new int[]{5, 6, -7});
+        a.framing.faces = new FaceTrack(new long[]{0, 333_333}, new int[][]{{1, 2, 3, 4, -5, 6, 7, 8}, {}});
+        a.framing.steady = a.framing.follow = true;
+        a.framing.steadyPct = 30;
+        a.framing.shiftPct = -20;
+        Clip b = a.splitAt(2_000_000);
+        b.framing.steady = false;
+        Project.clips.add(a);
+        Project.clips.add(b);
+        JSONObject j = new JSONObject(Drafts.toJson(0));
+        check(j.getJSONArray("tracks").length() == 2, "two measurements for two pieces, not four");
+        reload(j);
+        Clip x = Project.clips.get(0), y = Project.clips.get(1);
+        check(x.framing.same(a.framing) && y.framing.same(b.framing) && x.framing.shake == y.framing.shake, "everything is back, still shared");
+        j.getJSONArray("tracks").getJSONObject(0).put("x", new JSONArray().put(1));
+        reload(j);
+        check(Project.clips.size() == 2 && Project.clips.get(0).framing.shake == null && !Project.clips.get(0).framing.steady && Project.clips.get(0).framing.follow, "a broken measurement is dropped, the project opens");
+    }
+
     public static void main(String[] args) throws Exception {
         Project.clearAll();
         Clip c = load(Uri.parse("content://v/1"));
@@ -139,6 +164,7 @@ public class DraftRoundTripTest {
         check(!Project.keepPitch, "voice pitch");
         check(saved.optBoolean("burn", false), "older versions still see the subtitles");
         photos();
+        framing();
 
         // a draft from 4.8: only the keys that existed then
         JSONObject old = new JSONObject("{\"v\":1,\"pos\":5,\"vol\":80,\"burn\":true,\"aspect\":1,\"quality\":720,\"clips\":[{\"uri\":\"content://v/2\",\"name\":\"x\","
@@ -148,6 +174,7 @@ public class DraftRoundTripTest {
         Clip oc = Project.clips.get(0);
         check(Project.subMode == TimedText.BURNED && Project.subLang.equals("rus"), "old draft: burned in");
         check(!oc.photo, "old parts are videos");
+        check(oc.framing.blank() && MovingFrame.of(oc, 9 / 16.0) == null, "no moving frame in old drafts");
         check(oc.curve == null && Project.keepPitch, "no curve, the pitch is kept");
         check(oc.volPct == 100, "old parts play at full volume");
         check(oc.srcStartUs == 1_000_000 && oc.durationUs == 4_000_000 && oc.speed == 2f && !oc.hasAdj(), "old clip unchanged");

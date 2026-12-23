@@ -188,6 +188,30 @@ public class PreviewPlaybackTest {
         }
     }
 
+    /** The time of the frame on the screen, by which the moving frame is placed: against the fake player's own clock. */
+    static void frameTime() {
+        Clip c = video("a", 2_000_000, 0, 1);
+        c.durationUs = 6_000_000;
+        c.changeCurve(SpeedCurve.PRESETS[1]);
+        open(video("a", 0, 2_000_000, 2f), c);
+        pl.seekGlobal(1_000_000);
+        for (int i = 0; i < 5; i++) tick();
+        check(pl.clock.at(0, MediaPlayer.nowUs * 1000) == 2_000_000, "paused: the place that was asked for");
+        pl.play();
+        long worst = 0;
+        for (int i = 0; i < 150 && ended == 0; i++) {
+            tick();
+            if (i < 3 || !mp().playing) continue;
+            MediaPlayer.advance(11_000);          // a frame between two ticks of the screen
+            long real = mp().getCurrentPosition() * 1000L, got = pl.clock.at(MediaPlayer.nowUs * 1000, MediaPlayer.nowUs * 1000);
+            worst = Math.max(worst, Math.abs(real - got));
+        }
+        check(worst <= 2_000, "frame time is off by " + worst + " us");
+        pl.pause();
+        long at = pl.clock.at(0, 0);
+        check(Math.abs(at - mp().getCurrentPosition() * 1000L) <= 2_000, "and stays on the paused frame");
+    }
+
     public static void main(String[] a) {
         // only photos: no video player at all, exact length
         open(photo(2_000_000), photo(500_000), photo(1_000_000));
@@ -247,6 +271,7 @@ public class PreviewPlaybackTest {
         for (int i = 0; i < 20; i++) tick();
         check(mp().uri.equals("content://a") && mpPlaying() && pl.positionUs() < 1_200_000, "back to the first video");
         curves();
+        frameTime();
         skipping();
         pitch();
         Project.clearAll();

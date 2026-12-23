@@ -99,6 +99,12 @@ public final class Project {
         return t;
     }
 
+    /** Ширина / высота готового видео. */
+    static float aspect() {
+        if (clips.isEmpty()) return 16f / 9f;
+        return OutputSpec.aspect(clips.get(0).effW(), clips.get(0).effH(), aspectIdx);
+    }
+
     /** Связывает окошки с видео и их звук: время стикера = время дорожки, сирот удаляет. Возвращает true, если что-то изменилось. */
     public static boolean syncOverlays() {
         boolean ch = false;
@@ -142,6 +148,7 @@ public final class Project {
         long motion, motionOff;
         int[] adj;
         Mask mask;
+        Framing framing;
         long transUs;
         List<Cue> cues;
     }
@@ -154,7 +161,7 @@ public final class Project {
         final List<Sticker> stickerRefs = new ArrayList<>();
         long[] vkT; int[] vkV;
         int[] sound;
-        int vol;
+        int vol, aspect;
         boolean keepPitch;
         StyleSettings style;
         int subMode; String subLang;
@@ -186,6 +193,7 @@ public final class Project {
             st.l = c.cropL; st.t = c.cropT; st.r = c.cropR; st.b = c.cropB;
             st.adj = c.adj.clone();
             st.mask = c.mask.copy();
+            st.framing = c.framing.copy();   // измерения внутри общие, не копируются
             st.photo = c.photo; st.photoFill = c.photoFill; st.photoMotion = c.photoMotion; st.motion = c.motionUs; st.motionOff = c.motionOffUs;
             st.curve = c.curve; st.curveSrc = c.curveSrcUs; st.curveSpan = c.curveSpanUs;   // массив кривой не меняется, только заменяется
             st.speed = c.speed; st.filter = c.filter; st.filterPct = c.filterPct; st.trans = c.trans; st.transUs = c.transUs; st.fx = c.fx; st.volPct = c.volPct;
@@ -198,6 +206,7 @@ public final class Project {
         sn.vkT = videoSound.kfT.clone(); sn.vkV = videoSound.kfV.clone();
         sn.sound = soundSet();
         sn.vol = origVolPct;
+        sn.aspect = aspectIdx;
         sn.keepPitch = keepPitch;
         sn.subMode = subMode; sn.subLang = subLang;
         sn.style = style == null ? null : style.copy();
@@ -248,7 +257,7 @@ public final class Project {
 
     /** Состояние проекта в точности то же, что в снимке: действие ничего не изменило. */
     private static boolean same(Snap x, Snap y) {
-        if (x.vol != y.vol || x.keepPitch != y.keepPitch) return false;
+        if (x.vol != y.vol || x.aspect != y.aspect || x.keepPitch != y.keepPitch) return false;
         if (x.subMode != y.subMode || !x.subLang.equals(y.subLang)) return false;
         if ((x.style == null) != (y.style == null) || (x.style != null && !x.style.same(y.style))) return false;
         if (!Arrays.equals(x.sound, y.sound)) return false;
@@ -260,7 +269,7 @@ public final class Project {
                     || !Arrays.equals(a.curve, b.curve) || a.curveSrc != b.curveSrc || a.curveSpan != b.curveSpan
                     || a.filter != b.filter || a.filterPct != b.filterPct || a.trans != b.trans || a.fx != b.fx || a.volPct != b.volPct || a.transUs != b.transUs
                     || a.photo != b.photo || a.photoFill != b.photoFill || a.photoMotion != b.photoMotion || a.motion != b.motion || a.motionOff != b.motionOff
-                    || !Arrays.equals(a.adj, b.adj) || !a.mask.equals(b.mask) || !Cue.same(a.cues, b.cues)) return false;
+                    || !Arrays.equals(a.adj, b.adj) || !a.mask.equals(b.mask) || !a.framing.same(b.framing) || !Cue.same(a.cues, b.cues)) return false;
         }
         for (int i = 0; i < x.audios.size(); i++) if (!x.audios.get(i).same(y.audios.get(i))) return false;
         for (int i = 0; i < x.stickers.size(); i++) if (!x.stickers.get(i).same(y.stickers.get(i))) return false;
@@ -277,6 +286,7 @@ public final class Project {
             c.durationUs = st.dur;
             c.adj = st.adj.clone();
             c.mask = st.mask.copy();
+            c.framing = st.framing.copy();
             c.photo = st.photo; c.photoFill = st.photoFill; c.photoMotion = st.photoMotion; c.motionUs = st.motion; c.motionOffUs = st.motionOff;
             c.curve = st.curve; c.curveSrcUs = st.curveSrc; c.curveSpanUs = st.curveSpan;
             c.speed = st.speed; c.filter = st.filter; c.filterPct = st.filterPct; c.trans = st.trans; c.transUs = st.transUs; c.fx = st.fx; c.volPct = st.volPct;
@@ -287,6 +297,7 @@ public final class Project {
         videoSound.kfT = sn.vkT.clone(); videoSound.kfV = sn.vkV.clone();
         videoSound.eqLow = sn.sound[0]; videoSound.eqMid = sn.sound[1]; videoSound.eqHigh = sn.sound[2]; videoSound.noise = sn.sound[3];
         origVolPct = sn.vol;
+        aspectIdx = sn.aspect;
         keepPitch = sn.keepPitch;
         subMode = sn.subMode; subLang = sn.subLang;
         if (style != null && sn.style != null) style.set(sn.style);

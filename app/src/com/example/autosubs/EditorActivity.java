@@ -117,12 +117,7 @@ public class EditorActivity extends Activity {
     private StyleSettings style;
     private AppPrefs app;
     private ImageView undoBtn;
-    private android.view.Surface surface;
-    private SurfaceTexture stageST;
-    private int stageW = 1, stageH = 1;
-    private GlPreview glPrev;
-    private boolean glFailed;
-    private int lastFilterKey = -1;
+    private final StageLook stageLook = new StageLook(this);
     AudioItem selAudio;
     Sticker selSticker;
     boolean forceTop;
@@ -287,47 +282,7 @@ public class EditorActivity extends Activity {
                 if ("style".equals(panel)) renderStyleTab();
             }
         });
-        stage.tv.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
-            @Override public void onSurfaceTextureAvailable(SurfaceTexture st, int w, int h) {
-                stageST = st;
-                stageW = w;
-                stageH = h;
-                surface = new android.view.Surface(st);
-                player.setSurface(surface);
-                lastFilterKey = -1;
-                applyFilterPreview();
-            }
-            @Override public void onSurfaceTextureSizeChanged(SurfaceTexture st, int w, int h) {
-                stageW = w;
-                stageH = h;
-                if (glPrev != null) glPrev.setSize(w, h);
-                // Превью уменьшилось (открылась панель) или выросло: на паузе плеер не присылает новый кадр,
-                // и старый кадр другого размера отображался обрезанным до нажатия «Пуск». Перерисовываем кадр.
-                if (!player.isPlaying() && !Project.clips.isEmpty()) {
-                    ui.removeCallbacks(redrawFrame);
-                    ui.postDelayed(redrawFrame, 60);
-                }
-            }
-            @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture st) {
-                player.setSurface(null);
-                if (surface != null) surface.release();
-                surface = null;
-                stageST = null;
-                if (glPrev != null) {
-                    // GL-поток ещё может держать окно: освобождаем SurfaceTexture сами, когда он закончит
-                    GlPreview g = glPrev;
-                    glPrev = null;
-                    g.release(st::release);
-                    return false;
-                }
-                if (glReleasing) {   // старый GL ещё держит окно — освободим после него
-                    releaseAfterGl = st;
-                    return false;
-                }
-                return true;
-            }
-            @Override public void onSurfaceTextureUpdated(SurfaceTexture st) { }
-        });
+        stage.tv.setSurfaceTextureListener(stageLook);
         stageFrame.addView(stage, new FrameLayout.LayoutParams(-1, -1));
         soundNote = Ui.text(this, "", 12, 0xFFFFFFFF, true);
         soundNote.setBackground(Ui.round(this, 0x99000000, 12));
@@ -405,7 +360,7 @@ public class EditorActivity extends Activity {
             @Override public void onTrim(Clip c, long ns, long nd, boolean left) {
                 c.trimTo(ns, nd);
                 if (c.photo) stage.ph.show(c, left ? 0 : nd);
-                stage.setCanvasAspect(OutputSpec.aspect(Project.clips.get(0).effW(), Project.clips.get(0).effH(), Project.aspectIdx));
+                stage.setCanvasAspect(Project.aspect());
                 timeLabel.setText(Ui.fmtHund(offsetOf(c) + (left ? 0 : nd)) + " / " + Ui.fmtClock(total()));
                 player.seekGlobal(offsetOf(c) + (left ? 1000 : Math.max(1000, nd - 100000)));
             }
@@ -758,7 +713,7 @@ public class EditorActivity extends Activity {
         selAudio = null;
         selSticker = null;
         posUs = 0;
-        glFailed = false;
+        stageLook.retry();
         onClipsChanged();
         setPos(0, false);
         showToolbar();
@@ -1008,10 +963,7 @@ public class EditorActivity extends Activity {
         abortRecording();
         soundPrep.close();
         player.release();
-        if (glPrev != null) {
-            glPrev.release(null);
-            glPrev = null;
-        }
+        stageLook.close();
     }
 
     long total() {
@@ -1049,11 +1001,8 @@ public class EditorActivity extends Activity {
         if (c != null) {
             showPhotoLayer(c);
             Clip v = videoAt(posUs);
-            if (v != null) {
-                stage.setCrop(v.cropL, v.cropT, v.cropR, v.cropB);
-                stage.setVideoDims(v.dispW(), v.dispH());
-            }
-            applyFilterPreview();
+            if (v != null) stageLook.place(v);
+            stageLook.apply();
         }
         updateStageStickers();
         updateStageTrans();
@@ -1065,7 +1014,7 @@ public class EditorActivity extends Activity {
     }
 
     /** Видео под линией; если там фото — следующее видео: оно уже готовится под слоем с фото. */
-    private Clip videoAt(long us) {
+    Clip videoAt(long us) {
         Clip c = clipAt(us);
         if (c == null || !c.photo) return c;
         for (int i = Project.clips.indexOf(c) + 1; i < Project.clips.size(); i++) if (!Project.clips.get(i).photo) return Project.clips.get(i);
@@ -1170,10 +1119,7 @@ public class EditorActivity extends Activity {
         boolean empty = Project.clips.isEmpty();
         emptyState.setVisibility(empty ? View.VISIBLE : View.GONE);
         if (empty) stage.ph.hide();
-        if (!empty) {
-            Clip f = Project.clips.get(0);
-            stage.setCanvasAspect(OutputSpec.aspect(f.effW(), f.effH(), Project.aspectIdx));
-        }
+        if (!empty) stage.setCanvasAspect(Project.aspect());
         aspectChip.setText("Формат: " + OutputSpec.ASPECT_LABELS[Project.aspectIdx]);
         player.reset();
         if (selAudio != null && !Project.audios.contains(selAudio)) selAudio = null;
@@ -1183,8 +1129,8 @@ public class EditorActivity extends Activity {
         player.setVolumes(Project.origVolPct);
         player.refreshAudio();
         soundPrep.refresh();
-        lastFilterKey = -1;
-        applyFilterPreview();
+        stageLook.reset();
+        stageLook.apply();
         updateStageStickers();
         setPos(posUs, false);
         syncActive(true);
@@ -1197,6 +1143,8 @@ public class EditorActivity extends Activity {
         int[] ic = new int[ASPECT_DESC.length];
         java.util.Arrays.fill(ic, R.drawable.ic_crop);
         Ui.sheet(this, "Формат кадра", ic, ASPECT_DESC, null, null, Project.aspectIdx, which -> {
+            if (which == Project.aspectIdx) return;
+            Project.push();
             Project.aspectIdx = which;
             onClipsChanged();
         });
@@ -1889,93 +1837,11 @@ public class EditorActivity extends Activity {
 
     /** Фильтр, коррекция или маска изменились: обновить кадр. */
     void lookChanged() {
-        lastFilterKey = Integer.MIN_VALUE;
-        applyFilterPreview();
+        stageLook.reset();
+        stageLook.apply();
         updateStageStickers();
         timeline.invalidate();
         scheduleAutosave();
-    }
-
-    // ---- предпросмотр фильтров
-    private void applyFilterPreview() {
-        stage.ph.refresh();
-        Clip c = videoAt(posUs);
-        if (c == null || stageST == null) return;
-        boolean wantGl = false;
-        // если шейдер нужен хоть одной части, через него идёт всё видео: на стыке частей окно не переключается
-        if (!glFailed) for (Clip o : Project.clips) if (!o.photo && PhotoStage.needsGl(o)) wantGl = true;
-        if (glReleasing) return;   // предыдущий GL ещё отпускает окно: решим заново, когда он закончит
-        if (wantGl && glPrev == null) startGl();
-        else if (!wantGl && glPrev != null) stopGl();
-        if (glPrev != null) {
-            glPrev.setLook(c, c.dispW(), c.dispH());
-            return;
-        }
-        int key = (c.filter == 0 || Filters.isStyle(c.filter) ? 0 : c.filter * 1000 + c.filterPct) * 31 + java.util.Arrays.hashCode(c.adj);
-        boolean plain = (c.filter == 0 || Filters.isStyle(c.filter)) && !c.hasAdj();
-        if (key != lastFilterKey) {
-            lastFilterKey = key;
-            if (plain) {
-                stage.tv.setLayerPaint(null);
-            } else {
-                // цветовой фильтр и цветокоррекция одной матрицей — та же, что в экспорте
-                android.graphics.Paint pt = new android.graphics.Paint();
-                pt.setColorFilter(new android.graphics.ColorMatrixColorFilter(new android.graphics.ColorMatrix(Filters.previewMatrix(c.filter, c.filterPct, c.adjMatrix()))));
-                stage.tv.setLayerPaint(pt);
-            }
-        }
-    }
-
-    /** Идёт освобождение GL: до его конца новый GL не создаём и плеер к окну не подключаем. */
-    private boolean glReleasing;
-    private final Runnable redrawFrame = () -> {
-        if (!destroyed && !player.isPlaying()) player.seekGlobal(posUs);
-    };
-    private SurfaceTexture releaseAfterGl;
-
-    private void startGl() {
-        stage.tv.setLayerPaint(null);
-        lastFilterKey = -1;
-        player.setSurface(null);   // у окна может быть только один источник кадров
-        final GlPreview g = new GlPreview(stageST, stageW, stageH);
-        glPrev = g;
-        g.start(new GlPreview.Callback() {
-            @Override public void onReady(android.view.Surface in) {
-                if (glPrev != g || isDestroyed()) return;   // устаревший запуск
-                player.setSurface(in);
-                Clip c = videoAt(posUs);
-                if (c != null) g.setLook(c, c.dispW(), c.dispH());
-                ui.removeCallbacks(redrawFrame);
-                ui.postDelayed(redrawFrame, 60);   // на паузе плеер сам кадр не пришлёт
-            }
-            @Override public void onError(Exception e) {
-                if (glPrev != g || isDestroyed()) return;
-                glFailed = true;
-                glPrev = null;
-                PerfMon.event("GL предпросмотр не запустился: " + e.getMessage());
-                if (surface != null) player.setSurface(surface);
-                Toast.makeText(EditorActivity.this, "Предпросмотр этого эффекта недоступен на этом телефоне, но в готовом видео он будет", Toast.LENGTH_LONG).show();
-            }
-        });
-    }
-
-    private void stopGl() {
-        player.setSurface(null);
-        final GlPreview g = glPrev;
-        glPrev = null;
-        lastFilterKey = -1;
-        if (g == null) return;
-        glReleasing = true;
-        g.release(() -> {
-            glReleasing = false;
-            if (releaseAfterGl != null) {
-                releaseAfterGl.release();
-                releaseAfterGl = null;
-            }
-            if (isDestroyed()) return;
-            if (glPrev == null && surface != null) player.setSurface(surface);
-            applyFilterPreview();   // фильтр могли сменить, пока GL освобождался
-        });
     }
 
     // -------------------------------------------------------------- Субтитры
@@ -3403,8 +3269,11 @@ public class EditorActivity extends Activity {
         app.save(this);
         setSubtitles(c.subMode, c.subLang);
         boolean changed = Project.aspectIdx != c.aspect;
-        Project.aspectIdx = c.aspect;
-        if (changed) onClipsChanged();
+        if (changed) {
+            Project.push();
+            Project.aspectIdx = c.aspect;
+            onClipsChanged();
+        }
         scheduleAutosave();
         getSharedPreferences("ui", MODE_PRIVATE).edit().putInt("exportTo", c.dest).apply();
         String name = "video_" + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date()) + ".mp4";

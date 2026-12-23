@@ -47,6 +47,12 @@ public final class GlPreview {
     private volatile int[] adj = new int[Tone.SIZE];
     private volatile Mask mask = new Mask();
     private volatile float[] crop = {0, 0, 1, 1};
+    /** Подвижный кадр части или null; clock говорит, какое место файла на пришедшем кадре. */
+    private volatile MovingFrame move;
+    private FrameClock clock;
+    private long shownUs;
+    private final double[] view = new double[4];
+    private final float[] viewM = new float[16];
     private Mask.Place place;   // у фото место приходит вместе с картинкой
 
     private static FloatBuffer buf(float[] a) {
@@ -141,6 +147,7 @@ public final class GlPreview {
                     in.updateTexImage();
                     in.getTransformMatrix(texM);
                     haveFrame = true;
+                    if (clock != null) shownUs = clock.at(in.getTimestamp(), System.nanoTime());
                     draw();
                 } catch (Throwable ignored) { }
             });
@@ -154,8 +161,11 @@ public final class GlPreview {
         redraw();
     }
 
-    /** Вид части целиком: фильтр или стиль, коррекция, маска. dw×dh — размер картинки в точках. */
-    void setLook(Clip c, int dw, int dh) {
+    void setClock(FrameClock c) { clock = c; }
+
+    /** Вид части целиком: фильтр или стиль, коррекция, маска. dw×dh — размер картинки в точках, m — подвижный кадр или null. */
+    void setLook(Clip c, int dw, int dh, MovingFrame m) {
+        move = m;
         filter = c.filter;
         strengthPct = c.filterPct;
         adj = c.adj.clone();
@@ -196,6 +206,11 @@ public final class GlPreview {
         }, this, android.os.SystemClock.uptimeMillis());
     }
 
+    /** Место картинки, которая занимает всё окно w×h, а целый кадр больше окна. */
+    static Mask.Place windowPlace(double[] r, float w, float h) {
+        return Mask.video((float) (w / (r[2] - r[0])), (float) (h / (r[3] - r[1])), 0, (float) r[0], (float) r[1], (float) r[2], (float) r[3], 1f, false);
+    }
+
     private void draw() {
         if (released || surf == EGL14.EGL_NO_SURFACE) return;
         GLES20.glViewport(0, 0, width, height);
@@ -204,12 +219,17 @@ public final class GlPreview {
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT);
         }
         GLES20.glUseProgram(prog);
-        GLES20.glUniformMatrix4fv(uMvp, 1, false, mvp, 0);
+        final MovingFrame mf = still ? null : move;
+        if (mf != null) {   // окно просмотра — вся видимая картинка, кадр едет под ней
+            mf.at(shownUs, view);
+            MovingFrame.fill(view, viewM);
+        }
+        GLES20.glUniformMatrix4fv(uMvp, 1, false, mf == null ? mvp : viewM, 0);
         GLES20.glUniformMatrix4fv(uTexM, 1, false, texM, 0);
         look.set(filter, strengthPct, adj, dispW, dispH);
         // окно просмотра — весь кадр уже повёрнутого видео
         float[] cr = crop;
-        look.mask(mask, still ? place : Mask.video(width, height, 0, cr[0], cr[1], cr[2], cr[3], 1f, false));
+        look.mask(mask, still ? place : mf != null ? windowPlace(view, width, height) : Mask.video(width, height, 0, cr[0], cr[1], cr[2], cr[3], 1f, false));
         GLES20.glUniform1f(uAspect, width / (float) height);
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
         GLES20.glBindTexture(kind, tex);

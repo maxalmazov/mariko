@@ -207,6 +207,7 @@ final class VideoPanel implements ActionBar.Host {
         e.player.pause();
         e.updatePlayUi();
         final long local = e.posUs - e.offsetOf(c), src = FreezeFrame.sourceUs(c, local);
+        final float aspect = Project.aspect();
         e.showProgress("Стоп-кадр");
         final Cancel cn = e.cancel;
         e.pool.submit(() -> {
@@ -216,6 +217,7 @@ final class VideoPanel implements ActionBar.Host {
                 Bitmap b = FrameShot.take(e, c, src, cn);
                 f = PhotoStore.saveStill(e, b);
                 final Clip still = FreezeFrame.still(Uri.fromFile(f), b.getWidth(), b.getHeight(), c);
+                MovingFrame.freeze(still, c, aspect, src);
                 b.recycle();
                 still.thumb = PhotoStore.decode(f, 200, new int[2]);
                 cn.check();

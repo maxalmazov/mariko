@@ -340,22 +340,19 @@ public final class VideoExporter {
             dec.start();
 
             // матрица: единичный квадрат -> размер клипа, поворот, сдвиг области кадрирования в центр, вписывание в кадр
-            final int cw = clip.effW(), ch = clip.effH();
-            float s = Math.min(W / (float) cw, H / (float) ch);
-            float cdu = ((clip.cropL + clip.cropR) / 2f - 0.5f) * clip.dispW();
-            float cdv = ((clip.cropT + clip.cropB) / 2f - 0.5f) * clip.dispH();
+            final MovingFrame move = MovingFrame.of(clip, OutputSpec.aspect(clips.get(0).effW(), clips.get(0).effH(), aspectIdx));
+            final float cw = move == null ? clip.effW() : (float) move.w, ch = move == null ? clip.effH() : (float) move.h;
+            float s = Math.min(W / cw, H / ch);
             float[] mvp = new float[16];
-            Matrix.setIdentityM(mvp, 0);
-            Matrix.scaleM(mvp, 0, 2f / W, 2f / H, 1f);
-            Matrix.translateM(mvp, 0, -cdu * s, cdv * s, 0f);
-            Matrix.rotateM(mvp, 0, -clip.rot, 0, 0, 1);
-            Matrix.scaleM(mvp, 0, s * clip.rawW / 2f, s * clip.rawH / 2f, 1f);
+            place(mvp, clip, clip.cropL, clip.cropT, clip.cropR, clip.cropB, s);
             scX = Math.max(0, Math.round((W - cw * s) / 2f));
             scY = Math.max(0, Math.round((H - ch * s) / 2f));
             scW = Math.min(W - 2 * scX, Math.round(cw * s));
             scH = Math.min(H - 2 * scY, Math.round(ch * s));
             float[] texM = new float[16];
-            final Mask.Place place = Mask.video(clip.rawW, clip.rawH, clip.rot, clip.cropL, clip.cropT, clip.cropR, clip.cropB, s, false);
+            Mask.Place place = Mask.video(clip.rawW, clip.rawH, clip.rot, clip.cropL, clip.cropT, clip.cropR, clip.cropB, s, false);
+            final double[] view = new double[4];
+            final float zs = move == null ? s : s * (float) move.zoom;
 
             MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
             boolean inDone = false, outDone = false;
@@ -397,6 +394,12 @@ public final class VideoExporter {
                     if (useFrame) {
                         st.updateTexImage();
                         st.getTransformMatrix(texM);
+                        if (move != null) {   // подвижный кадр: своё место у каждого кадра
+                            move.at(info.presentationTimeUs, view);
+                            final float l = (float) view[0], t = (float) view[1], r = (float) view[2], b = (float) view[3];
+                            place(mvp, clip, l, t, r, b, zs);
+                            place = Mask.video(clip.rawW, clip.rawH, clip.rot, l, t, r, b, zs, false);
+                        }
                         drawFrame(forVideo, tex[0], mvp, texM, place, clip, index, local, global);
                         EGLExt.eglPresentationTimeANDROID(dpy, eglSurf, global * 1000L);
                         EGL14.eglSwapBuffers(dpy, eglSurf);
@@ -419,6 +422,16 @@ public final class VideoExporter {
             if (tex[0] != 0) GLES20.glDeleteTextures(1, tex, 0);
             ex.release();
         }
+    }
+
+    /** Место кадра декодера в готовом видео: прямоугольник l, t, r, b (доли повёрнутого кадра) — посередине, в масштабе s. */
+    private void place(float[] mvp, Clip c, float l, float t, float r, float b, float s) {
+        float cdu = ((l + r) / 2f - 0.5f) * c.dispW(), cdv = ((t + b) / 2f - 0.5f) * c.dispH();
+        Matrix.setIdentityM(mvp, 0);
+        Matrix.scaleM(mvp, 0, 2f / W, 2f / H, 1f);
+        Matrix.translateM(mvp, 0, -cdu * s, cdv * s, 0f);
+        Matrix.rotateM(mvp, 0, -c.rot, 0, 0, 1);
+        Matrix.scaleM(mvp, 0, s * c.rawW / 2f, s * c.rawH / 2f, 1f);
     }
 
     /** Часть-фото: кадры рисуем сами, место фото в каждом — из PhotoMotion, как в предпросмотре. */

@@ -70,8 +70,11 @@ public class ShaderCases {
     }
 
     /** VideoExporter.renderClip: the raw frame goes into a W x H picture. */
-    static float[] mvp(Clip c, float W, float H, float s) {
-        float du = ((c.cropL + c.cropR) / 2 - 0.5f) * c.dispW(), dv = ((c.cropT + c.cropB) / 2 - 0.5f) * c.dispH();
+    static float[] mvp(Clip c, float W, float H, float s) { return mvp(c, c.cropL, c.cropT, c.cropR, c.cropB, W, H, s); }
+
+    /** VideoExporter.place. */
+    static float[] mvp(Clip c, float l, float t, float r, float b, float W, float H, float s) {
+        float du = ((l + r) / 2 - 0.5f) * c.dispW(), dv = ((t + b) / 2 - 0.5f) * c.dispH();
         return mul(mul(mul(scale(2 / W, 2 / H), move(-du * s, dv * s)), rotate(-c.rot)), scale(s * c.rawW / 2f, s * c.rawH / 2f));
     }
 
@@ -137,6 +140,62 @@ public class ShaderCases {
             u.set(0, 100, c.adj, S, 60);
             u.mask(m, Mask.video(S, 60, 0, c.cropL, c.cropT, c.cropR, c.cropB, 1f, false));
             emit("preview window mask " + m.kind + "/" + m.rot + "/" + m.feather + "/" + m.invert, "video", false, src, S, 60, S, 60, ID, ID, whole);
+        }
+    }
+
+    static final int[][] MOVE_ADJ = {{0, 0, 0, 0, 0, 0, 0}, {20, 30, -20, 40, -10, 70, -60}};
+
+    /** x0, y0, w, h of the turned source, drawn z times larger; export and the preview window must both give this. */
+    static int[] seen(Clip c, int[] src, int x0, int y0, int w, int h, int z) {
+        int[] p = crop(turn(src, S, 60, c.rot), c.dispW(), x0, y0, w, h), q = new int[w * z * h * z];
+        for (int y = 0; y < h * z; y++) for (int x = 0; x < w * z; x++) q[y * w * z + x] = p[y / z * w + x / z];
+        Tone.apply(q, c.filter, c.filterPct, c.adj);
+        c.mask.apply(q, w * z, h * z);
+        return overBlack(q);
+    }
+
+    static void both(String name, Clip c, double[] r, int[] want, int W, int H, float s, int[] src) {
+        LookUniforms u = new LookUniforms(0);
+        float l = (float) r[0], t = (float) r[1], rr = (float) r[2], b = (float) r[3];
+        u.set(c.filter, c.filterPct, c.adj, S, 60);
+        u.mask(c.mask, Mask.video(c.rawW, c.rawH, c.rot, l, t, rr, b, s, false));
+        emit(name + " export", "video", false, src, S, 60, W, H, mvp(c, l, t, rr, b, W, H, s), ID, want);
+        // the player gives the preview an already turned picture
+        float[] m = new float[16];
+        MovingFrame.fill(r, m);
+        u.set(c.filter, c.filterPct, c.adj, S, 60);
+        u.mask(c.mask, GlPreview.windowPlace(r, W, H));
+        emit(name + " preview", "video", false, turn(src, S, 60, c.rot), c.dispW(), c.dispH(), W, H, m, ID, want);
+    }
+
+    /** A moving frame: moved and enlarged as stabilization does it, and a real 9:16 window that follows a face. */
+    static void moving() {
+        int[] src = picture(S, 60);
+        int n = 0;
+        for (int rot : new int[]{0, 90, 180, 270}) for (Mask mask : masks()) {
+            Clip c = new Clip();
+            c.rawW = S; c.rawH = 60; c.rot = rot;
+            c.mask = mask;
+            c.adj = MOVE_ADJ[n % 2];
+            c.filter = n % 3 == 0 ? 8 : 0;
+            c.filterPct = 70;
+            int dw = c.dispW(), dh = c.dispH(), x0 = 3 + n % 7, y0 = 2 + n % 5, w = dw / 2, h = dh / 2;
+            n++;
+            both("moved x2 rot " + rot + " mask " + mask.kind + "/" + mask.rot + "/" + mask.feather + "/" + mask.invert, c,
+                    new double[]{x0 / (double) dw, y0 / (double) dh, (x0 + w) / (double) dw, (y0 + h) / (double) dh}, seen(c, src, x0, y0, w, h, 2), w * 2, h * 2, 2, src);
+        }
+        for (Mask mask : masks()) for (int face : new int[]{2, 5, 8}) {
+            Clip c = new Clip();
+            c.rawW = S; c.rawH = 60;
+            c.mask = mask;
+            c.framing.follow = true;
+            int fx = face * 1000 - (face * 1000) % 625;      // on a whole pixel of 96
+            c.framing.faces = new FaceTrack(new long[]{0}, new int[][]{{fx - 1000, 3000, 2000, 3000}});
+            MovingFrame m = MovingFrame.of(c, 0.5);
+            double[] r = m.at(0);
+            int x0 = (int) Math.round(r[0] * S);
+            if (Math.abs(r[0] * S - x0) > 1e-6 || Math.round(m.w) != 30 || Math.round(m.h) != 60) throw new AssertionError(java.util.Arrays.toString(r) + " " + m.w);
+            both("following a face at " + face + " mask " + mask.kind + "/" + mask.rot + "/" + mask.feather + "/" + mask.invert, c, r, seen(c, src, x0, 0, 30, 60, 1), 30, 60, 1, src);
         }
     }
 
@@ -222,6 +281,7 @@ public class ShaderCases {
         out.print("{\"shaders\":{\"video\":[" + js(Filters.VERT) + "," + js(Filters.FRAG) + "],\"photo\":[" + js(Filters.VERT) + "," + js(Filters.stillFrag())
                 + "],\"window\":[" + js(VideoExporter.PIP_VERT) + "," + js(VideoExporter.PIP_FRAG) + "]},\n\"cases\":[");
         video();
+        moving();
         photo();
         window();
         out.print("]}\n");
