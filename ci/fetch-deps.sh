@@ -24,6 +24,9 @@ declare -A URL=(
   [vosk-model-small-ru-0.22.zip]="https://alphacephei.com/vosk/models/vosk-model-small-ru-0.22.zip"
 )
 
+# Go through the whole list even after a failure, so one run shows every problem.
+failed=0
+problem() { echo "fetch-deps: $1" >&2; [ -z "${GITHUB_ACTIONS:-}" ] || echo "::error::fetch-deps: $1"; failed=1; }
 while read -r sum name; do
   [ -n "$name" ] || continue
   if [ -f "$DL/$name" ] && echo "$sum  $DL/$name" | sha256sum -c --status; then
@@ -31,12 +34,19 @@ while read -r sum name; do
     continue
   fi
   echo "downloading  $name"
-  curl -fL --retry 4 --retry-delay 5 --connect-timeout 30 -sS -o "$DL/$name.part" "${URL[$name]}" \
-    || { echo "fetch-deps: cannot download $name from ${URL[$name]}" >&2; exit 1; }
-  echo "$sum  $DL/$name.part" | sha256sum -c --status \
-    || { echo "fetch-deps: checksum mismatch for $name" >&2; rm -f "$DL/$name.part"; exit 1; }
+  if ! curl -fL --retry 4 --retry-delay 5 --connect-timeout 30 -sS -o "$DL/$name.part" "${URL[$name]}"; then
+    problem "cannot download $name from ${URL[$name]}"
+    continue
+  fi
+  got=$(sha256sum "$DL/$name.part" | cut -d' ' -f1)
+  if [ "$got" != "$sum" ]; then
+    rm -f "$DL/$name.part"
+    problem "checksum mismatch for $name: expected $sum, got $got"
+    continue
+  fi
   mv "$DL/$name.part" "$DL/$name"
 done < ci/deps.sha256
+[ $failed -eq 0 ] || exit 1
 
 for d in sdk libs app/assets/model; do
   [ ! -L "$d" ] || { echo "fetch-deps: $d is a symlink, not touching it" >&2; exit 1; }
