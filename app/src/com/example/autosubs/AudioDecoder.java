@@ -41,11 +41,11 @@ public final class AudioDecoder {
         clip.pcm = f;
     }
 
-    /** PCM звуковой дорожки целиком. */
+    /** PCM звуковой дорожки: весь файл или отрезок, если она обрезана. */
     public static void ensureAudioPcm(Context c, AudioItem a, Cancel cancel) throws IOException {
         if (a.pcm != null && a.pcm.exists()) return;
-        if (a.video && a.srcDurUs > 0 && (a.inUs > 0 || a.srcSpanUs() < a.srcDurUs - 1000L || Math.abs(a.speed - 1f) > 0.005f)) {
-            // видео-окошко с обрезкой или скоростью: берём нужный отрезок звука, при скорости растягиваем
+        if (a.ranged()) {
+            // дорожка или окошко с обрезкой либо скоростью: берём нужный отрезок звука, при скорости растягиваем
             File ft = new File(c.getCacheDir(), "audio_" + a.id + "_" + a.inUs + "_" + a.durUs + "_" + Math.round(a.speed * 100) + ".pcm");
             long srcFrames = a.srcSpanUs() * Resampler.OUT_RATE / 1000000L;
             boolean fast = Math.abs(a.speed - 1f) > 0.005f;
@@ -63,6 +63,7 @@ public final class AudioDecoder {
         if (n > 0) {
             a.pcm = f;
             a.durUs = n * 1000000L / Resampler.OUT_RATE;
+            if (!a.video) a.srcDurUs = a.durUs;   // точная длина вместо заявленной в файле
         }
     }
 

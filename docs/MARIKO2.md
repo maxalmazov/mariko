@@ -186,6 +186,36 @@ transcript editing, voice-quality analysis, clip duplicate/reverse/freeze.
 - Tested in `TextTitleTest`. Differences from iOS: animations are the sticker set (iOS has
   fade/rise/pop entry and exit); size is the block width, not a font size.
 
+### Application id (4.9.18)
+The id is `com.maxalmazov.mariko` (`APP_ID` in `build.sh`, applied with `--rename-manifest-package`).
+The Java package is still `com.example.autosubs`. Builds up to 4.9.17 used that id and are a separate app
+for Android; their projects are not migrated.
+
+### Phase 1 of iOS parity: basic editing (4.9.18)
+- **Copies** (`Duplicates`, `Clip.duplicate`): part (right after the original, no transition), track
+  (after the first pass, no loop), overlay window (cut at the end of the video), sticker (shifted 5 %,
+  motion included).
+- **Track trimming** (`TrackTrim`): handles on the selected track, minimum 0.3 s, within the file and
+  not before 0:00. Subtitles and volume points stay on the sound. A split turns looping off and removes
+  the fades at the cut. `AudioItem.inUs`/`srcDurUs` now apply to audio too; `ranged()` decides whether
+  export decodes a range. Old drafts have no file length for tracks: it is taken from the track length.
+  Undo drops a decoded range that no longer matches.
+- **Part volume** (`Clip.volPct`, 0–100): multiplied by the overall volume and the volume points
+  (`PlayerController.videoGain`, `VideoExporter.mixChunk`).
+- **Merge subtitles** (`Cue.mergeWith`): exact word times are kept only when both lines have them.
+- **Snapping while trimming** (`TimelineSnap.collect`). For the right edge of a part, later parts are not
+  targets because they move with it; the left edge sticks to the part's own subtitles and the playhead.
+- **Gallery** (`GallerySaver`, `ResultScreen`): `Movies/Mariko`, `IS_PENDING` until complete; Android 7–9
+  keep the file picker.
+- **Undo:** a drag or slider move that ends where it began leaves no step (`Project.endGesture` compares
+  the whole project state).
+- **Preview limits:** a trimmed looping track is rewound with a seek, so a short gap is possible at the
+  seam (MediaPlayer loops only whole files); preview cannot play louder than 100 %. Export has neither limit.
+- **Differences from iOS:** fades are removed at a split; the left edge of a part snaps; subtitle edges
+  snap; the sound of a split overlay window is unchanged from before.
+- Tests: `DuplicatesTest`, `TrackTrimTest`, `ClipVolumeTest`, `CueMergeTest`, `TimelineSnapTest`,
+  `GallerySaverTest`, `DraftRoundTripTest`.
+
 ## 4. Acceptance status
 
 | Increment | Builds | JVM tests | Undo/redo | Saved/restored | Device-tested |
@@ -203,6 +233,9 @@ transcript editing, voice-quality analysis, clip duplicate/reverse/freeze.
 | Transcript editing | yes | yes | yes | yes (cuts) | **no** |
 | Speed ramps (presets) | yes | yes | yes | yes (parts) | **no** |
 | Text titles | yes | yes | yes | yes | **no** |
+| Copies, track trimming, part volume, merging | yes | yes | yes | yes | **no** |
+| Snapping while trimming | yes | yes | yes | n/a | **no** |
+| Gallery and result screen | yes | copy step | n/a | pref | **no** |
 
 UI strings are Russian, matching the rest of the app; there is no resource-based localisation yet.
 
@@ -258,7 +291,7 @@ JVM tests for the pure logic, no heavy work on the UI thread, user guide updated
 - [ ] **Device testing.** Nothing has been run on a phone or emulator. First check: chroma key
   and soft mask in export (shader not compiled here), seamless preview across ramp pieces,
   dragging volume points, transcript cuts with real word timings.
-- [ ] **Rotate the signing key** before a public release (the old password is in git history).
+- [x] Rotate the signing key (new key since 4.9.18, together with the new application id).
 - [ ] **Move export to a foreground service** (`mediaProcessing` type) for target SDK 35 /
   Android 15 rules.
 - [ ] Resource-based localisation (strings are Russian in code today).

@@ -36,6 +36,7 @@ public class Clip {
     public int trans = 0;           // переход перед этой частью, см. Trans
     public long transUs = 500000L;  // длина перехода
     public int fx = 0;              // обработка звука при экспорте, см. AudioFx
+    public int volPct = 100;        // громкость звука части, 0..100 % от общей громкости видео
     // кадрирование: доли кадра (с учётом поворота), 0..1
     public float cropL = 0f, cropT = 0f, cropR = 1f, cropB = 1f;
 
@@ -62,17 +63,32 @@ public class Clip {
         }
     }
 
-    /** Разрезает отрезок: этот клип становится первой частью, возвращается вторая. */
-    public Clip splitAt(long localUs) {
+    /** Новая часть из того же отрезка с тем же видом; без перехода, субтитров и готового звука (файл звука у каждой части свой). */
+    private Clip twin() {
         Clip n = new Clip();
         n.uri = uri;
         n.name = name;
+        n.srcStartUs = srcStartUs;
+        n.durationUs = durationUs;
         n.srcDurUs = srcDurUs;
         n.rawW = rawW; n.rawH = rawH; n.rot = rot;
         n.hasAudio = hasAudio;
         n.thumb = thumb;
         n.setCrop(cropL, cropT, cropR, cropB);
-        n.speed = speed; n.filter = filter; n.filterPct = filterPct; n.adj = adj.clone(); n.fx = fx; n.transUs = transUs;
+        n.speed = speed; n.filter = filter; n.filterPct = filterPct; n.adj = adj.clone(); n.fx = fx; n.transUs = transUs; n.volPct = volPct;
+        return n;
+    }
+
+    /** Копия части вместе с субтитрами, без перехода. */
+    public Clip duplicate() {
+        Clip n = twin();
+        for (Cue q : cues) n.cues.add(q.copy());
+        return n;
+    }
+
+    /** Разрезает отрезок: этот клип становится первой частью, возвращается вторая. */
+    public Clip splitAt(long localUs) {
+        Clip n = twin();
         n.srcStartUs = srcStartUs + Math.round(localUs * (double) speed);
         n.durationUs = durationUs - localUs;
         List<Cue> head = new ArrayList<>(), tail = new ArrayList<>();

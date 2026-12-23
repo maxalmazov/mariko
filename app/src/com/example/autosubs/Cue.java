@@ -22,6 +22,15 @@ public class Cue {
         return c;
     }
 
+    static boolean same(List<Cue> x, List<Cue> y) {
+        if (x.size() != y.size()) return false;
+        for (int i = 0; i < x.size(); i++) {
+            Cue a = x.get(i), b = y.get(i);
+            if (a.startUs != b.startUs || a.endUs != b.endUs || !a.text.equals(b.text) || !java.util.Arrays.equals(a.wordStartUs, b.wordStartUs)) return false;
+        }
+        return true;
+    }
+
     /** Копия, сдвинутая по времени на d. */
     public Cue copyShifted(long d) {
         Cue c = copy();
@@ -33,6 +42,11 @@ public class Cue {
         startUs += d;
         endUs += d;
         if (wordStartUs != null) for (int i = 0; i < wordStartUs.length; i++) wordStartUs[i] += d;
+    }
+
+    /** Метки слов не выходят за границы строки. */
+    void clampWords() {
+        if (wordStartUs != null) for (int i = 0; i < wordStartUs.length; i++) wordStartUs[i] = Math.max(startUs, Math.min(endUs - 1, wordStartUs[i]));
     }
 
     /** Слова не могут начинаться раньше t (нужно, когда начало строки сдвинуто). */
@@ -69,6 +83,28 @@ public class Cue {
         int idx = 0;
         for (int i = 0; i < ws.length; i++) if (ws[i] <= localUs) idx = i;
         return idx;
+    }
+
+    /** Присоединяет следующую строку: одна строка на оба времени. Метки слов остаются, если они точные у обеих. */
+    public void mergeWith(Cue next) {
+        int a = words(text).length, b = words(next.text).length;
+        long[] ws = null;
+        if (wordStartUs != null && next.wordStartUs != null && wordStartUs.length == a && next.wordStartUs.length == b) {
+            ws = java.util.Arrays.copyOf(wordStartUs, a + b);
+            System.arraycopy(next.wordStartUs, 0, ws, a, b);
+        }
+        String x = text.trim(), y = next.text.trim();
+        text = x.isEmpty() ? y : y.isEmpty() ? x : x + " " + y;
+        startUs = Math.min(startUs, next.startUs);
+        endUs = Math.max(endUs, next.endUs);
+        wordStartUs = ws;
+    }
+
+    /** Следующая по времени строка того же списка или null. */
+    static Cue nextOf(List<Cue> list, Cue q) {
+        Cue r = null;
+        for (Cue c : list) if (c != q && c.startUs >= q.startUs && (r == null || c.startUs < r.startUs)) r = c;
+        return r;
     }
 
     /** Делит строку после k-го слова: этот объект остаётся первой частью (до момента at), возвращается вторая. */

@@ -44,6 +44,9 @@ public class TimelineView extends View {
         void onCueEdited(Cue q);
         void onOverlayTrim(AudioItem a, long newInUs, long newStartUs, long newDurUs);
         void onOverlayTrimEnd(AudioItem a);
+        /** Тянут край выбранной звуковой дорожки (время уже изменено). */
+        void onAudioTrim(AudioItem a, boolean left);
+        void onAudioTrimEnd(AudioItem a);
         void onItemDragEnd();
         /** Можно ли тянуть точки громкости звука видео (открыта вкладка «Звук»). */
         default boolean videoKeysEditable() { return false; }
@@ -75,7 +78,7 @@ public class TimelineView extends View {
     private final ScaleGestureDetector sgd;
     private final float slop, dp;
     private boolean moved, scaling;
-    private Clip trimClip;
+    private Clip trimClip, trimClipOrig;
     private boolean trimLeft;
     private float downX, downY, lastX;
 
@@ -647,12 +650,16 @@ public class TimelineView extends View {
             if (a.hasKeys()) drawVolumeKeys(cv, a, r, x0);
             tp.setColor(0xFFFFFFFF);
             cv.drawText((a.voice ? "● " : "♪ ") + a.name + (a.muteVideo ? "  ✕видео" : "") + (a.loop ? "  ⟳" : ""),
-                    Math.max(r.left, 0) + 6 * dp, r.centerY() + 4 * dp, tp);
+                    Math.max(r.left, 0) + (a == selAudio ? 16 : 6) * dp, r.centerY() + 4 * dp, tp);
             cv.restore();
+            if (a == selAudio) {   // у повторяемой дорожки правый край — конец первого прохода
+                drawHandle(cv, r.left, r.top, r.bottom, true);
+                drawHandle(cv, Math.min(r.right, xOf(a.startUs + a.durUs)), r.top, r.bottom, false);
+            }
         }
 
         // линия прилипания
-        if (snapLineUs >= 0 && dragKind != 0) {
+        if (snapLineUs >= 0) {
             float sx = xOf(snapLineUs);
             p.setColor(0xCCFFD43B);
             cv.drawRect(sx - 0.75f * dp, 0, sx + 0.75f * dp, getHeight(), p);
@@ -690,6 +697,8 @@ public class TimelineView extends View {
 
     @Override
     public boolean onTouchEvent(MotionEvent e) {
+        if (e.getActionMasked() == MotionEvent.ACTION_DOWN) headAtDown = posUs;
+        if (audioTrimTouch(e)) return true;   // раньше точек громкости: точка на самом краю не должна мешать обрезке
         if (keyTouch(e)) return true;
         if (cueTrimTouch(e)) return true;
         if (trimTouch(e)) return true;
@@ -836,6 +845,7 @@ public class TimelineView extends View {
     private long cueOff, cueLen;
     private int cueEdge;   // 0 нет, 1 левый край, 2 правый
     private long dragCue0;
+    private long cueRaw;   // где был бы край без прилипания, время внутри владельца
 
     /** Где лежит выбранный субтитр: смещение и длина его владельца (части или звуковой дорожки). */
     private boolean findActiveCtx() {
@@ -871,6 +881,7 @@ public class TimelineView extends View {
             boolean nearR = x >= x1 - 22 * dp && x <= x1 + 14 * dp;
             if (!nearL && !nearR) return false;
             cueEdge = nearL && (!nearR || Math.abs(x - x0) <= Math.abs(x - x1)) ? 1 : 2;
+            cueRaw = cueEdge == 1 ? active.startUs : active.endUs;
             lastX = x;
             getParent().requestDisallowInterceptTouchEvent(true);
             listener.onItemDragStart();
@@ -884,16 +895,19 @@ public class TimelineView extends View {
         }
         if (a == MotionEvent.ACTION_MOVE) {
             float x = e.getX();
-            long d = (long) ((x - lastX) / pxPerSec * 1e6f);
+            cueRaw += (long) ((x - lastX) / pxPerSec * 1e6f);
             lastX = x;
-            if (cueEdge == 1) q.startUs = Math.max(0, Math.min(q.startUs + d, q.endUs - 200000));
-            else q.endUs = Math.min(cueLen, Math.max(q.endUs + d, q.startUs + 200000));
+            long want = snapEdge(cueOff + cueRaw, edgeTargets(q), null) - cueOff;
+            if (cueEdge == 1) q.startUs = Math.max(0, Math.min(want, q.endUs - 200000));
+            else q.endUs = Math.min(cueLen, Math.max(want, q.startUs + 200000));
+            snapped(want != cueRaw && (cueEdge == 1 ? q.startUs : q.endUs) == want, cueOff + want);
             listener.onCueEdited(q);
             invalidate();
             return true;
         }
         if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
             cueEdge = 0;
+            snapLineUs = -1;
             listener.onItemDragEnd();
             invalidate();
             return true;
@@ -907,7 +921,52 @@ public class TimelineView extends View {
         return x >= xOf(cueOff + active.startUs) && x <= xOf(cueOff + active.endUs);
     }
 
-    private AudioItem trimOv;
+    private AudioItem trimAu, trimAuOrig;
+
+    /** Перетаскивание краёв выбранной звуковой дорожки. */
+    private boolean audioTrimTouch(MotionEvent e) {
+        int act = e.getActionMasked();
+        if (act == MotionEvent.ACTION_DOWN) {
+            trimAu = null;
+            AudioItem a = selAudio;
+            if (a == null || a.video || listener == null) return false;
+            float top = audioLaneTop(a), x = e.getX(), y = e.getY();
+            if (Float.isNaN(top) || y < top - 8 * dp || y > top + laneH() + 8 * dp) return false;
+            float x0 = xOf(a.startUs), x1 = Math.min(xOf(a.endUs(total())), xOf(a.startUs + a.durUs));
+            boolean nearL = x >= x0 - 16 * dp && x <= x0 + 14 * dp;
+            boolean nearR = x >= x1 - 14 * dp && x <= x1 + 16 * dp;
+            if (!nearL && !nearR) return false;
+            trimLeft = nearL && (!nearR || Math.abs(x - x0) <= Math.abs(x - x1));
+            trimAu = a;
+            trimAuOrig = a.copy();
+            downX = x;
+            getParent().requestDisallowInterceptTouchEvent(true);
+            listener.onItemDragStart();
+            return true;
+        }
+        if (trimAu == null) return false;
+        if (act == MotionEvent.ACTION_MOVE) {
+            AudioItem o = trimAuOrig;
+            long d = (long) ((e.getX() - downX) / pxPerSec * 1e6f);
+            long raw = (trimLeft ? o.startUs : o.startUs + o.durUs) + d;
+            long want = snapEdge(raw, edgeTargets(trimAu), trimAu);
+            if (trimLeft) TrackTrim.start(trimAu, o, want - o.startUs);
+            else TrackTrim.end(trimAu, o, want - o.startUs - o.durUs);
+            snapped(want != raw && (trimLeft ? trimAu.startUs : trimAu.startUs + trimAu.durUs) == want, want);
+            listener.onAudioTrim(trimAu, trimLeft);
+            invalidate();
+        } else if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
+            AudioItem a = trimAu;
+            trimAu = null;
+            trimAuOrig = null;
+            snapLineUs = -1;
+            listener.onAudioTrimEnd(a);
+            invalidate();
+        }
+        return true;
+    }
+
+    private AudioItem trimOv, trimOvOrig;
 
     private boolean overlayTrimTouch(MotionEvent e) {
         int a = e.getActionMasked();
@@ -926,7 +985,8 @@ public class TimelineView extends View {
             if (!nearL && !nearR) return false;
             trimLeft = nearL && (!nearR || Math.abs(x - x0) <= Math.abs(x - x1));
             trimOv = o;
-            lastX = x;
+            trimOvOrig = o.copy();
+            downX = x;
             getParent().requestDisallowInterceptTouchEvent(true);
             listener.onItemDragStart();
             return true;
@@ -934,25 +994,24 @@ public class TimelineView extends View {
         if (trimOv == null) return false;
         AudioItem o = trimOv;
         if (a == MotionEvent.ACTION_MOVE) {
-            float x = e.getX();
-            long dUs = (long) ((x - lastX) / pxPerSec * 1e6f);
-            lastX = x;
-            final long MIN = 300000;
+            AudioItem q = trimOvOrig;   // состояние до жеста: край считается от него
+            long raw = (trimLeft ? q.startUs : q.startUs + q.durUs) + (long) ((e.getX() - downX) / pxPerSec * 1e6f);
+            long want = snapEdge(raw, edgeTargets(o), o);
             if (trimLeft) {
-                long span = o.srcSpanUs();
-                long dSrc = Math.round(dUs * (double) o.speed);
-                long ni = Math.max(0, Math.min(o.inUs + dSrc, o.inUs + span - Math.round(MIN * (double) o.speed)));
-                long shift = Math.round((ni - o.inUs) / (double) o.speed);
-                listener.onOverlayTrim(o, ni, o.startUs + shift, o.durUs - shift);
+                long d = TrackTrim.startDelta(q, want - q.startUs);
+                listener.onOverlayTrim(o, q.inUs + Math.round(d * (double) q.speed), q.startUs + d, q.durUs - d);
+                snapped(want != raw && o.startUs == want, want);
             } else {
-                long nd = Math.max(MIN, Math.min(o.durUs + dUs, Math.round((o.srcDurUs - o.inUs) / (double) o.speed)));
-                listener.onOverlayTrim(o, o.inUs, o.startUs, nd);
+                listener.onOverlayTrim(o, q.inUs, q.startUs, TrackTrim.endDuration(q, want - q.startUs - q.durUs));
+                snapped(want != raw && o.startUs + o.durUs == want, want);
             }
             invalidate();
             return true;
         }
         if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
             trimOv = null;
+            trimOvOrig = null;
+            snapLineUs = -1;
             listener.onOverlayTrimEnd(o);
             invalidate();
             return true;
@@ -975,7 +1034,8 @@ public class TimelineView extends View {
             if (!nearL && !nearR) return false;
             trimLeft = nearL && (!nearR || Math.abs(x - x0) <= Math.abs(x - x1));
             trimClip = sc;
-            lastX = x;
+            trimClipOrig = sc.duplicate();
+            downX = x;
             getParent().requestDisallowInterceptTouchEvent(true);
             listener.onTrimStart(sc);
             invalidate();
@@ -985,25 +1045,38 @@ public class TimelineView extends View {
         Clip c = trimClip;
         if (a == MotionEvent.ACTION_MOVE) {
             float x = e.getX();
-            long dUs = (long) ((x - lastX) / pxPerSec * 1e6f);
-            lastX = x;
-            final long MIN = 300000;
+            Clip q = trimClipOrig;
+            long off = offsetOf(c), d = (long) ((x - downX) / pxPerSec * 1e6f);
+            TimelineSnap.Targets tg = new TimelineSnap.Targets();
+            TimelineSnap.collectOwn(tg, q.cues, off);
+            tg.add(headAtDown);
+            // каждый раз от состояния до жеста: если вернуть край назад, субтитры возвращаются
+            c.srcStartUs = q.srcStartUs;
+            c.durationUs = q.durationUs;
+            c.cues = new ArrayList<>();
+            for (Cue cue : q.cues) c.cues.add(cue.copy());
             if (trimLeft) {
-                long dSrc = Math.round(dUs * (double) c.speed);
-                long ns = Math.max(0, Math.min(c.srcStartUs + dSrc, c.srcStartUs + c.srcSpanUs() - Math.round(MIN * (double) c.speed)));
-                long nd = c.durationUs - Math.round((ns - c.srcStartUs) / (double) c.speed);
-                listener.onTrim(c, ns, nd, true);
+                // начало липнет к своим субтитрам и к линии, как они стояли до обрезки
+                long want = TimelineSnap.trimClipStart(q, snapOn ? TimelineSnap.nearestOr(off + d, tg, snapTol()) - off : d);
+                boolean hit = snapOn && want != d && TimelineSnap.nearest(off + want, tg.t, tg.n, 0) >= 0;
+                listener.onTrim(c, q.srcStartUs + Math.round(want * (double) q.speed), q.durationUs - want, true);
+                snapped(hit, off);
                 // край остаётся под пальцем: прокручиваем таймлайн
-                posUs = Math.min(total(), (long) (offsetOf(c) - (x - getWidth() / 2f) / pxPerSec * 1e6f));
+                posUs = Math.min(total(), (long) (off - (x - getWidth() / 2f) / pxPerSec * 1e6f));
             } else {
-                long nd = Math.max(MIN, Math.min(c.durationUs + dUs, Math.round((c.srcDurUs - c.srcStartUs) / (double) c.speed)));
-                listener.onTrim(c, c.srcStartUs, nd, false);
+                TimelineSnap.collect(tg, Project.clips, Project.audios, Project.stickers, c, -1, false);
+                long raw = off + q.durationUs + d;
+                long want = snapEdge(raw, tg, null);
+                listener.onTrim(c, q.srcStartUs, TimelineSnap.trimClipEnd(q, want - off), false);
+                snapped(want != raw && off + c.durationUs == want, want);
             }
             invalidate();
             return true;
         }
         if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
             trimClip = null;
+            trimClipOrig = null;
+            snapLineUs = -1;
             listener.onTrimEnd(c, trimLeft);
             invalidate();
             return true;
@@ -1234,44 +1307,56 @@ public class TimelineView extends View {
     /** Прилипание к краям: начало и конец видео, стыки частей, линия воспроизведения, края других элементов. */
     boolean snapOn = true;
     private long snapLineUs = -1;
-    private long[] snapTg = new long[64];
     private final long[] snapOut = new long[2];
+    /** Где стояла линия в начале жеста: при обрезке таймлайн прокручивается, и текущее место целью быть не может. */
+    private long headAtDown;
 
+    private void addBeats(TimelineSnap.Targets tg, Object self, long from, long to) {
+        if (!showBeats) return;
+        long tot = total(), win = (long) (getWidth() / pxPerSec * 1e6f);
+        for (AudioItem a : Project.audios) {
+            if (a == self || !Ducking.applies(a)) continue;
+            forBeats(a, tot, from - win, to + win, t -> {
+                if (tg.n > 20_000) return false;
+                tg.add(t);
+                return true;
+            });
+        }
+    }
+
+    private long snapTol() { return (long) (10 * dp / pxPerSec * 1e6f); }
+
+    private void snapLine(long t) {
+        if (t >= 0 && t != snapLineUs) performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+        snapLineUs = t;
+    }
+
+    /** Перенос целиком: липнет начало или конец. */
     private long snapItem(long start, long len, Object self) {
         if (!snapOn) { snapLineUs = -1; return start; }
-        int n = 0;
-        long tot = total();
-        n = addTg(n, 0);
-        n = addTg(n, tot);
-        n = addTg(n, posUs);
-        long off = 0;
-        for (Clip c : Project.clips) { off += c.durationUs; n = addTg(n, off); }
-        for (AudioItem a : Project.audios) if (a != self) { n = addTg(n, a.startUs); n = addTg(n, a.endUs(tot)); }
-        for (Sticker s : Project.stickers) if (s != self) { n = addTg(n, s.startUs); n = addTg(n, s.endUs); }
-        if (showBeats) {   // доли музыки рядом с перетаскиваемым элементом
-            long win = (long) (getWidth() / pxPerSec * 1e6f);
-            for (AudioItem a : Project.audios) {
-                if (a == self || !Ducking.applies(a)) continue;
-                final int[] nn = {n};
-                forBeats(a, tot, start - win, start + len + win, t -> {
-                    if (nn[0] > 2000) return false;
-                    nn[0] = addTg(nn[0], t);
-                    return true;
-                });
-                n = nn[0];
-            }
-        }
-        long tol = (long) (10 * dp / pxPerSec * 1e6f);
-        TimelineSnap.snapRange(start, len, snapTg, n, tol, snapOut);
-        if (snapOut[1] >= 0 && snapOut[1] != snapLineUs) performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
-        snapLineUs = snapOut[1];
+        TimelineSnap.Targets tg = new TimelineSnap.Targets();
+        TimelineSnap.collect(tg, Project.clips, Project.audios, Project.stickers, self, headAtDown, true);
+        addBeats(tg, self, start, start + len);
+        TimelineSnap.snapRange(start, len, tg.t, tg.n, snapTol(), snapOut);
+        snapLine(snapOut[1]);
         return snapOut[0];
     }
 
-    private int addTg(int n, long t) {
-        if (n >= snapTg.length) snapTg = java.util.Arrays.copyOf(snapTg, n * 2);
-        snapTg[n] = t;
-        return n + 1;
+    /** Один край при обрезке: ближайшая цель или t. Линию-подсказку рисует snapped() после проверки границ. */
+    private long snapEdge(long t, TimelineSnap.Targets tg, Object self) {
+        if (!snapOn) return t;
+        addBeats(tg, self, t, t);
+        long x = TimelineSnap.nearest(t, tg.t, tg.n, snapTol());
+        return x < 0 ? t : x;
+    }
+
+    /** Край встал ровно на цель (want), а не упёрся в границу раньше неё. line — где показать подсказку. */
+    private void snapped(boolean hit, long line) { snapLine(hit ? line : -1); }
+
+    private TimelineSnap.Targets edgeTargets(Object self) {
+        TimelineSnap.Targets tg = new TimelineSnap.Targets();
+        TimelineSnap.collect(tg, Project.clips, Project.audios, Project.stickers, self, headAtDown, true);
+        return tg;
     }
 
     private void endDrag(boolean cancel) {

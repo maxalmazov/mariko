@@ -297,6 +297,7 @@ final class Ui {
         head.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
         head.addView(v);
         SeekBar sb = new SeekBar(c);
+        sb.setContentDescription(title);
         sb.setPadding(dp(c, 12), dp(c, 12), dp(c, 12), dp(c, 12));
         sb.setMax(max - min);
         sb.setProgress(val - min);
@@ -334,6 +335,7 @@ final class Ui {
         head.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
         head.addView(v);
         SeekBar sb = new SeekBar(c);
+        sb.setContentDescription(title);
         sb.setPadding(dp(c, 12), dp(c, 12), dp(c, 12), dp(c, 12));
         sb.setMax(Math.max(1, max - min));
         sb.setProgress(Math.max(0, Math.min(max - min, val - min)));

@@ -2,6 +2,7 @@ package com.example.autosubs;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 public final class Project {
@@ -122,7 +123,7 @@ public final class Project {
         Clip c;
         long srcStart, dur;
         float l, t, r, b, speed;
-        int filter, filterPct, trans, fx;
+        int filter, filterPct, trans, fx, volPct;
         int[] adj;
         long transUs;
         List<Cue> cues;
@@ -161,7 +162,7 @@ public final class Project {
             st.dur = c.durationUs;
             st.l = c.cropL; st.t = c.cropT; st.r = c.cropR; st.b = c.cropB;
             st.adj = c.adj.clone();
-            st.speed = c.speed; st.filter = c.filter; st.filterPct = c.filterPct; st.trans = c.trans; st.transUs = c.transUs; st.fx = c.fx;
+            st.speed = c.speed; st.filter = c.filter; st.filterPct = c.filterPct; st.trans = c.trans; st.transUs = c.transUs; st.fx = c.fx; st.volPct = c.volPct;
             st.cues = new ArrayList<>();
             for (Cue q : c.cues) st.cues.add(q.copy());
             sn.states.add(st);
@@ -208,20 +209,30 @@ public final class Project {
         gestureRedo = r;
     }
 
-    /** Конец движения: если настройки вернулись к исходным, шаг убирается, а «повторить» остаётся доступным. */
+    /** Конец движения: если всё вернулось к исходному, шаг убирается, а «повторить» остаётся доступным. */
     public static void endGesture() {
-        if (gesture != null && undo.peek() == gesture && sameSettings(gesture)) {
+        if (gesture != null && undo.peek() == gesture && same(gesture, capture())) {
             undo.clear(); undo.addAll(gestureUndo);
             redo.clear(); redo.addAll(gestureRedo);
         }
         beginGesture();
     }
 
-    /** Настройки звука и стиль субтитров те же, что в снимке. */
-    private static boolean sameSettings(Snap sn) {
-        return sn.vol == origVolPct && sn.duckPct == duckPct && sn.duckAttackMs == duckAttackMs
-                && sn.duckReleaseMs == duckReleaseMs && sn.duckPreset == duckPreset
-                && (style == null || sn.style == null || style.same(sn.style));
+    /** Состояние проекта в точности то же, что в снимке: действие ничего не изменило. */
+    private static boolean same(Snap x, Snap y) {
+        if (x.vol != y.vol || x.duckPct != y.duckPct || x.duckAttackMs != y.duckAttackMs || x.duckReleaseMs != y.duckReleaseMs || x.duckPreset != y.duckPreset) return false;
+        if ((x.style == null) != (y.style == null) || (x.style != null && !x.style.same(y.style))) return false;
+        if (!Arrays.equals(x.vkT, y.vkT) || !Arrays.equals(x.vkV, y.vkV)) return false;
+        if (!x.audioRefs.equals(y.audioRefs) || !x.stickerRefs.equals(y.stickerRefs) || x.states.size() != y.states.size()) return false;
+        for (int i = 0; i < x.states.size(); i++) {
+            State a = x.states.get(i), b = y.states.get(i);
+            if (a.c != b.c || a.srcStart != b.srcStart || a.dur != b.dur || a.l != b.l || a.t != b.t || a.r != b.r || a.b != b.b || a.speed != b.speed
+                    || a.filter != b.filter || a.filterPct != b.filterPct || a.trans != b.trans || a.fx != b.fx || a.volPct != b.volPct || a.transUs != b.transUs
+                    || !Arrays.equals(a.adj, b.adj) || !Cue.same(a.cues, b.cues)) return false;
+        }
+        for (int i = 0; i < x.audios.size(); i++) if (!x.audios.get(i).same(y.audios.get(i))) return false;
+        for (int i = 0; i < x.stickers.size(); i++) if (!x.stickers.get(i).same(y.stickers.get(i))) return false;
+        return true;
     }
 
     private static void apply(Snap sn) {
@@ -233,7 +244,7 @@ public final class Project {
             c.srcStartUs = st.srcStart;
             c.durationUs = st.dur;
             c.adj = st.adj.clone();
-            c.speed = st.speed; c.filter = st.filter; c.filterPct = st.filterPct; c.trans = st.trans; c.transUs = st.transUs; c.fx = st.fx;
+            c.speed = st.speed; c.filter = st.filter; c.filterPct = st.filterPct; c.trans = st.trans; c.transUs = st.transUs; c.fx = st.fx; c.volPct = st.volPct;
             c.setCrop(st.l, st.t, st.r, st.b);
             c.cues = st.cues;
             clips.add(c);

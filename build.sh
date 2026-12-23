@@ -21,6 +21,8 @@ VC="$1"; VN="$2"
 # Pinned toolchain and dependency versions (see README.md).
 BT="${MARIKO_BUILD_TOOLS:-sdk/bt/android-15}"
 AJ="${MARIKO_ANDROID_JAR:-sdk/pl/android-35/android.jar}"
+# The id users' phones see. The Java package stays com.example.autosubs; aapt2 rewrites the manifest.
+APP_ID=com.maxalmazov.mariko
 MIN_SDK=24
 TARGET_SDK=34
 JARS=(libs/vosk/classes.jar libs/jna/classes.jar libs/sherpa/classes.jar
@@ -48,7 +50,7 @@ mkdir -p out/compiled out/dex out/apkroot build/classes build/gen
 echo "== aapt2"
 "$BT/aapt2" compile --dir app/res -o out/compiled
 "$BT/aapt2" link -o out/base.apk -I "$AJ" --manifest app/AndroidManifest.xml \
-  --min-sdk-version $MIN_SDK --target-sdk-version $TARGET_SDK \
+  --rename-manifest-package "$APP_ID" --min-sdk-version $MIN_SDK --target-sdk-version $TARGET_SDK \
   --version-code "$VC" --version-name "$VN" --java build/gen -0 onnx -A app/assets out/compiled/*.flat
 
 echo "== javac"

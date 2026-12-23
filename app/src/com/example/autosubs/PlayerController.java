@@ -66,6 +66,7 @@ public final class PlayerController {
     private static final class AP {
         MediaPlayer mp;
         boolean ready, playing;
+        long pass;   // какой по счёту повтор обрезанной дорожки звучит
         AudioItem item;
     }
 
@@ -158,6 +159,7 @@ public final class PlayerController {
             if (seeking) pendingSeekMs = sm;
             else doSeek(sm);
             applySpeed(true);
+            applyVol();   // у частей одного файла громкость может быть разной
         } else {
             openClip(i, local);
         }
@@ -248,6 +250,7 @@ public final class PlayerController {
             idx++;
             lastPos = offset(idx);
             applySpeed(true);
+            applyVol();
             return;
         }
         if (idx + 1 < clips().size()) {
@@ -395,12 +398,20 @@ public final class PlayerController {
                 if (duckIt) g *= duck.gain(t);
                 try { ap.mp.setVolume(g, g); } catch (Exception ignored) { }
             }
+            // MediaPlayer повторяет только весь файл, поэтому обрезанную дорожку возвращаем к началу отрезка сами
+            boolean ownLoop = it.loop && it.durUs > 0 && it.ranged();
+            long pass = ownLoop ? (t - it.startUs) / it.durUs : 0;
             try {
+                if (active && ap.playing && pass != ap.pass) {
+                    ap.pass = pass;
+                    ap.mp.seekTo((int) (sourceUs(it, t) / 1000));
+                    if (!ap.mp.isPlaying()) ap.mp.start();
+                }
                 if (active && !ap.playing) {
                     int d = ap.mp.getDuration();
-                    long into = t - it.startUs;
-                    if (d > 0) ap.mp.seekTo((int) ((Math.round((it.loop && it.durUs > 0 ? into % it.durUs : into) * (double) it.speed) / 1000 + it.inUs / 1000) % d));
-                    ap.mp.setLooping(it.loop);
+                    if (d > 0) ap.mp.seekTo((int) (sourceUs(it, t) / 1000 % d));
+                    ap.pass = pass;
+                    ap.mp.setLooping(it.loop && !ownLoop);
                     ap.mp.start();
                     if (it.video && Math.abs(it.speed - 1f) > 0.005f) {
                         try { ap.mp.setPlaybackParams(ap.mp.getPlaybackParams().setSpeed(it.speed)); } catch (Throwable ignored) { }
@@ -418,14 +429,28 @@ public final class PlayerController {
         }
     }
 
+    /** Какое место файла звучит в момент t ролика: с учётом обрезки, скорости и повтора. */
+    static long sourceUs(AudioItem it, long t) {
+        long into = t - it.startUs;
+        if (it.loop && it.durUs > 0) into %= it.durUs;
+        return it.inUs + Math.round(into * (double) it.speed);
+    }
+
     public void setVolumes(int origPct) {
         volOrig = origPct / 100f;
         applyVol();
     }
 
+    /** Громкость звука видео: общая × части × точки. Как в экспорте, но плеер не умеет громче 100 %. */
+    static float videoGain(float orig, float part, float keys) { return Math.min(1f, orig * part * keys); }
+
+    /** Громкость текущей части изменилась. */
+    public void refreshVolume() { applyVol(); }
+
     private void applyVol() {
         try {
-            float v = (mutedByItem || recMute) ? 0f : Math.min(1f, volOrig) * vkGain;
+            float part = idx >= 0 && idx < clips().size() ? clips().get(idx).volPct / 100f : 1f;
+            float v = (mutedByItem || recMute) ? 0f : videoGain(volOrig, part, vkGain);
             if (mp != null && prepared) mp.setVolume(v, v);
             for (AP ap : aps.values()) {
                 if (ap.mp != null && ap.ready) {

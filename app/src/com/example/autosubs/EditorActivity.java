@@ -374,7 +374,8 @@ public class EditorActivity extends Activity {
             @Override public void onTrimStart(Clip c) {
                 player.pause();
                 updatePlayUi();
-                Project.push();
+                Project.beginGesture();
+                Project.gestureStep();   // вернули край на место — шаг отмены уберётся сам
                 updateUndoUi();
             }
             @Override public void onTrim(Clip c, long ns, long nd, boolean left) {
@@ -393,7 +394,8 @@ public class EditorActivity extends Activity {
             @Override public void onItemDragStart() {
                 player.pause();
                 updatePlayUi();
-                Project.push();
+                Project.beginGesture();
+                Project.gestureStep();   // вернули край на место — шаг отмены уберётся сам
                 updateUndoUi();
             }
             @Override public void onAudioSelect(AudioItem a) {
@@ -433,20 +435,34 @@ public class EditorActivity extends Activity {
                 updateStageStickers();
             }
             @Override public void onOverlayTrimEnd(AudioItem a) {
+                Project.endGesture();
                 player.refreshAudio();
                 onClipsChanged();
                 updateUndoUi();
                 if ("overlay".equals(panel)) showPanel("overlay");
             }
+            @Override public void onAudioTrim(AudioItem a, boolean left) {
+                timeLabel.setText(Ui.fmtHund(left ? a.startUs : a.startUs + a.durUs) + " / " + Ui.fmtClock(total()));
+                syncActive(true);
+            }
+            @Override public void onAudioTrimEnd(AudioItem a) {
+                Project.endGesture();
+                onClipsChanged();
+                scheduleAutosave();
+                if ("sound".equals(panel)) showPanel("sound");
+            }
             @Override public void onStickerSelect(Sticker st) { selectSticker(st); }
             @Override public void onStickerMoved(Sticker st) { updateStageStickers(); }
             @Override public boolean videoKeysEditable() { return "sound".equals(panel); }
             @Override public void onItemDragEnd() {
+                Project.endGesture();
                 updateUndoUi();
                 scheduleAutosave();
                 if ("sound".equals(panel) || "stickers".equals(panel) || "overlay".equals(panel) || "text".equals(panel)) showPanel(panel);
             }
             @Override public void onTrimEnd(Clip c, boolean left) {
+                Project.endGesture();
+                updateUndoUi();
                 setPos(offsetOf(c) + (left ? 1000 : Math.max(1000, c.durationUs - 150000)), false);
                 syncActive(true);
                 if ("video".equals(panel)) showPanel("video");
@@ -984,6 +1000,8 @@ public class EditorActivity extends Activity {
         updateStageTrans();
         if (!fromPlayer) player.seekGlobal(posUs);
         syncActive(false);
+        // линия перешла на другую часть — панель показывает её скорость и громкость
+        if (!fromPlayer && "video".equals(panel) && c != null && c != shownClip) showPanel("video");
     }
 
     private void updateStageTrans() {
@@ -1254,6 +1272,8 @@ public class EditorActivity extends Activity {
         return c == null ? -1 : Project.clips.indexOf(c);
     }
 
+    private Clip shownClip;   // часть, чьи параметры сейчас на вкладке «Видео»
+
     private View buildVideoPanel() {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
@@ -1264,16 +1284,24 @@ public class EditorActivity extends Activity {
             return col;
         }
         Clip cl = Project.clips.get(idx);
+        shownClip = cl;
         String info = "Часть " + (idx + 1) + " из " + Project.clips.size() + " · " + Ui.fmtClock(cl.durationUs)
                 + " · " + cl.effW() + "×" + cl.effH() + (cl.hasCrop() ? " (кадр обрезан)" : "") + (cl.hasAudio ? "" : " · без звука");
         col.addView(Ui.text(this, info, 13, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 0, 0, 0));
 
         col.addView(tiles(bigAction(R.drawable.ic_cut, "Разрезать", false, v -> splitClip()),
-                bigAction(R.drawable.ic_delete, "Удалить часть", true, v -> deleteClipAtPos()),
-                bigAction(R.drawable.ic_add, "Добавить видео", false, v -> pickVideo())), Ui.lp(this, -1, -2, 0, 10, 0, 0));
-        col.addView(tiles(bigAction(R.drawable.ic_speed, "Скорость " + spd(cl.speed), false, v -> showSpeedSheet(cl.speed, k -> setSpeed(SPEEDS[k]))),
-                bigAction(R.drawable.ic_text, "Слова-паразиты", false, v -> smartFillers()),
+                bigAction(R.drawable.ic_overlay, "Копия", false, v -> duplicateClip()),
+                bigAction(R.drawable.ic_delete, "Удалить часть", true, v -> deleteClipAtPos())), Ui.lp(this, -1, -2, 0, 10, 0, 0));
+        col.addView(tiles(bigAction(R.drawable.ic_add, "Добавить видео", false, v -> pickVideo()),
+                bigAction(R.drawable.ic_speed, "Скорость " + spd(cl.speed), false, v -> showSpeedSheet(cl.speed, k -> setSpeed(SPEEDS[k])))), Ui.lp(this, -1, -2, 0, 8, 0, 0));
+        col.addView(tiles(bigAction(R.drawable.ic_text, "Слова-паразиты", false, v -> smartFillers()),
                 bigAction(R.drawable.ic_cut, "Монтаж по тексту", false, v -> showTranscriptEditor())), Ui.lp(this, -1, -2, 0, 8, 0, 0));
+        if (cl.hasAudio) {
+            col.addView(projectSlider("Громкость части " + (idx + 1), 0, 100, "%", () -> cl.volPct, v -> {
+                cl.volPct = v;
+                player.refreshVolume();
+            }), Ui.lp(this, -1, -2, 0, 8, 0, 0));
+        }
         col.addView(Ui.actionChip(this, R.drawable.ic_list, "Кадр, переходы, вырезать паузы…", false, v -> showVideoMore(cl, idx)), Ui.lp(this, -1, -2, 0, 10, 0, 0));
         hint("hintSplit", "Края выделенной части на таймлайне можно тянуть пальцем — так обрезаются начало и конец.");
         return col;
@@ -1684,6 +1712,70 @@ public class EditorActivity extends Activity {
         Toast.makeText(this, "Разрезано на две части", Toast.LENGTH_SHORT).show();
     }
 
+    /** Копия части под линией сразу после неё. */
+    private void duplicateClip() {
+        Clip c = clipAt(posUs);
+        if (c == null) return;
+        player.pause();
+        Project.push();
+        Clip n = c.duplicate();
+        Project.clips.add(Project.clips.indexOf(c) + 1, n);
+        posUs = offsetOf(n) + 1000;
+        onClipsChanged();
+        Toast.makeText(this, "Копия добавлена следом", Toast.LENGTH_SHORT).show();
+    }
+
+    /** Режет дорожку под линией на две. У повторяемой режется только первый проход, повтор выключается. */
+    private void splitTrack(AudioItem a) {
+        long local = posUs - a.startUs;
+        if (local < TrackTrim.MIN_US || local > a.durUs - TrackTrim.MIN_US) {
+            Toast.makeText(this, "Поставьте линию внутри дорожки, не у самого края", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        player.pause();
+        Project.push();
+        AudioItem tail = TrackTrim.split(a, local);
+        Project.audios.add(Project.audios.indexOf(a) + 1, tail);
+        selAudio = tail;
+        onClipsChanged();
+        showPanel("sound");
+    }
+
+    private void duplicateTrack(AudioItem a) {
+        player.pause();
+        Project.push();
+        AudioItem n = Duplicates.track(a, total());
+        Project.audios.add(n);
+        selAudio = n;
+        onClipsChanged();
+        showPanel("sound");
+    }
+
+    private void duplicateOverlay(AudioItem a) {
+        Sticker st = overlaySticker(a);
+        if (st == null) return;
+        player.pause();
+        Project.push();
+        AudioItem n = Duplicates.window(a, total());
+        Sticker ns = Duplicates.windowSticker(st, n);
+        Project.audios.add(n);
+        Project.stickers.add(ns);
+        selAudio = n;
+        selSticker = ns;
+        onClipsChanged();
+        showPanel("overlay");
+    }
+
+    private void duplicateSticker(Sticker st) {
+        Project.push();
+        Sticker n = Duplicates.sticker(st);
+        Project.stickers.add(n);
+        selSticker = n;
+        timeline.setSelection(null, n);
+        afterStickerEdit();
+        scheduleAutosave();
+    }
+
     private void deleteClipAtPos() {
         int i = clipIndexAtPos();
         if (i < 0) return;
@@ -1911,13 +2003,13 @@ public class EditorActivity extends Activity {
         col.addView(Ui.text(this, a.loop ? "Дорожка зацикливается до конца видео."
                 : (a.muteVideo ? "Пока дорожка играет, звук видео выключен; когда она закончится, звук видео включится."
                 : "Дорожка играет поверх звука видео и один раз."), 11, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 4, 0, 0));
-        col.addView(tiles(bigAction(R.drawable.ic_back, "Начать с линии", false, v -> {
+        col.addView(tiles(bigAction(R.drawable.ic_cut, "Разрезать", false, v -> splitTrack(a)), bigAction(R.drawable.ic_back, "Начать с линии", false, v -> {
             Project.push();
             a.startUs = Math.min(posUs, Math.max(0, total() - 200000));
             updateUndoUi();
             timeline.invalidate();
             showPanel("sound");
-        }), bigAction(R.drawable.ic_delete, "Удалить дорожку", true, v -> {
+        }), bigAction(R.drawable.ic_overlay, "Копия", false, v -> duplicateTrack(a)), bigAction(R.drawable.ic_delete, "Удалить", true, v -> {
             Project.push();
             Project.audios.remove(a);
             selAudio = null;
@@ -2032,6 +2124,7 @@ public class EditorActivity extends Activity {
         a.name = name;
         a.voice = voice;
         a.durUs = dur;
+        a.srcDurUs = dur;
         a.startUs = voice ? recStartPos : (Project.clips.isEmpty() ? 0 : Math.min(posUs, Math.max(0, total() - 200000)));
         a.volPct = voice ? 100 : 60;
         a.loop = !voice;      // музыку по умолчанию повторяем, голос — нет
@@ -2559,7 +2652,7 @@ public class EditorActivity extends Activity {
             Project.push();
             st.endUs = posUs;
             afterStickerEdit();
-        }), bigAction(R.drawable.ic_delete, "Удалить", true, v -> {
+        }), bigAction(R.drawable.ic_overlay, "Копия", false, v -> duplicateSticker(st)), bigAction(R.drawable.ic_delete, "Удалить", true, v -> {
             Project.push();
             Project.stickers.remove(st);
             if (StickerStore.isOverlay(st.key)) {
@@ -2802,7 +2895,8 @@ public class EditorActivity extends Activity {
                     a.startUs = Math.min(posUs, Math.max(0, total() - 200000));
                     afterStickerEdit();
                     timeline.refreshLanes();
-                }), bigAction(R.drawable.ic_delete, "Удалить", true, v -> deleteOverlay(a))));
+                }), bigAction(R.drawable.ic_overlay, "Копия", false, v -> duplicateOverlay(a)),
+                bigAction(R.drawable.ic_delete, "Удалить", true, v -> deleteOverlay(a))));
 
         col.addView(section("Вид"));
         if (StickerStore.isOverlay(st.key)) {
@@ -3435,10 +3529,11 @@ public class EditorActivity extends Activity {
         });
         col.addView(cueEdit, new LinearLayout.LayoutParams(-1, -2));
 
-        // главные действия — три крупные кнопки в ряд
+        // главные действия — крупные кнопки в ряд
         LinearLayout main = new LinearLayout(this);
         main.addView(bigAction(R.drawable.ic_add, "Добавить", false, v -> addCue()), new LinearLayout.LayoutParams(0, -2, 1));
         main.addView(bigAction(R.drawable.ic_cut, "Разбить", false, v -> splitCue()), Ui.lp(this, 0, -2, 8, 0, 0, 0, 1));
+        main.addView(bigAction(R.drawable.ic_text, "Склеить", false, v -> mergeCue()), Ui.lp(this, 0, -2, 8, 0, 0, 0, 1));
         main.addView(bigAction(R.drawable.ic_delete, "Удалить", true, v -> deleteCue()), Ui.lp(this, 0, -2, 8, 0, 0, 0, 1));
         col.addView(main, Ui.lp(this, -1, -2, 0, 10, 0, 0));
 
@@ -3779,6 +3874,28 @@ public class EditorActivity extends Activity {
         cx.list.add(cx.list.indexOf(q) + 1, n);
         timeline.invalidate();
         syncActive(true);
+    }
+
+    /** Склеивает субтитр под линией со следующим. */
+    private void mergeCue() {
+        Project.Ctx cx = activeCtx;
+        Cue q = activeCue;
+        if (cx == null || q == null) {
+            Toast.makeText(this, "Поставьте линию внутрь субтитра", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Cue next = Cue.nextOf(cx.list, q);
+        if (next == null) {
+            Toast.makeText(this, "Дальше нет субтитра, с которым можно склеить", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Project.push();
+        updateUndoUi();
+        q.mergeWith(next);
+        cx.list.remove(next);
+        timeline.invalidate();
+        syncActive(true);
+        scheduleAutosave();
     }
 
     private static String join(String[] w, int from, int to) {
@@ -4514,7 +4631,7 @@ public class EditorActivity extends Activity {
                 });
             });
         } else if (req == REQ_SAVE_VIDEO && data.getData() != null) {
-            doExport(data.getData());
+            doExport(data.getData(), null);
         } else if (req == REQ_SAVE_SRT && data.getData() != null) {
             try (OutputStream os = getContentResolver().openOutputStream(data.getData(), "w")) {
                 os.write(CueBuilder.toSrt(globalCues()).getBytes("UTF-8"));
@@ -4915,6 +5032,7 @@ public class EditorActivity extends Activity {
         final int[] q = {Project.quality >= 2160 ? 3 : Project.quality >= 1440 ? 2 : Project.quality == 720 ? 0 : 1};
         final int[] fp = {Project.fps >= 60 ? 2 : Project.fps <= 24 ? 0 : 1};
         final int[] asp = {Project.aspectIdx};
+        final int[] dest = {getSharedPreferences("ui", MODE_PRIVATE).getInt("exportTo", 0)};   // 0 — галерея, 1 — папка
         final LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         int pad = Ui.dp(this, 20);
@@ -4932,6 +5050,8 @@ public class EditorActivity extends Activity {
             exportTiles(box, "Качество", qn, qs, q[0], k -> { q[0] = k; draw[0].run(); });
             exportTiles(box, "Кадров в секунду", new String[]{"24", "30", "60"}, null, fp[0], k -> { fp[0] = k; draw[0].run(); });
             exportTiles(box, "Формат кадра", new String[]{"Авто", "9:16", "16:9", "1:1", "4:5"}, null, asp[0], k -> { asp[0] = k; draw[0].run(); });
+            if (GallerySaver.available())
+                exportTiles(box, "Куда сохранить", new String[]{"Галерея", "Папка"}, new String[]{"альбом Mariko", "выбрать место"}, dest[0], k -> { dest[0] = k; draw[0].run(); });
             int[] wh = sizeFor(asp[0], QV[q[0]]);
             box.addView(Ui.text(this, "Итог: " + wh[0] + "×" + wh[1] + ", " + FV[fp[0]] + " к/с, " + Ui.fmtClock(total())
                     + ", файл " + sizeText(VideoExporter.estimateBytes(wh[0], wh[1], FV[fp[0]], app.bitrateLevel, total())) + " (примерно)" + (q[0] >= 2 ? "\nЭто тяжело для телефона: дольше и больше файл. Не все телефоны умеют 4K." : ""), 12, Ui.TEXT2, false));
@@ -4946,7 +5066,12 @@ public class EditorActivity extends Activity {
                     boolean changed = Project.aspectIdx != asp[0];
                     Project.aspectIdx = asp[0];
                     if (changed) onClipsChanged();
+                    getSharedPreferences("ui", MODE_PRIVATE).edit().putInt("exportTo", dest[0]).apply();
                     String name = "video_" + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date()) + ".mp4";
+                    if (GallerySaver.available() && dest[0] == 0) {
+                        doExport(null, name);
+                        return;
+                    }
                     startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                             .setType("video/mp4").putExtra(Intent.EXTRA_TITLE, name), REQ_SAVE_VIDEO);
                 }).setNegativeButton("Отмена", null).show();
@@ -5023,7 +5148,8 @@ public class EditorActivity extends Activity {
         return OutputSpec.size(f.effW(), f.effH(), aspectIdx, quality);
     }
 
-    private void doExport(final Uri target) {
+    /** target — выбранный файл или null: тогда видео сохраняется в галерею под именем name. */
+    private void doExport(final Uri target, final String name) {
         if (busyElsewhere()) return;
         showProgress("Создание видео");
         final Cancel cn = cancel;
@@ -5033,6 +5159,7 @@ public class EditorActivity extends Activity {
         final List<AudioItem> auds = new ArrayList<>(Project.audios);
         final List<Sticker> stks = new ArrayList<>(Project.stickers);
         final int ov = Project.origVolPct, asp = Project.aspectIdx, qual = Project.quality, fpsv = Project.fps;
+        final long durUs = total();
         pool.submit(() -> {
             File tmp = null;
             try {
@@ -5043,26 +5170,25 @@ public class EditorActivity extends Activity {
                 tmp = ex.export(this::progress);
                 PerfMon.end(pt, "Экспорт " + qual + "p, файл " + (tmp.length() >> 20) + " МБ" + PerfMon.speed(total(), pt));
                 progress("Сохранение файла…", 0.99f);
-                try (InputStream in = new FileInputStream(tmp);
-                     OutputStream out = getContentResolver().openOutputStream(target, "w")) {
-                    byte[] buf = new byte[1 << 16];
-                    int n;
-                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                final Uri saved;
+                if (target == null) {
+                    saved = GallerySaver.save(this, tmp, name, cn, null);
+                } else {
+                    try (InputStream in = new FileInputStream(tmp);
+                         OutputStream out = getContentResolver().openOutputStream(target, "w")) {
+                        GallerySaver.copy(in, out, tmp.length(), cn, null);
+                    }
+                    saved = target;
                 }
+                final String info = sizeText(tmp.length()) + " · " + Ui.fmtClock(durUs);
+                final String where = target == null ? "Сохранено в галерею, альбом Mariko" : "Сохранено в выбранное место";
+                final Bitmap thumb = clips.get(0).thumb;
                 hideProgress();
-                ui.post(() -> Ui.dialog(this).setTitle("Готово")
-                        .setMessage("Видео сохранено в выбранное место.")
-                        .setPositiveButton("Открыть", (d, w) -> {
-                            try {
-                                startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(target, "video/mp4")
-                                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
-                            } catch (Throwable t) {
-                                Toast.makeText(this, "Нет приложения для просмотра", Toast.LENGTH_SHORT).show();
-                            }
-                        })
-                        .setNegativeButton("Закрыть", null).show());
+                // редактор уже закрыт: его обработчик сообщений молчит, поэтому говорим через приложение
+                if (destroyed) new Handler(Looper.getMainLooper()).post(() -> Toast.makeText(getApplicationContext(), "Видео готово. " + where, Toast.LENGTH_LONG).show());
+                else ui.post(() -> { if (!isFinishing()) ResultScreen.show(this, saved, where, info, thumb); });
             } catch (Throwable t) {
-                try { getContentResolver().delete(target, null, null); } catch (Throwable ignored) { }
+                if (target != null) try { android.provider.DocumentsContract.deleteDocument(getContentResolver(), target); } catch (Throwable ignored) { }
                 fail(t);
             } finally {
                 VideoExporter.discard(tmp);

@@ -231,7 +231,7 @@ public final class Drafts {
             List<Cue> cues = new java.util.ArrayList<>(c.cues.size());
             for (Cue q : c.cues) cues.add(q.copy());
             sn.clips.add(new Object[]{String.valueOf(c.uri), c.name, c.durationUs, c.srcStartUs, c.speed, c.filter, c.filterPct,
-                    c.trans, c.transUs, c.fx, new float[]{c.cropL, c.cropT, c.cropR, c.cropB}, cues, c.adj.clone()});
+                    c.trans, c.transUs, c.fx, new float[]{c.cropL, c.cropT, c.cropR, c.cropB}, cues, c.adj.clone(), c.volPct});
         }
         for (AudioItem a : Project.audios) {
             AudioItem x = a.copy();
@@ -262,7 +262,7 @@ public final class Drafts {
                     .put("trans", c[7]).put("transUs", c[8]).put("fx", c[9])
                     .put("crop", new JSONArray().put((double) cr[0]).put((double) cr[1]).put((double) cr[2]).put((double) cr[3]))
                     .put("cues", cuesJson((List<Cue>) c[11]))
-                    .put("adj", adjJson((int[]) c[12])));
+                    .put("adj", adjJson((int[]) c[12])).put("vol", c[13]));
         }
         root.put("clips", cl);
         JSONArray au = new JSONArray();
@@ -378,13 +378,26 @@ public final class Drafts {
         }
     }
 
+    /** Доступен ли ещё звуковой файл дорожки. */
+    interface AudioCheck { boolean readable(Uri u); }
+
     /**
      * Восстанавливает проект. Файлы, к которым доступ потерян, пропускаются; их список — в problems.
      * @return позиция на таймлайне
      */
     public static long restore(Context c, ClipLoader loader, StringBuilder problems) throws Exception {
         flush();
-        JSONObject r = new JSONObject(read(c));
+        return load(new JSONObject(read(c)), loader, u -> {
+            try (java.io.InputStream in = c.getContentResolver().openInputStream(u)) {
+                return in != null;
+            } catch (Throwable t) {
+                return false;
+            }
+        }, problems);
+    }
+
+    /** Разбор черновика без Android-окружения: файлы проверяют loader и audio. Проверяется тестом. */
+    static long load(JSONObject r, ClipLoader loader, AudioCheck audio, StringBuilder problems) throws Exception {
         curName = r.optString("name", "");
         if (curName.isEmpty()) curName = null;
         java.util.List<Clip> clips = new java.util.ArrayList<>();
@@ -402,6 +415,7 @@ public final class Drafts {
                 k.trans = o.optInt("trans");
                 k.transUs = o.optLong("transUs", 500000L);
                 k.fx = o.optInt("fx");
+                k.volPct = Math.max(0, Math.min(100, o.optInt("vol", 100)));   // в старых черновиках нет
                 JSONArray adjA = o.optJSONArray("adj");   // в старых черновиках коррекции нет
                 if (adjA != null) for (int q = 0; q < Math.min(5, adjA.length()); q++) k.adj[q] = adjA.optInt(q);
                 JSONArray cr = o.optJSONArray("crop");
@@ -463,14 +477,14 @@ public final class Drafts {
             a.cropB = (float) o.optDouble("cb", 1);
             a.inUs = o.optLong("in");
             a.srcDurUs = o.optLong("src");
+            if (!a.video && a.srcDurUs <= 0) a.srcDurUs = a.durUs;   // раньше дорожки не обрезались: длина дорожки — длина файла
             a.filter = o.optInt("flt");
             a.filterPct = o.optInt("fp", 100);
             idMap.put(o.optInt("id", -1), a.id);
             a.cues = cuesFrom(o.optJSONArray("cues"));
-            try (java.io.InputStream in = c.getContentResolver().openInputStream(a.uri)) {
-                if (in == null) throw new IOException();
+            if (audio.readable(a.uri)) {
                 Project.audios.add(a);
-            } catch (Throwable t) {
+            } else {
                 problems.append(problems.length() > 0 ? ", " : "").append(a.name);
             }
         }
