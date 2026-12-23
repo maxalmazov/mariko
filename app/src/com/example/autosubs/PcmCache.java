@@ -53,7 +53,9 @@ final class PcmCache {
     }
 
     /** Куда писать: имя появится только у законченного файла. */
-    File temp() { return new File(dir, "t" + System.nanoTime() + ".part"); }
+    File temp() {
+        return new File(dir, "t" + System.nanoTime() + ".part");
+    }
 
     File done(File temp, File name) throws java.io.IOException {
         if (!temp.renameTo(name)) {
@@ -68,6 +70,7 @@ final class PcmCache {
      * Уже открытый файл после удаления дочитывается до конца, поэтому идущий экспорт не страдает.
      */
     void trim(Collection<File> keep, long extra) {
+        dir.mkdirs();   // папку могли удалить очисткой кэша
         File[] fs = dir.listFiles();
         if (fs == null) return;
         long total = extra, now = System.currentTimeMillis();

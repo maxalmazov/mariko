@@ -18,11 +18,13 @@ public class PreviewSoundTest {
         static final List<Out> ALL = new ArrayList<>();
         static double skew = 1;
         static long latency = 60_000;
-        final int cap = 4410;
+        int cap = 4500;   // not a whole number of blocks
+        static boolean dead;
         long written, startAt = -1;
         final short[] last = new short[LanePlayer.BLOCK * 2];
         Out() { ALL.add(this); }
-        @Override public void play() { startAt = MediaPlayer.nowUs + latency; }
+        /** Android starts a track only when its buffer is full. */
+        @Override public void play() { if (dead) return; check(written == cap, "the buffer is full at the start"); startAt = MediaPlayer.nowUs + latency; }
         @Override public void stop() { written = 0; startAt = -1; }
         @Override public int free() { return (int) (cap - (written - played())); }
         @Override public void write(short[] p, int n) { written += n; System.arraycopy(p, 0, last, 0, n * 2); }
@@ -157,6 +159,17 @@ public class PreviewSoundTest {
         check(!lane("video").running(), "old sound stops with the jump");
         for (int i = 0; i < 25; i++) tick();
         check(Math.abs(lane("video").heardUs() - pl.positionUs()) < 40_000 && pl.positionUs() < 3_000_000, "in step after a jump on the move");
+
+        // the output dies (another device, a fault) and comes back
+        pl.pause();
+        Out.dead = true;
+        pl.play();
+        for (int i = 0; i < 10; i++) tick();
+        Out.dead = false;
+        for (int i = 0; i < 60; i++) tick();
+        check(o.on() && Math.abs(lane("video").heardUs() - pl.positionUs()) < 40_000, "a stuck output is restarted");
+        pl.seekGlobal(2_000_000);
+        for (int i = 0; i < 25; i++) tick();
 
         // settings changed while playing: original at once, processed again when ready, volume without restarting
         long heard = lane("video").heardUs();

@@ -185,6 +185,11 @@ public class SoundStoreTest {
         check(b[200] == sample(RATE / 4 + 100), "still plays");
         fs.close();
 
+        // «clear cache» in the settings removes the folder
+        d = dir();
+        SoundStore s3 = new SoundStore(d, 1L << 30, SoundStoreTest::decode);
+        check(d.delete() && s3.prepare(Collections.singletonList(c), Collections.emptyList(), SoundStore.Need.ALL, new Cancel(), null).complete, "works after clearing");
+
         // cancelling leaves nothing half-made
         d = dir();
         final Cancel stop = new Cancel();

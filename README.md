@@ -8,7 +8,9 @@ Everything runs on the phone, no internet needed.
 - Subtitle editor with word highlight, fonts, colors, outline, background, position
 - Multi-clip timeline: trim, split, reorder, speed, transitions, crop, freeze frame
 - Photos as video parts, with fit, slow zoom or pan
-- Audio tracks: music, voice recording, audio effects
+- Audio tracks: music, voice recording, beat grid, ducking under speech
+- Sound processing heard in preview: presets, three-band equalizer, noise reduction, sound check
+- Speech tools: review pauses and fillers one by one, edit by transcript
 - Picture-in-picture video overlays
 - Stickers (including animated ones), filters and stylized looks
 - Multiple projects, drafts, 480p check render

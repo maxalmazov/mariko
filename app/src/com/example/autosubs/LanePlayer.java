@@ -25,6 +25,8 @@ final class LanePlayer {
     /** Допустимый уход от картинки и уход, после которого проще начать заново. */
     static final long DRIFT_US = 20_000, LOST_US = 400_000;
     private static final int CHECKS = 5;
+    /** Столько обновлений экрана подряд ничего не прозвучало (около секунды). */
+    private static final int STUCK = 30;
 
     private final Sink sink;
     private Source src;
@@ -36,7 +38,8 @@ final class LanePlayer {
     private final long[] drift = new long[CHECKS];
     private int drifts, lost;
     private final short[] a = new short[BLOCK * 2], b = new short[BLOCK * 2];
-    private long jumpTo = -1;
+    private long jumpTo = -1, lastPlayed;
+    private int same;
     /** На сколько звук этого телефона опаздывает при пуске: измеряется один раз и учитывается дальше. */
     private long lead;
     private boolean measured;
@@ -59,7 +62,14 @@ final class LanePlayer {
         measured = false;
         jumpTo = -1;
         fadeIn = running = true;
+        same = 0;
         pump();
+        int rest = Math.min(BLOCK, sink.free());   // Android не начинает играть, пока буфер не заполнен до конца
+        if (rest > 0) {
+            render(writePos(), a);
+            sink.write(a, rest);
+            written += rest;
+        }
         sink.play();
     }
 
@@ -139,6 +149,12 @@ final class LanePlayer {
     synchronized void follow(long us) {
         if (!running) return;
         long p = sink.played();
+        same = p == lastPlayed ? same + 1 : 0;
+        lastPlayed = p;
+        if (same > STUCK) {   // вывод замолчал: другое устройство вывода, сбой — начинаем заново
+            start(us);
+            return;
+        }
         if (p <= wAt[marks - 1]) return;   // последний перескок ещё не прозвучал
         long d = heardUs() - us;
         if (Math.abs(d) > LOST_US) {

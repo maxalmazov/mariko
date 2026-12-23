@@ -202,7 +202,7 @@ public final class VideoExporter {
 
         p.update("Подготовка звука", 0f);
         SoundStore.Ready ready = SoundStore.get(ctx).prepare(clips, audios, SoundStore.Need.ALL, cancel,
-                f -> p.update("Подготовка звука " + Math.round(f * 100) + "%", f * 0.1f));
+                f -> p.update("Подготовка звука " + Math.round(f * 100) + "%", 0f));
         // файлы открыты до конца экспорта: даже если кэш почистят, они дочитаются
         final SoundMix.Files files = new SoundMix.Files();
         try {
