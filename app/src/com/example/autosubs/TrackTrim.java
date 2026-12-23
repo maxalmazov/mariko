@@ -15,7 +15,7 @@ final class TrackTrim {
     /** Насколько можно сдвинуть левый край на d: не раньше начала файла и ролика и не короче минимума. */
     static long startDelta(AudioItem o, long d) {
         long back = Math.min(Math.round(o.inUs / (double) o.speed), o.startUs);
-        return Math.max(-back, Math.min(o.durUs - MIN_US, d));
+        return Math.max(-back, Math.min(Math.max(0, o.durUs - MIN_US), d));
     }
 
     /** Длина после сдвига правого края на d: не короче минимума и не дальше конца файла. */
