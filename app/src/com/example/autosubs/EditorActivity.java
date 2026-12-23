@@ -5250,13 +5250,6 @@ public class EditorActivity extends Activity {
         return 0;
     }
 
-    /** «≈ 85 МБ» / «≈ 1,2 ГБ». */
-    private static String sizeText(long bytes) {
-        double mb = bytes / 1e6;
-        if (mb >= 1000) return String.format(Locale.ROOT, "≈ %.1f ГБ", mb / 1000).replace('.', ',');
-        return "≈ " + Math.max(1, Math.round(mb)) + " МБ";
-    }
-
     private void startExport() {
         if (Project.clips.isEmpty()) {
             Toast.makeText(this, "Сначала добавьте видео", Toast.LENGTH_SHORT).show();
@@ -5265,55 +5258,36 @@ public class EditorActivity extends Activity {
         player.pause();
         updatePlayUi();
         style.save(this);
-        // одно окно: качество + формат кадра
-        final int[] QV = {720, 1080, 1440, 2160};
-        final int[] FV = {24, 30, 60};
-        final int[] q = {Project.quality >= 2160 ? 3 : Project.quality >= 1440 ? 2 : Project.quality == 720 ? 0 : 1};
-        final int[] fp = {Project.fps >= 60 ? 2 : Project.fps <= 24 ? 0 : 1};
-        final int[] asp = {Project.aspectIdx};
-        final int[] dest = {getSharedPreferences("ui", MODE_PRIVATE).getInt("exportTo", 0)};   // 0 — галерея, 1 — папка
-        final LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        int pad = Ui.dp(this, 20);
-        box.setPadding(pad, pad / 2, pad, 0);
-        final Runnable[] draw = new Runnable[1];
-        draw[0] = () -> {
-            box.removeAllViews();
-            // у каждого разрешения — примерный размер файла при текущих кадрах/с, формате и сжатии
-            String[] qn = {"720p", "1080p", "2K", "4K"};
-            String[] qs = new String[qn.length];
-            for (int i = 0; i < qn.length; i++) {
-                int[] w2 = sizeFor(asp[0], QV[i]);
-                qs[i] = sizeText(ExportPlan.bytes(w2[0], w2[1], FV[fp[0]], app.bitrateLevel, app.hevc, total()));
-            }
-            exportTiles(box, "Качество", qn, qs, q[0], k -> { q[0] = k; draw[0].run(); });
-            exportTiles(box, "Кадров в секунду", new String[]{"24", "30", "60"}, null, fp[0], k -> { fp[0] = k; draw[0].run(); });
-            exportTiles(box, "Формат кадра", new String[]{"Авто", "9:16", "16:9", "1:1", "4:5"}, null, asp[0], k -> { asp[0] = k; draw[0].run(); });
-            if (GallerySaver.available())
-                exportTiles(box, "Куда сохранить", new String[]{"Галерея", "Папка"}, new String[]{"альбом Mariko", "выбрать место"}, dest[0], k -> { dest[0] = k; draw[0].run(); });
-            int[] wh = sizeFor(asp[0], QV[q[0]]);
-            box.addView(Ui.text(this, "Итог: " + wh[0] + "×" + wh[1] + ", " + FV[fp[0]] + " к/с, " + Ui.fmtClock(total())
-                    + ", файл " + sizeText(ExportPlan.bytes(wh[0], wh[1], FV[fp[0]], app.bitrateLevel, app.hevc, total())) + " (примерно)" + (q[0] >= 2 ? "\nЭто тяжело для телефона: дольше и больше файл. Не все телефоны умеют 4K." : ""), 12, Ui.TEXT2, false));
-        };
-        draw[0].run();
-        ScrollView esv = new ScrollView(this);
-        esv.addView(box);
-        Ui.dialog(this).setTitle("Сохранить видео").setView(esv)
-                .setPositiveButton("Сохранить", (d, w) -> {
-                    Project.quality = QV[q[0]];
-                    Project.fps = FV[fp[0]];
-                    boolean changed = Project.aspectIdx != asp[0];
-                    Project.aspectIdx = asp[0];
-                    if (changed) onClipsChanged();
-                    getSharedPreferences("ui", MODE_PRIVATE).edit().putInt("exportTo", dest[0]).apply();
-                    String name = "video_" + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date()) + ".mp4";
-                    if (GallerySaver.available() && dest[0] == 0) {
-                        doExport(null, name);
-                        return;
-                    }
-                    startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                            .setType("video/mp4").putExtra(Intent.EXTRA_TITLE, name), REQ_SAVE_VIDEO);
-                }).setNegativeButton("Отмена", null).show();
+        final ExportSheet.Choice c = new ExportSheet.Choice();
+        c.plan = new ExportPlan(ExportPlan.QUALITY[ExportSheet.index(ExportPlan.QUALITY, Project.quality)],
+                ExportPlan.FPS[ExportSheet.index(ExportPlan.FPS, Project.fps)], app.bitrateLevel, app.hevc);
+        c.aspect = Project.aspectIdx;
+        c.dest = getSharedPreferences("ui", MODE_PRIVATE).getInt("exportTo", 0);   // 0 — галерея, 1 — папка
+        c.subMode = Project.subMode;
+        c.subLang = Project.subLang;
+        if (!Convert.available()) c.subMode &= ~TimedText.TRACK;   // проект с 64-битного телефона
+        ExportSheet.show(this, c, this::sizeFor, total(), cueCount() > 0, this::saveChosen);
+    }
+
+    private void saveChosen(ExportSheet.Choice c) {
+        Project.quality = c.plan.quality;
+        Project.fps = c.plan.fps;
+        app.bitrateLevel = c.plan.level;
+        app.hevc = c.plan.hevc;
+        app.save(this);
+        setSubtitles(c.subMode, c.subLang);
+        boolean changed = Project.aspectIdx != c.aspect;
+        Project.aspectIdx = c.aspect;
+        if (changed) onClipsChanged();
+        scheduleAutosave();
+        getSharedPreferences("ui", MODE_PRIVATE).edit().putInt("exportTo", c.dest).apply();
+        String name = "video_" + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date()) + ".mp4";
+        if (GallerySaver.available() && c.dest == 0) {
+            doExport(null, name);
+            return;
+        }
+        startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("video/mp4").putExtra(Intent.EXTRA_TITLE, name), REQ_SAVE_VIDEO);
     }
 
     /** Режим субтитров — часть проекта: одно изменение, один шаг отмены. */
@@ -5436,7 +5410,7 @@ public class EditorActivity extends Activity {
                     }
                     saved = target;
                 }
-                final String info = sizeText(tmp.length()) + " · " + Ui.fmtClock(durUs);
+                final String info = ExportSheet.sizeText(tmp.length()) + " · " + Ui.fmtClock(durUs);
                 final String where = target == null ? "Сохранено в галерею, альбом Mariko" : "Сохранено в выбранное место";
                 final Bitmap thumb = clips.get(0).thumb;
                 hideProgress();
