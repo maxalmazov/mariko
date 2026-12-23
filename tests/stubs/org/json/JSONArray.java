@@ -20,6 +20,7 @@ public class JSONArray {
     public int optInt(int i) { return optInt(i, 0); }
     public int optInt(int i, int d) { return opt(i) instanceof Number ? ((Number) opt(i)).intValue() : d; }
     public long optLong(int i) { return opt(i) instanceof Number ? ((Number) opt(i)).longValue() : 0; }
+    public double optDouble(int i) { return opt(i) instanceof Number ? ((Number) opt(i)).doubleValue() : Double.NaN; }
     public double getDouble(int i) throws JSONException {
         if (opt(i) instanceof Number) return ((Number) opt(i)).doubleValue();
         throw new JSONException("no number at " + i);

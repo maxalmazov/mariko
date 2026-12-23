@@ -136,6 +136,7 @@ public final class Project {
         boolean photo, photoFill;
         long motion, motionOff;
         int[] adj;
+        Mask mask;
         long transUs;
         List<Cue> cues;
     }
@@ -178,6 +179,7 @@ public final class Project {
             st.dur = c.durationUs;
             st.l = c.cropL; st.t = c.cropT; st.r = c.cropR; st.b = c.cropB;
             st.adj = c.adj.clone();
+            st.mask = c.mask.copy();
             st.photo = c.photo; st.photoFill = c.photoFill; st.photoMotion = c.photoMotion; st.motion = c.motionUs; st.motionOff = c.motionOffUs;
             st.speed = c.speed; st.filter = c.filter; st.filterPct = c.filterPct; st.trans = c.trans; st.transUs = c.transUs; st.fx = c.fx; st.volPct = c.volPct;
             st.cues = new ArrayList<>();
@@ -249,7 +251,7 @@ public final class Project {
             if (a.c != b.c || a.srcStart != b.srcStart || a.dur != b.dur || a.l != b.l || a.t != b.t || a.r != b.r || a.b != b.b || a.speed != b.speed
                     || a.filter != b.filter || a.filterPct != b.filterPct || a.trans != b.trans || a.fx != b.fx || a.volPct != b.volPct || a.transUs != b.transUs
                     || a.photo != b.photo || a.photoFill != b.photoFill || a.photoMotion != b.photoMotion || a.motion != b.motion || a.motionOff != b.motionOff
-                    || !Arrays.equals(a.adj, b.adj) || !Cue.same(a.cues, b.cues)) return false;
+                    || !Arrays.equals(a.adj, b.adj) || !a.mask.equals(b.mask) || !Cue.same(a.cues, b.cues)) return false;
         }
         for (int i = 0; i < x.audios.size(); i++) if (!x.audios.get(i).same(y.audios.get(i))) return false;
         for (int i = 0; i < x.stickers.size(); i++) if (!x.stickers.get(i).same(y.stickers.get(i))) return false;
@@ -265,6 +267,7 @@ public final class Project {
             c.srcStartUs = st.srcStart;
             c.durationUs = st.dur;
             c.adj = st.adj.clone();
+            c.mask = st.mask.copy();
             c.photo = st.photo; c.photoFill = st.photoFill; c.photoMotion = st.photoMotion; c.motionUs = st.motion; c.motionOffUs = st.motionOff;
             c.speed = st.speed; c.filter = st.filter; c.filterPct = st.filterPct; c.trans = st.trans; c.transUs = st.transUs; c.fx = st.fx; c.volPct = st.volPct;
             c.setCrop(st.l, st.t, st.r, st.b);
@@ -286,7 +289,7 @@ public final class Project {
         for (int i = 0; i < sn.stickerRefs.size(); i++) {
             Sticker s = sn.stickerRefs.get(i), o = sn.stickers.get(i);
             s.key = o.key;   // текст и оформление надписи, форма окошка
-            s.startUs = o.startUs; s.endUs = o.endUs; s.cx = o.cx; s.cy = o.cy; s.scale = o.scale; s.rot = o.rot; s.anim = o.anim; s.alpha = o.alpha;
+            s.startUs = o.startUs; s.endUs = o.endUs; s.cx = o.cx; s.cy = o.cy; s.scale = o.scale; s.rot = o.rot; s.anim = o.anim; s.appear = o.appear; s.appearUs = o.appearUs; s.alpha = o.alpha;
             s.keys.clear(); s.keys.addAll(o.keys);
             stickers.add(s);
         }

@@ -110,7 +110,7 @@ public final class Filters {
 
     /**
      * Цветокоррекция: яркость, контраст, насыщенность, температура, оттенок, каждая −100..100 (0 — без изменений).
-     * Линейная, поэтому одна матрица работает и в предпросмотре (ColorMatrix), и в экспорте (шейдер).
+     * Линейная, поэтому одна матрица работает и в предпросмотре (ColorMatrix), и в экспорте (шейдер). Светлые и тени — в Tone.
      */
     public static float[] adjust(int exposure, int contrastV, int saturation, int temperature, int tint) {
         float e = exposure / 100f, c = contrastV / 100f, s = saturation / 100f, t = temperature / 100f, ti = tint / 100f;
@@ -154,9 +154,9 @@ public final class Filters {
 
     // ================================ шейдеры ============================================
     public static final String VERT =
-            "uniform mat4 uMVP; uniform mat4 uTexM; attribute vec4 aPos; attribute vec4 aTex;\n"
+            "uniform mat4 uMVP; uniform mat4 uTexM; uniform vec3 uMaskX; uniform vec3 uMaskY; attribute vec4 aPos; attribute vec4 aTex; varying vec2 vMask;\n"
                     + "varying vec2 vTex; varying vec2 vScr;\n"
-                    + "void main(){ gl_Position = uMVP * aPos; vTex = (uTexM * aTex).xy; vScr = gl_Position.xy * 0.5 + 0.5; }";
+                    + "void main(){ gl_Position = uMVP * aPos; vTex = (uTexM * aTex).xy; vScr = gl_Position.xy * 0.5 + 0.5; vMask = vec2(dot(uMaskX, vec3(aPos.xy, 1.0)), dot(uMaskY, vec3(aPos.xy, 1.0))); }";
 
     public static final String FRAG =
             "#extension GL_OES_EGL_image_external : require\n"
@@ -189,6 +189,8 @@ public final class Filters {
                     + "  float v = (lum(a) * lum(a) + lum(b) * lum(b) + lum(d) * lum(d) + lum(e) * lum(e)) * 0.25 - lum(m) * lum(m);\n"
                     + "  return vec4(m, v);\n"
                     + "}\n"
+                    + Tone.GLSL
+                    + Mask.GLSL
                     + "float rnd(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }\n"
                     + "void main(){\n"
                     + "  vec3 c = tap(vec2(0.));\n"
@@ -283,7 +285,8 @@ public final class Filters {
                     + "  }\n"
                     + "  c = mix(orig, clamp(c, 0.0, 1.0), uStrength);\n"
                     + "  c = clamp((uAM * vec4(c, 1.0)).rgb + uAO.rgb, 0.0, 1.0);\n"
-                    + "  gl_FragColor = vec4(c, 1.0);\n"
+                    + "  c = vec3(tone(c.r), tone(c.g), tone(c.b));\n"
+                    + "  gl_FragColor = vec4(c * maskA(), 1.0);\n"   // за маской основной части — чёрный
                     + "}\n";
 
     /** Количество ячеек для размытия при стилизации (px в долях кадра): ~ полклетки. */

@@ -19,7 +19,7 @@ public class FreezeFrameTest {
         c.durationUs = 6_000_000;
         c.speed = speed;
         c.setCrop(0.1f, 0.2f, 0.8f, 0.9f);
-        c.filter = 4; c.filterPct = 60; c.adj = new int[]{1, 2, 3, 4, 5};
+        c.filter = 4; c.filterPct = 60; c.adj = new int[]{1, 2, 3, 4, 5}; c.mask.kind = Mask.ELLIPSE;
         c.trans = 2; c.transUs = 800_000;
         return c;
     }
@@ -43,7 +43,7 @@ public class FreezeFrameTest {
         check(l.size() == 4 && l.get(1) == c && l.get(2).photo, "middle: before, still, after");
         check(c.durationUs == 3_000_000 && l.get(3).durationUs == 3_000_000 && l.get(3).srcStartUs == 16_000_000 && l.get(3).speed == 2f, "the video goes on from the same frame");
         Clip s = l.get(2);
-        check(s.photoMotion == PhotoMotion.NONE && !s.photoFill && s.cropL == 0.1f && s.cropB == 0.9f && s.filter == 4 && s.filterPct == 60 && s.adj[4] == 5, "same look");
+        check(s.photoMotion == PhotoMotion.NONE && !s.photoFill && s.cropL == 0.1f && s.cropB == 0.9f && s.filter == 4 && s.filterPct == 60 && s.adj[4] == 5 && s.mask.kind == Mask.ELLIPSE && s.mask != c.mask, "same look");
         check(s.adj != c.adj && s.trans == 0 && c.trans == 2 && s.speed == 1f && !s.hasAudio, "own values, no transition");
         // the still lies exactly where the video frame was
         float[] p = new float[8];

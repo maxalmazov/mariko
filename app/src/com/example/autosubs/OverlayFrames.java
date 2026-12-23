@@ -24,7 +24,16 @@ final class OverlayFrames {
         volatile boolean busy;
         /** Состояние выброшено (release/trim): декодер закрывается в потоке POOL, а не там, где он может работать. */
         volatile boolean dead;
-        int shape, flt = -1, fpct, crop = -1;
+        volatile long look = Long.MIN_VALUE;
+        /** Последний прочитанный кадр без обработки: вид меняется ползунком без нового чтения файла. Только в потоке POOL. */
+        Bitmap raw;
+        long rawT = Long.MIN_VALUE;
+    }
+
+    /** Всё, от чего зависит готовый кадр, кроме времени. */
+    private static long look(AudioItem a, int shape) {
+        return java.util.Objects.hash(shape, a.filter, a.filterPct, a.cropL, a.cropT, a.cropR, a.cropB,
+                a.keyOn, a.keyColor, a.keySim, a.keySmooth, a.feather, a.mask, java.util.Arrays.hashCode(a.adj));
     }
 
     private static final HashMap<Integer, St> MAP = new HashMap<>();
@@ -54,7 +63,7 @@ final class OverlayFrames {
             for (St s : old) {
                 try { if (s.r != null) s.r.close(); } catch (Throwable ignored) { }
                 s.r = null;
-                s.last = null;
+                s.last = s.raw = null;
             }
         });
     }
@@ -103,27 +112,18 @@ final class OverlayFrames {
                 MAP.put(id, s);
             }
         }
-        int curF = 0, curP = 100, curC = 0;
-        for (AudioItem x : Project.audios) if (x.id == id) {
-            curF = x.filter;
-            curP = x.filterPct;
-            curC = Math.round(x.cropL * 1000) + 7 * Math.round(x.cropT * 1000) + 49 * Math.round(x.cropR * 1000) + 343 * Math.round(x.cropB * 1000);
-            // хромакей и мягкий край тоже меняют готовый кадр
-            curC = curC * 31 + java.util.Objects.hash(x.keyOn, x.keyColor, x.keySim, x.keySmooth, x.feather);
-        }
-        if (s.shape != shape || s.flt != curF || s.fpct != curP || s.crop != curC) {
-            s.flt = curF;
-            s.fpct = curP;
-            s.crop = curC;
-            s.shape = shape;
+        long look = 17;
+        for (AudioItem x : Project.audios) if (x.id == id) look = look(x, shape);
+        if (s.look != look) {   // прежний вид остаётся на экране, пока не готов новый
+            s.look = look;
             s.lastT = Long.MIN_VALUE;
-            s.last = null;
         }
         Bitmap cur = s.last;
-        if (!peek && !s.busy && Math.abs(tUs - s.lastT) > 90000L && app != null) {
+        if (!peek && !s.busy && (s.lastT == Long.MIN_VALUE || Math.abs(tUs - s.lastT) > 90000L) && app != null) {
             s.busy = true;
             final St fs = s;
             final long want = Math.max(0, tUs);
+            final boolean restyle = s.lastT == Long.MIN_VALUE;
             POOL.submit(() -> {
                 try {
                     if (fs.dead) return;
@@ -135,12 +135,15 @@ final class OverlayFrames {
                     if (a.loop && a.durUs > 0) t = want % a.durUs;
                     t = Math.round(Math.min(t, Math.max(0, a.durUs - 1)) * (double) a.speed) + a.inUs;
                     // окошко на экране не больше ~360 px: берём кадр с запасом на обрезку, а не в полном размере
-                    Bitmap f = fs.r.grab(t, 720, 3000);
+                    long asked = fs.look;
+                    int form = StickerStore.overlayShape(key);
+                    Bitmap f = restyle && fs.raw != null && Math.abs(t - fs.rawT) < 1000L ? fs.raw : fs.r.grab(t, 720, 3000);
                     if (f != null) {
-                        Bitmap sh = shaped(f, fs.shape, a.filter, a.filterPct, a.cropL, a.cropT, a.cropR, a.cropB, a.feather, a.keyOn, a.keyColor, a.keySim, a.keySmooth);
-                        if (sh != f) f.recycle();
-                        fs.last = sh;
-                        fs.lastT = want;
+                        if (fs.raw != null && fs.raw != f && fs.raw != fs.last) fs.raw.recycle();
+                        fs.raw = f;
+                        fs.rawT = t;
+                        fs.last = shaped(f, form, a);
+                        fs.lastT = fs.look == asked ? want : Long.MIN_VALUE;   // вид сменили, пока рисовали: ещё раз
                         Runnable r = onFrame;
                         if (r != null) r.run();
                     }
@@ -158,8 +161,8 @@ final class OverlayFrames {
     }
 
     /** Уменьшает кадр и применяет форму: 0 — прямоугольник, 1 — скруглённый, 2 — круг. */
-    static Bitmap shaped(Bitmap f, int shape, int filter, int pct, float cl, float ct, float cr, float cb,
-                         int feather, boolean keyOn, int keyColor, int keySim, int keySmooth) {
+    private static Bitmap shaped(Bitmap f, int shape, AudioItem a) {
+        float cl = a.cropL, ct = a.cropT, cr = a.cropR, cb = a.cropB;
         int w = f.getWidth(), h = f.getHeight();
         if (cl > 0.001f || ct > 0.001f || cr < 0.999f || cb < 0.999f) {
             int x0 = Math.round(cl * w), y0 = Math.round(ct * h);
@@ -180,22 +183,17 @@ final class OverlayFrames {
             w = f.getWidth();
             h = f.getHeight();
         }
-        int[] src = null;
-        if (keyOn) {   // фон ищется по цветам до фильтра — как в шейдере экспорта
-            src = new int[w * h];
+        boolean color = a.filter != 0 && !Filters.isStyle(a.filter) || a.hasAdj();
+        if (color || a.keyOn || a.feather > 0 || a.mask.on()) {   // по пикселям теми же формулами, что в шейдере (кадр не больше 360 px)
+            int[] src = new int[w * h];
             f.getPixels(src, 0, w, 0, 0, w, h);
-        }
-        if (filter != 0 && !Filters.isStyle(filter)) {
-            Bitmap fb = Bitmap.createBitmap(f.getWidth(), f.getHeight(), Bitmap.Config.ARGB_8888);
-            Paint fp = new Paint(Paint.FILTER_BITMAP_FLAG);
-            fp.setColorFilter(new android.graphics.ColorMatrixColorFilter(Filters.matrixFor(filter, pct)));
-            new Canvas(fb).drawBitmap(f, 0, 0, fp);
-            f = fb;
-        }
-        if (keyOn || feather > 0) {   // маска с мягким краем и хромакей — по пикселям (кадр не больше 360 px)
-            int[] px = new int[w * h];
-            f.getPixels(px, 0, w, 0, 0, w, h);
-            Keying.apply(src != null ? src : px, px, w, h, shape, feather, keyOn, keyColor, keySim, keySmooth);
+            int[] px = src;
+            if (color) {   // фон для хромакея ищется по цветам до фильтра
+                px = src.clone();
+                Tone.apply(px, a.filter, a.filterPct, a.adj);
+            }
+            Keying.apply(src, px, w, h, shape, a.feather, a.keyOn, a.keyColor, a.keySim, a.keySmooth);
+            a.mask.apply(px, w, h);
             Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
             out.setPixels(px, 0, w, 0, 0, w, h);
             return out;

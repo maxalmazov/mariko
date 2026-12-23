@@ -123,6 +123,13 @@ final class Ui {
         return p;
     }
 
+    /** Цвет между a и b. */
+    static int blend(int a, int b, float k) {
+        int r = 0xFF000000;
+        for (int s = 0; s <= 16; s += 8) r |= Math.round((a >> s & 255) * (1 - k) + (b >> s & 255) * k) << s;
+        return r;
+    }
+
     static GradientDrawable round(Context c, int color, float radiusDp) {
         GradientDrawable g = new GradientDrawable();
         g.setColor(color);
@@ -549,7 +556,7 @@ final class Ui {
         return hscroll(c, row);
     }
 
-    /** Что открыть заново, когда закроется окно, вызванное из шторки «Ещё». */
+    /** Что открыть заново, когда закроется окно, вызванное из шторки. */
     static Runnable pendingReopen;
     private static android.app.Dialog activeSheet;
     private static boolean suppressReopen;
@@ -687,6 +694,47 @@ final class Ui {
 
     /** returns = true: после выбора пункта окно, которое он откроет, при закрытии вернёт эту шторку. */
     static android.app.Dialog sheet(final Context c, final String title, final int[] icons, final String[] names, final String[] subs, final boolean[] danger, final int selected, final IntCb cb, final boolean returns) {
+        final Runnable again = () -> sheet(c, title, icons, names, subs, danger, selected, cb, returns);
+        return sheet(c, title, (list, close) -> {
+            for (int i = 0; i < names.length; i++) {
+                final int k = i;
+                boolean dg = danger != null && danger[i];
+                LinearLayout row = new LinearLayout(c);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setMinimumHeight(dp(c, 60));
+                row.setBackground(ripple(c, i == selected ? SURFACE2 : 0x00000000, 16));
+                row.setPadding(dp(c, 8), dp(c, 6), dp(c, 12), dp(c, 6));
+                if (icons != null && icons[i] != 0) {
+                    FrameLayout tile = new FrameLayout(c);
+                    tile.setBackground(round(c, dg ? 0x33E5484D : SURFACE2, 14));
+                    tile.addView(icon(c, icons[i], 22, dg ? DANGER : ACCENT), new FrameLayout.LayoutParams(dp(c, 22), dp(c, 22), Gravity.CENTER));
+                    row.addView(tile, lp(c, dp(c, 44), dp(c, 44), 0, 0, 14, 0));
+                }
+                LinearLayout tx = new LinearLayout(c);
+                tx.setOrientation(LinearLayout.VERTICAL);
+                tx.addView(text(c, names[i], 16, dg ? DANGER : TEXT, false));
+                if (subs != null && subs[i] != null && !subs[i].isEmpty())
+                    tx.addView(text(c, subs[i], 12, TEXT2, false), lp(c, -2, -2, 0, 2, 0, 0));
+                row.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
+                if (i == selected) row.addView(icon(c, R.drawable.ic_check, 22, ACCENT));
+                row.setOnClickListener(v -> {
+                    close.run();
+                    if (returns) {
+                        pendingReopen = again;
+                        cb.on(k);
+                        if (pendingReopen == again) pendingReopen = null;
+                    } else cb.on(k);
+                });
+                list.addView(row, lp(c, -1, -2, 0, 2, 0, 2));
+            }
+        });
+    }
+
+    /** Содержимое шторки; close закрывает её после выбора. */
+    interface Fill { void into(LinearLayout list, Runnable close); }
+
+    /** Нижняя шторка: одна на экране, закрывается одним движением вниз. */
+    static android.app.Dialog sheet(final Context c, final String title, final Fill fill) {
         final android.app.Dialog dlg = new android.app.Dialog(c, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar);
         final Runnable parent = pendingReopen;
         pendingReopen = null;
@@ -698,7 +746,6 @@ final class Ui {
         activeSheet = dlg;
         final boolean[] picked = {false};
         final ScrollView[] svh = new ScrollView[1];
-        final Runnable again = () -> sheet(c, title, icons, names, subs, danger, selected, cb, returns);
         final int slop = dp(c, 10);
         LinearLayout root = new LinearLayout(c) {
             float y0;
@@ -757,38 +804,10 @@ final class Ui {
         list.setOrientation(LinearLayout.VERTICAL);
         sv.addView(list);
         svh[0] = sv;
-        for (int i = 0; i < names.length; i++) {
-            final int k = i;
-            boolean dg = danger != null && danger[i];
-            LinearLayout row = new LinearLayout(c);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setMinimumHeight(dp(c, 60));
-            row.setBackground(ripple(c, i == selected ? SURFACE2 : 0x00000000, 16));
-            row.setPadding(dp(c, 8), dp(c, 6), dp(c, 12), dp(c, 6));
-            if (icons != null && icons[i] != 0) {
-                FrameLayout tile = new FrameLayout(c);
-                tile.setBackground(round(c, dg ? 0x33E5484D : SURFACE2, 14));
-                tile.addView(icon(c, icons[i], 22, dg ? DANGER : ACCENT), new FrameLayout.LayoutParams(dp(c, 22), dp(c, 22), Gravity.CENTER));
-                row.addView(tile, lp(c, dp(c, 44), dp(c, 44), 0, 0, 14, 0));
-            }
-            LinearLayout tx = new LinearLayout(c);
-            tx.setOrientation(LinearLayout.VERTICAL);
-            tx.addView(text(c, names[i], 16, dg ? DANGER : TEXT, false));
-            if (subs != null && subs[i] != null && !subs[i].isEmpty())
-                tx.addView(text(c, subs[i], 12, TEXT2, false), lp(c, -2, -2, 0, 2, 0, 0));
-            row.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
-            if (i == selected) row.addView(icon(c, R.drawable.ic_check, 22, ACCENT));
-            row.setOnClickListener(v -> {
-                picked[0] = true;
-                dlg.dismiss();
-                if (returns) {
-                    pendingReopen = again;
-                    cb.on(k);
-                    if (pendingReopen == again) pendingReopen = null;
-                } else cb.on(k);
-            });
-            list.addView(row, lp(c, -1, -2, 0, 2, 0, 2));
-        }
+        fill.into(list, () -> {
+            picked[0] = true;
+            dlg.dismiss();
+        });
         root.addView(sv, new LinearLayout.LayoutParams(-1, -2));
         dlg.setContentView(root);
         android.view.Window w = dlg.getWindow();

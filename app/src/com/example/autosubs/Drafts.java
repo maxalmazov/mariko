@@ -218,6 +218,28 @@ public final class Drafts {
         return r;
     }
 
+    /** До 4.9.21 чисел было пять, а у окошек коррекции не было: недостающие — ноль. */
+    private static int[] adjFrom(JSONArray q) {
+        int[] a = new int[Tone.SIZE];
+        if (q != null) for (int i = 0; i < Math.min(a.length, q.length()); i++) a[i] = Math.max(-100, Math.min(100, q.optInt(i)));
+        return a;
+    }
+
+    /** Нетронутая маска не пишется. */
+    private static void putMask(JSONObject o, Mask m) throws Exception {
+        if (m.equals(new Mask())) return;
+        JSONArray r = new JSONArray();
+        for (double v : m.values()) r.put(v);
+        o.put("mask", r);
+    }
+
+    private static Mask maskFrom(JSONObject o) {
+        JSONArray q = o.optJSONArray("mask");   // до 4.9.21 масок не было
+        double[] v = new double[q == null ? 0 : q.length()];
+        for (int i = 0; i < v.length; i++) v[i] = q.optDouble(i);
+        return Mask.of(v);
+    }
+
     private static int[] eq(AudioItem a) { return new int[]{a.eqLow, a.eqMid, a.eqHigh, a.noise}; }
 
     /** В старых черновиках эквалайзера и шумоподавления нет: звук остаётся как был. */
@@ -266,7 +288,7 @@ public final class Drafts {
             for (Cue q : c.cues) cues.add(q.copy());
             sn.clips.add(new Object[]{String.valueOf(c.uri), c.name, c.durationUs, c.srcStartUs, c.speed, c.filter, c.filterPct,
                     c.trans, c.transUs, c.fx, new float[]{c.cropL, c.cropT, c.cropR, c.cropB}, cues, c.adj.clone(), c.volPct,
-                    c.photo ? new long[]{c.photoFill ? 1 : 0, c.photoMotion, c.motionUs, c.motionOffUs} : null});
+                    c.photo ? new long[]{c.photoFill ? 1 : 0, c.photoMotion, c.motionUs, c.motionOffUs} : null, c.mask.copy()});
         }
         for (AudioItem a : Project.audios) {
             AudioItem x = a.copy();
@@ -299,20 +321,24 @@ public final class Drafts {
                     .put("cues", cuesJson((List<Cue>) c[11]))
                     .put("adj", adjJson((int[]) c[12])).put("vol", c[13]);
             if (c[14] != null) o.put("photo", longsJson((long[]) c[14]));   // только у фото: видео пишется как раньше
+            putMask(o, (Mask) c[15]);
             cl.put(o);
         }
         root.put("clips", cl);
         JSONArray au = new JSONArray();
         for (AudioItem a : sn.audios) {
-            au.put(new JSONObject().put("uri", String.valueOf(a.uri)).put("id", a.id).put("video", a.video).put("in", a.inUs).put("src", a.srcDurUs).put("spd", a.speed).put("cl", a.cropL).put("ct", a.cropT).put("cr", a.cropR).put("cb", a.cropB).put("flt", a.filter).put("fp", a.filterPct).put("name", a.name).put("voice", a.voice)
+            JSONObject ao = new JSONObject().put("uri", String.valueOf(a.uri)).put("id", a.id).put("video", a.video).put("in", a.inUs).put("src", a.srcDurUs).put("spd", a.speed).put("cl", a.cropL).put("ct", a.cropT).put("cr", a.cropR).put("cb", a.cropB).put("flt", a.filter).put("fp", a.filterPct).put("adj", adjJson(a.adj)).put("name", a.name).put("voice", a.voice)
                     .put("start", a.startUs).put("dur", a.durUs).put("vol", a.volPct).put("mute", a.muteVideo)
-                    .put("loop", a.loop).put("subs", a.subs).put("fx", a.fx).put("eq", adjJson(eq(a))).put("dk", adjJson(new int[]{a.duckOn ? 1 : 0, a.duckPct, a.duckAttackMs, a.duckReleaseMs, a.duckSens})).put("fin", a.fadeInUs).put("fout", a.fadeOutUs).put("kt", longsJson(a.kfT)).put("kv", adjJson(a.kfV)).put("key", new JSONArray().put(a.keyOn ? 1 : 0).put(a.keyColor).put(a.keySim).put(a.keySmooth)).put("feather", a.feather).put("cues", cuesJson(a.cues)));
+                    .put("loop", a.loop).put("subs", a.subs).put("fx", a.fx).put("eq", adjJson(eq(a))).put("dk", adjJson(new int[]{a.duckOn ? 1 : 0, a.duckPct, a.duckAttackMs, a.duckReleaseMs, a.duckSens})).put("fin", a.fadeInUs).put("fout", a.fadeOutUs).put("kt", longsJson(a.kfT)).put("kv", adjJson(a.kfV)).put("key", new JSONArray().put(a.keyOn ? 1 : 0).put(a.keyColor).put(a.keySim).put(a.keySmooth)).put("feather", a.feather).put("cues", cuesJson(a.cues));
+            putMask(ao, a.mask);
+            au.put(ao);
         }
         root.put("audios", au);
         JSONArray st = new JSONArray();
         for (Sticker s : sn.stickers) {
             JSONObject o = new JSONObject().put("key", s.key).put("s", s.startUs).put("e", s.endUs).put("cx", s.cx).put("cy", s.cy)
                     .put("sc", s.scale).put("rot", s.rot).put("al", s.alpha).put("anim", s.anim);
+            if (TextTitle.is(s.key)) o.put("app", s.appear).put("appUs", s.appearUs);
             JSONArray ks = new JSONArray();
             for (Sticker.Key k : s.keys) ks.put(new JSONObject().put("t", k.t).put("cx", k.cx).put("cy", k.cy).put("sc", k.scale).put("rot", k.rot).put("al", k.alpha));
             o.put("keys", ks);
@@ -484,7 +510,8 @@ public final class Drafts {
                 k.fx = o.optInt("fx");
                 k.volPct = Math.max(0, Math.min(100, o.optInt("vol", 100)));   // в старых черновиках нет
                 JSONArray adjA = o.optJSONArray("adj");   // в старых черновиках коррекции нет
-                if (adjA != null) for (int q = 0; q < Math.min(5, adjA.length()); q++) k.adj[q] = adjA.optInt(q);
+                k.adj = adjFrom(adjA);
+                k.mask = maskFrom(o);
                 JSONArray cr = o.optJSONArray("crop");
                 if (cr != null && cr.length() == 4) k.setCrop((float) cr.getDouble(0), (float) cr.getDouble(1), (float) cr.getDouble(2), (float) cr.getDouble(3));
                 k.cues = cuesFrom(o.optJSONArray("cues"));
@@ -548,6 +575,8 @@ public final class Drafts {
             if (!a.video && a.srcDurUs <= 0) a.srcDurUs = a.durUs;   // раньше дорожки не обрезались: длина дорожки — длина файла
             a.filter = o.optInt("flt");
             a.filterPct = o.optInt("fp", 100);
+            a.adj = adjFrom(o.optJSONArray("adj"));
+            a.mask = maskFrom(o);
             idMap.put(o.optInt("id", -1), a.id);
             a.cues = cuesFrom(o.optJSONArray("cues"));
             if (audio.readable(a.uri)) {
@@ -574,6 +603,8 @@ public final class Drafts {
             s.rot = (float) o.optDouble("rot", 0);
             s.alpha = (float) o.optDouble("al", 1);
             s.anim = o.optInt("anim");
+            s.appear = Math.max(0, Math.min(TitleAnimation.POP, o.optInt("app", TitleAnimation.NONE)));   // до 4.9.21 не было
+            s.appearUs = Math.max(TitleAnimation.MIN_US, Math.min(TitleAnimation.MAX_US, o.optLong("appUs", TitleAnimation.DEFAULT_US)));
             JSONArray ks = o.optJSONArray("keys");
             if (ks != null) for (int k = 0; k < ks.length(); k++) {
                 JSONObject ko = ks.getJSONObject(k);

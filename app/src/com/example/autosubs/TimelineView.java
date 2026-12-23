@@ -48,6 +48,8 @@ public class TimelineView extends View {
         void onAudioTrim(AudioItem a, boolean left);
         void onAudioTrimEnd(AudioItem a);
         void onItemDragEnd();
+        /** Нажали на свёрнутую группу дорожек: новый набор свёрнутых. */
+        void onUnfold(int mask);
         /** Можно ли тянуть точки громкости звука видео (открыта вкладка «Звук»). */
         default boolean videoKeysEditable() { return false; }
     }
@@ -134,11 +136,7 @@ public class TimelineView extends View {
         return lane;
     }
 
-    /** Дорожки звука (без видео-окошек): для окошек и пропущенных элементов -1. */
-    private int[] audioLane() { return audioLaneOf(false); }
-
-    private int[] ovLane() { return audioLaneOf(true); }
-
+    /** Строки звука или окошек: у остальных элементов −1. */
     private int[] audioLaneOf(boolean video) {
         List<long[]> iv = new ArrayList<>();
         List<Integer> idx = new ArrayList<>();
@@ -156,12 +154,13 @@ public class TimelineView extends View {
         return out;
     }
 
-    private int[] stickerLane() {
+    /** Строки стикеров или текстов; остальные элементы — −1. */
+    private int[] stickerLane(boolean titles) {
         List<long[]> iv = new ArrayList<>();
         List<Integer> idx = new ArrayList<>();
         for (int i = 0; i < Project.stickers.size(); i++) {
             Sticker st = Project.stickers.get(i);
-            if (StickerStore.isOverlay(st.key)) continue;
+            if (StickerStore.isOverlay(st.key) || TextTitle.is(st.key) != titles) continue;
             idx.add(i);
             iv.add(new long[]{st.startUs, st.endUs});
         }
@@ -172,10 +171,30 @@ public class TimelineView extends View {
         return out;
     }
 
-    private boolean hasRealStickers() {
-        for (Sticker st : Project.stickers) if (!StickerStore.isOverlay(st.key)) return true;
-        return false;
+    /** Строка каждого элемента и место групп. Пересчитывается перед рисованием, измерением и касанием. */
+    private final LaneLayout lay = new LaneLayout();
+    private int[] ovLane = {}, auLane = {}, stLane = {}, tiLane = {};
+    /** Свёрнутые группы дорожек, бит на группу (см. LaneLayout). */
+    private int foldMask;
+
+    void setFolded(int mask) {
+        if (mask == foldMask) return;
+        foldMask = mask;
+        refreshLanes();
     }
+
+    private void layoutLanes() {
+        ovLane = audioLaneOf(true);
+        auLane = audioLaneOf(false);
+        stLane = stickerLane(false);
+        tiLane = stickerLane(true);
+        int[] used = {maxOf(ovLane) + 1, maxOf(stLane) + 1, maxOf(tiLane) + 1, maxOf(auLane) + 1};
+        lay.set(subY() + subH() + 6 * dp, dp, ovH(), laneH(), foldMask, used, new boolean[]{false, used[LaneLayout.TITLES] == 0, false, true});
+    }
+
+    private static int groupOf(Sticker st) { return TextTitle.is(st.key) ? LaneLayout.TITLES : LaneLayout.STICKERS; }
+
+    private int laneOf(int i) { return Math.max(stLane[i], tiLane[i]); }
 
     private static int maxOf(int[] a) {
         int m = -1;
@@ -185,10 +204,8 @@ public class TimelineView extends View {
 
     @Override
     protected void onMeasure(int ws, int hs) {
-        int stLanes = Math.min(3, maxOf(stickerLane()) + 1), auLanes = Math.min(4, maxOf(audioLane()) + 1);
-        float h = stickerY() + (Math.max(1, stLanes)) * (laneH() + 3 * dp) + 4 * dp
-                + Math.max(1, auLanes) * (laneH() + 3 * dp) + 6 * dp;
-        setMeasuredDimension(MeasureSpec.getSize(ws), Math.round(h));
+        layoutLanes();
+        setMeasuredDimension(MeasureSpec.getSize(ws), Math.round(lay.bottom + 3 * dp));
     }
 
     /** Часть, у которой видны ручки обрезки: пока тянут край — она, иначе та, что под линией. */
@@ -342,18 +359,10 @@ public class TimelineView extends View {
     private float subY() { return clipY() + clipH() + 6 * dp; }
     private float subH() { return 28 * dp * Math.max(0.85f, trackScale); }
     private float ovH() { return 40 * dp * trackScale; }
-    private int ovRows() { return Math.min(2, maxOf(ovLane()) + 1); }
-    private float ovY() { return subY() + subH() + 6 * dp; }
-    private float ovBlock() { int rr = ovRows(); return rr == 0 ? 0 : rr * (ovH() + 3 * dp) + 3 * dp; }
-    private float stickerY() { return ovY() + ovBlock(); }
     private float laneH() { return 22 * dp * Math.max(0.85f, trackScale); }
-    private float audioY() {
-        int st = Math.min(3, maxOf(stickerLane()) + 1);
-        return stickerY() + Math.max(1, st) * (laneH() + 3 * dp) + 4 * dp;
-    }
-
     @Override
     protected void onDraw(Canvas cv) {
+        layoutLanes();
         int w = getWidth();
         cv.drawColor(Ui.BG);
         long total = total();
@@ -523,13 +532,12 @@ public class TimelineView extends View {
         }
 
         // дорожка видео поверх: широкая, с кадрами, как основная
-        int[] ol = ovLane();
-        for (int i = 0; i < Project.audios.size(); i++) {
+        for (int i = 0; i < Project.audios.size() && !lay.folded(LaneLayout.WINDOWS); i++) {
             AudioItem a = Project.audios.get(i);
-            if (!a.video || ol[i] < 0) continue;
+            if (!a.video || ovLane[i] < 0) continue;
             float x0 = xOf(a.startUs), x1 = xOf(a.endUs(total));
             if (x1 < 0 || x0 > w) continue;
-            float y = ovY() + Math.min(1, ol[i]) * (ovH() + 3 * dp);
+            float y = lay.y(LaneLayout.WINDOWS, ovLane[i]);
             r.set(x0 + dp, y, Math.max(x0 + 10 * dp, x1 - dp), y + ovH());
             p.setColor(Ui.SURFACE2);
             cv.drawRoundRect(r, 9 * dp, 9 * dp, p);
@@ -574,17 +582,16 @@ public class TimelineView extends View {
         }
 
         // дорожка стикеров
-        if (!hasRealStickers() && total > 0) {
+        if (lay.rows[LaneLayout.STICKERS] > 0 && maxOf(stLane) < 0 && total > 0) {
             tp.setColor(Ui.TEXT2);
-            cv.drawText("Стикеры: вкладка «Стикеры»", Math.max(xOf(0), 0) + 8 * dp, stickerY() + laneH() / 2 + 4 * dp, tp);
+            cv.drawText("Стикеры: вкладка «Стикеры»", Math.max(xOf(0), 0) + 8 * dp, lay.top[LaneLayout.STICKERS] + laneH() / 2 + 4 * dp, tp);
         }
-        int[] sl = stickerLane();
         for (int i = 0; i < Project.stickers.size(); i++) {
             Sticker st = Project.stickers.get(i);
-            if (sl[i] < 0) continue;
+            if (laneOf(i) < 0 || lay.folded(groupOf(st))) continue;
             float x0 = xOf(st.startUs), x1 = xOf(st.endUs);
             if (x1 < 0 || x0 > w) continue;
-            float y = stickerY() + Math.min(2, sl[i]) * (laneH() + 3 * dp);
+            float y = lay.y(groupOf(st), laneOf(i));
             r.set(x0, y, Math.max(x0 + 6 * dp, x1), y + laneH());
             p.setColor(STICKER_COL);
             cv.drawRoundRect(r, 6 * dp, 6 * dp, p);
@@ -604,17 +611,16 @@ public class TimelineView extends View {
         }
 
         // дорожки звука — параллельно видео
-        if (maxOf(audioLane()) < 0 && total > 0) {
+        if (maxOf(auLane) < 0 && total > 0) {
             tp.setColor(Ui.TEXT2);
-            cv.drawText("Звук: вкладка «Звук»", Math.max(xOf(0), 0) + 8 * dp, audioY() + laneH() / 2 + 4 * dp, tp);
+            cv.drawText("Звук: вкладка «Звук»", Math.max(xOf(0), 0) + 8 * dp, lay.top[LaneLayout.AUDIO] + laneH() / 2 + 4 * dp, tp);
         }
-        int[] al = audioLane();
-        for (int i = 0; i < Project.audios.size(); i++) {
+        for (int i = 0; i < Project.audios.size() && !lay.folded(LaneLayout.AUDIO); i++) {
             AudioItem a = Project.audios.get(i);
-            if (al[i] < 0) continue;
+            if (auLane[i] < 0) continue;
             float x0 = xOf(a.startUs), x1 = xOf(a.endUs(total));
             if (x1 < 0 || x0 > w) continue;
-            float y = audioY() + Math.min(3, al[i]) * (laneH() + 3 * dp);
+            float y = lay.y(LaneLayout.AUDIO, auLane[i]);
             r.set(x0, y, Math.max(x0 + 8 * dp, x1), y + laneH());
             p.setColor(a.voice ? VOICE : Ui.MUSIC);
             cv.drawRoundRect(r, 6 * dp, 6 * dp, p);
@@ -658,6 +664,8 @@ public class TimelineView extends View {
             }
         }
 
+        drawFolded(cv, w, total);
+
         // линия прилипания
         if (snapLineUs >= 0) {
             float sx = xOf(snapLineUs);
@@ -670,6 +678,34 @@ public class TimelineView extends View {
         p.setColor(0xFFFFFFFF);
         cv.drawRect(cx - 1 * dp, 0, cx + 1 * dp, getHeight(), p);
         cv.drawCircle(cx, 4 * dp, 4 * dp, p);
+    }
+
+    /** Свёрнутые группы: тонкая строка с отрезками всех элементов, стрелка — «развернуть». */
+    private void drawFolded(Canvas cv, int w, long total) {
+        for (int g = 0; g < LaneLayout.COUNT; g++) {
+            if (!lay.folded(g)) continue;
+            float y = lay.top[g], h = lay.row[g];
+            p.setColor(0x14FFFFFF);
+            r.set(0, y, w, y + h);
+            cv.drawRect(r, p);
+            if (g == LaneLayout.WINDOWS || g == LaneLayout.AUDIO) {
+                for (AudioItem a : Project.audios) if (a.video == (g == LaneLayout.WINDOWS)) foldedBar(cv, y, h, a.startUs, a.endUs(total), a.video ? 0xFF7C8CFF : a.voice ? VOICE : Ui.MUSIC, a == selAudio, w);
+            } else {
+                for (Sticker st : Project.stickers) if (!StickerStore.isOverlay(st.key) && groupOf(st) == g) foldedBar(cv, y, h, st.startUs, st.endUs, STICKER_COL, st == selSticker, w);
+            }
+            tp.setColor(0xFFFFFFFF);
+            cv.drawText("▸", 4 * dp, y + h - 2 * dp, tp);
+        }
+    }
+
+    private void foldedBar(Canvas cv, float y, float h, long from, long to, int color, boolean sel, int w) {
+        float x0 = xOf(from), x1 = Math.max(x0 + 3 * dp, xOf(to));
+        if (x1 < 0 || x0 > w) return;
+        r.set(x0, y + 2 * dp, x1, y + h - 2 * dp);
+        p.setColor(sel ? Ui.ACCENT : color);
+        cv.drawRoundRect(r, 3 * dp, 3 * dp, p);
+        p.setColor(0x66000000);   // граница: соседние отрезки не сливаются
+        cv.drawRect(x1 - dp, r.top, x1, r.bottom, p);
     }
 
     /** Ручка обрезки: акцентная планка по краю части с двумя белыми штрихами. */
@@ -697,6 +733,7 @@ public class TimelineView extends View {
 
     @Override
     public boolean onTouchEvent(MotionEvent e) {
+        layoutLanes();
         if (e.getActionMasked() == MotionEvent.ACTION_DOWN) headAtDown = posUs;
         if (audioTrimTouch(e)) return true;   // раньше точек громкости: точка на самом краю не должна мешать обрезке
         if (keyTouch(e)) return true;
@@ -773,9 +810,8 @@ public class TimelineView extends View {
     /** Верх дорожки выбранного звука на таймлайне или NaN, если её не видно. */
     private float audioLaneTop(AudioItem a) {
         int idx = Project.audios.indexOf(a);
-        int[] al = audioLane();
-        if (idx < 0 || al[idx] < 0) return Float.NaN;
-        return audioY() + Math.min(3, al[idx]) * (laneH() + 3 * dp);
+        if (idx < 0 || auLane[idx] < 0 || lay.folded(LaneLayout.AUDIO)) return Float.NaN;
+        return lay.y(LaneLayout.AUDIO, auLane[idx]);
     }
 
     /** Ищет точку под пальцем у дорожки a в полосе top..top+h, начало дорожки в x0. */
@@ -972,11 +1008,10 @@ public class TimelineView extends View {
         int a = e.getActionMasked();
         if (a == MotionEvent.ACTION_DOWN) {
             AudioItem o = selAudio;
-            if (o == null || !o.video || listener == null || ovBlock() <= 0) return false;
-            int[] ol = ovLane();
+            if (o == null || !o.video || listener == null || lay.folded(LaneLayout.WINDOWS)) return false;
             int idx = Project.audios.indexOf(o);
-            if (idx < 0 || ol[idx] < 0) return false;
-            float yy = ovY() + Math.min(1, ol[idx]) * (ovH() + 3 * dp);
+            if (idx < 0 || ovLane[idx] < 0) return false;
+            float yy = lay.y(LaneLayout.WINDOWS, ovLane[idx]);
             float x = e.getX(), y = e.getY();
             if (y < yy - 10 * dp || y > yy + ovH() + 10 * dp) return false;
             float x0 = xOf(o.startUs), x1 = xOf(o.endUs(total()));
@@ -1087,19 +1122,18 @@ public class TimelineView extends View {
 
     private void tap(float x, float y) {
         if (listener == null) return;
-        if (ovBlock() > 0 && y >= ovY() - 2 * dp && y < stickerY() - 2 * dp) {
-            AudioItem o = overlayAtPoint(x, y);
-            if (o != null) listener.onOverlaySelect(o);
-            return;
-        }
-        if (y >= stickerY() - 2 * dp && y < audioY() - 2 * dp) {
+        int g = lay.at(y);
+        if (g >= 0) {
+            if (lay.folded(g)) {
+                performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+                listener.onUnfold(LaneLayout.toggle(foldMask, g));
+                return;
+            }
+            AudioItem a = g == LaneLayout.WINDOWS ? overlayAtPoint(x, y) : g == LaneLayout.AUDIO ? audioAtPoint(x, y) : null;
             Sticker st = stickerAtPoint(x, y);
-            if (st != null) listener.onStickerSelect(st);
-            return;
-        }
-        if (y >= audioY() - 2 * dp) {
-            AudioItem a = audioAtPoint(x, y);
-            if (a != null) listener.onAudioSelect(a);
+            if (a != null && a.video) listener.onOverlaySelect(a);
+            else if (a != null) listener.onAudioSelect(a);
+            else if (st != null) listener.onStickerSelect(st);
             return;
         }
         if (y >= subY() && y <= subY() + subH()) {
@@ -1132,36 +1166,34 @@ public class TimelineView extends View {
 
     // ---------- попадание в элементы и перетаскивание
     private AudioItem audioAtPoint(float x, float y) {
-        int[] al = audioLane();
+        if (lay.folded(LaneLayout.AUDIO)) return null;
         long total = total();
         for (int i = Project.audios.size() - 1; i >= 0; i--) {
             AudioItem a = Project.audios.get(i);
-            if (al[i] < 0) continue;
-            float yy = audioY() + Math.min(3, al[i]) * (laneH() + 3 * dp);
+            if (auLane[i] < 0) continue;
+            float yy = lay.y(LaneLayout.AUDIO, auLane[i]);
             if (y >= yy - 2 * dp && y <= yy + laneH() + 2 * dp && x >= xOf(a.startUs) - 4 * dp && x <= Math.max(xOf(a.startUs) + 8 * dp, xOf(a.endUs(total))) + 4 * dp) return a;
         }
         return null;
     }
 
     private AudioItem overlayAtPoint(float x, float y) {
-        if (ovBlock() <= 0) return null;
-        int[] ol = ovLane();
+        if (lay.folded(LaneLayout.WINDOWS)) return null;
         long total = total();
         for (int i = Project.audios.size() - 1; i >= 0; i--) {
             AudioItem a = Project.audios.get(i);
-            if (!a.video || ol[i] < 0) continue;
-            float yy = ovY() + Math.min(1, ol[i]) * (ovH() + 3 * dp);
+            if (!a.video || ovLane[i] < 0) continue;
+            float yy = lay.y(LaneLayout.WINDOWS, ovLane[i]);
             if (y >= yy - 2 * dp && y <= yy + ovH() + 2 * dp && x >= xOf(a.startUs) - 4 * dp && x <= xOf(a.endUs(total)) + 4 * dp) return a;
         }
         return null;
     }
 
     private Sticker stickerAtPoint(float x, float y) {
-        int[] sl = stickerLane();
         for (int i = Project.stickers.size() - 1; i >= 0; i--) {
             Sticker st = Project.stickers.get(i);
-            if (sl[i] < 0) continue;
-            float yy = stickerY() + Math.min(2, sl[i]) * (laneH() + 3 * dp);
+            if (laneOf(i) < 0 || lay.folded(groupOf(st))) continue;
+            float yy = lay.y(groupOf(st), laneOf(i));
             if (y >= yy - 2 * dp && y <= yy + laneH() + 2 * dp && x >= xOf(st.startUs) - 4 * dp && x <= Math.max(xOf(st.startUs) + 6 * dp, xOf(st.endUs)) + 4 * dp) return st;
         }
         return null;
@@ -1185,6 +1217,7 @@ public class TimelineView extends View {
 
     private void beginLongPress() {
         if (listener == null || moved || scaling) return;
+        layoutLanes();
         float x = downX, y = downY;
         if (activeCueAt(x, y)) {   // удержание на выбранном субтитре — перенести целиком
             performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
@@ -1196,9 +1229,9 @@ public class TimelineView extends View {
             invalidate();
             return;
         }
-        AudioItem ov = ovBlock() > 0 && y >= ovY() - 2 * dp && y < stickerY() - 2 * dp ? overlayAtPoint(x, y) : null;
-        AudioItem a = ov != null ? ov : (y >= audioY() - 2 * dp ? audioAtPoint(x, y) : null);
-        Sticker st = a == null && y >= stickerY() - 2 * dp && y < audioY() - 2 * dp ? stickerAtPoint(x, y) : null;
+        AudioItem a = overlayAtPoint(x, y);
+        if (a == null) a = audioAtPoint(x, y);
+        Sticker st = a == null ? stickerAtPoint(x, y) : null;
         Clip c = a == null && st == null ? clipAtPoint(x, y) : null;
         if (a == null && st == null && (c == null || Project.clips.size() < 2)) return;
         performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);

@@ -27,8 +27,10 @@ public class Clip {
     public float speed = 1f;        // 0.25..4: длина отрезка на таймлайне = длина в файле / speed
     public int filter = 0;          // см. Filters
     public int filterPct = 100;     // сила фильтра, %
-    /** Цветокоррекция: яркость, контраст, насыщенность, температура, оттенок (−100..100). */
-    public int[] adj = new int[5];
+    /** Цветокоррекция: яркость, контраст, насыщенность, температура, оттенок, светлые, тени (−100..100). */
+    public int[] adj = new int[Tone.SIZE];
+
+    public Mask mask = new Mask();
 
     public boolean hasAdj() { for (int v : adj) if (v != 0) return true; return false; }
 
@@ -81,7 +83,7 @@ public class Clip {
         n.hasAudio = hasAudio;
         n.thumb = thumb;
         n.setCrop(cropL, cropT, cropR, cropB);
-        n.speed = speed; n.filter = filter; n.filterPct = filterPct; n.adj = adj.clone(); n.fx = fx; n.transUs = transUs; n.volPct = volPct;
+        n.speed = speed; n.filter = filter; n.filterPct = filterPct; n.adj = adj.clone(); n.mask = mask.copy(); n.fx = fx; n.transUs = transUs; n.volPct = volPct;
         n.photo = photo; n.photoFill = photoFill; n.photoMotion = photoMotion; n.motionUs = motionUs; n.motionOffUs = motionOffUs;
         return n;
     }

@@ -17,7 +17,7 @@ import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
 
 /**
- * Предпросмотр со стилизованными фильтрами: кадры плеера идут в OES-текстуру, шейдер рисует их
+ * Предпросмотр с эффектами, которых нет у обычного окна (стилизации, светлые и тени): кадры плеера идут в OES-текстуру, шейдер рисует их
  * в SurfaceTexture окна предпросмотра. Тот же шейдер (Filters.FRAG), что и при экспорте.
  */
 public final class GlPreview {
@@ -30,7 +30,8 @@ public final class GlPreview {
     private Surface targetSurface;
     private SurfaceTexture in;
     private Surface inSurface;
-    private int prog, tex, aPos, aTex, uMvp, uTexM, uCm, uOff, uAM, uAO, uStr, uStyle, uTexel, uAspect, uBlur, uSamp;
+    private int prog, tex, aPos, aTex, uMvp, uTexM, uAspect, uSamp;
+    private LookUniforms look;
     private final FloatBuffer pos = buf(new float[]{-1, -1, 1, -1, -1, 1, 1, 1});
     private final FloatBuffer tc = buf(new float[]{0, 0, 1, 0, 0, 1, 1, 1});
     private final float[] texM = new float[16];
@@ -42,7 +43,11 @@ public final class GlPreview {
     private boolean haveFrame;
     private int width = 1, height = 1;
     // параметры (читаются в потоке GL)
-    private volatile int style, strengthPct = 100, dispW = 1080, dispH = 1920;
+    private volatile int filter, strengthPct = 100, dispW = 1080, dispH = 1920;
+    private volatile int[] adj = new int[Tone.SIZE];
+    private volatile Mask mask = new Mask();
+    private volatile float[] crop = {0, 0, 1, 1};
+    private Mask.Place place;   // у фото место приходит вместе с картинкой
 
     private static FloatBuffer buf(float[] a) {
         FloatBuffer fb = ByteBuffer.allocateDirect(a.length * 4).order(ByteOrder.nativeOrder()).asFloatBuffer();
@@ -114,15 +119,8 @@ public final class GlPreview {
         aTex = GLES20.glGetAttribLocation(prog, "aTex");
         uMvp = GLES20.glGetUniformLocation(prog, "uMVP");
         uTexM = GLES20.glGetUniformLocation(prog, "uTexM");
-        uCm = GLES20.glGetUniformLocation(prog, "uCM");
-        uOff = GLES20.glGetUniformLocation(prog, "uOff");
-        uAM = GLES20.glGetUniformLocation(prog, "uAM");
-        uAO = GLES20.glGetUniformLocation(prog, "uAO");
-        uStr = GLES20.glGetUniformLocation(prog, "uStrength");
-        uStyle = GLES20.glGetUniformLocation(prog, "uStyle");
-        uTexel = GLES20.glGetUniformLocation(prog, "uTexel");
+        look = new LookUniforms(prog);
         uAspect = GLES20.glGetUniformLocation(prog, "uAspect");
-        uBlur = GLES20.glGetUniformLocation(prog, "uBlur");
         uSamp = GLES20.glGetUniformLocation(prog, "sTex");
         int[] t = new int[1];
         GLES20.glGenTextures(1, t, 0);
@@ -156,17 +154,13 @@ public final class GlPreview {
         redraw();
     }
 
-    /** Цветокоррекция части (матрица 4x5), применяется после стиля — как в экспорте. */
-    private volatile float[] adj = Filters.identity();
-
-    public void setAdjust(float[] m) {
-        adj = m == null ? Filters.identity() : m;
-        redraw();
-    }
-
-    public void setParams(int filterId, int pct, int dw, int dh) {
-        style = Filters.isStyle(filterId) ? Filters.styleIndex(filterId) : 0;
-        strengthPct = filterId == 0 ? 0 : pct;
+    /** Вид части целиком: фильтр или стиль, коррекция, маска. dw×dh — размер картинки в точках. */
+    void setLook(Clip c, int dw, int dh) {
+        filter = c.filter;
+        strengthPct = c.filterPct;
+        adj = c.adj.clone();
+        mask = c.mask.copy();
+        crop = new float[]{c.cropL, c.cropT, c.cropR, c.cropB};
         dispW = Math.max(1, dw);
         dispH = Math.max(1, dh);
         redraw();
@@ -182,7 +176,7 @@ public final class GlPreview {
     private android.graphics.Bitmap loaded;   // что сейчас в текстуре
 
     /** Фото и его место в кадре W×H (см. PhotoMotion.place). */
-    void setStill(final android.graphics.Bitmap b, final float[] p, final int W, final int H) {
+    void setStill(final android.graphics.Bitmap b, final float[] p, final Mask.Place pl, final int W, final int H) {
         if (h == null || released || b == null) return;
         h.removeCallbacksAndMessages(this);   // не успели нарисовать прошлое положение — уже не нужно
         h.postAtTime(() -> {
@@ -195,6 +189,7 @@ public final class GlPreview {
                 }
                 System.arraycopy(Filters.stillTex(p[0], p[1], p[2], p[3]), 0, texM, 0, 16);
                 System.arraycopy(Filters.stillMvp(p[4], p[5], p[6], p[7], W, H), 0, mvp, 0, 16);
+                place = pl;
                 haveFrame = true;
                 draw();
             } catch (Throwable ignored) { }
@@ -211,17 +206,11 @@ public final class GlPreview {
         GLES20.glUseProgram(prog);
         GLES20.glUniformMatrix4fv(uMvp, 1, false, mvp, 0);
         GLES20.glUniformMatrix4fv(uTexM, 1, false, texM, 0);
-        float[] cm = Filters.matrix(0);
-        GLES20.glUniformMatrix4fv(uCm, 1, false, Filters.glMat4(cm), 0);
-        GLES20.glUniform4fv(uOff, 1, Filters.glOffset(cm), 0);
-        float[] am = adj;
-        GLES20.glUniformMatrix4fv(uAM, 1, false, Filters.glMat4(am), 0);
-        GLES20.glUniform4fv(uAO, 1, Filters.glOffset(am), 0);
-        GLES20.glUniform1f(uStr, strengthPct / 100f);
-        GLES20.glUniform1i(uStyle, style);
-        GLES20.glUniform2f(uTexel, 1f / dispW, 1f / dispH);
+        look.set(filter, strengthPct, adj, dispW, dispH);
+        // окно просмотра — весь кадр уже повёрнутого видео
+        float[] cr = crop;
+        look.mask(mask, still ? place : Mask.video(width, height, 0, cr[0], cr[1], cr[2], cr[3], 1f, false));
         GLES20.glUniform1f(uAspect, width / (float) height);
-        GLES20.glUniform1f(uBlur, Filters.blurPx(style, Math.max(dispW, dispH)));
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
         GLES20.glBindTexture(kind, tex);
         GLES20.glUniform1i(uSamp, 0);

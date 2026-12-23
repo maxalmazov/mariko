@@ -1,0 +1,96 @@
+package com.example.autosubs;
+
+import com.example.autosubs.Actions.Act;
+import com.example.autosubs.Actions.Kind;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.EnumMap;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/** Every action of every kind of object can be reached, once, and its panel knows what to do with it. */
+public class ActionsTest {
+    static int ok;
+    static void check(boolean c, String m) { if (!c) throw new AssertionError(m); ok++; }
+
+    static final String SRC = "app/src/com/example/autosubs/";
+
+    static String read(String f) throws Exception { return new String(Files.readAllBytes(Paths.get(SRC + f)), StandardCharsets.UTF_8); }
+
+    /** Labels handled by "case X:" inside run(Act). */
+    static Set<Act> handled(String file) throws Exception {
+        String s = read(file);
+        int i = s.indexOf("public void run(Act "), j = s.indexOf("default: throw", i);
+        check(i > 0 && j > i, file + " has a handler that rejects unknown actions");
+        Set<Act> r = EnumSet.noneOf(Act.class);
+        Matcher m = Pattern.compile("case ([A-Z]+):").matcher(s.substring(i, j));
+        while (m.find()) r.add(Act.valueOf(m.group(1)));
+        return r;
+    }
+
+    /** What the user must be able to do. Written down separately from Actions on purpose. */
+    static Map<Kind, Set<Act>> required() {
+        Map<Kind, Set<Act>> r = new EnumMap<>(Kind.class);
+        r.put(Kind.VIDEO, EnumSet.of(Act.SPLIT, Act.SPEED, Act.VOLUME, Act.FRAME, Act.FILTERS, Act.COPY, Act.DELETE, Act.ADJUST, Act.MASK,
+                Act.PAUSES, Act.FILLERS, Act.TRANSCRIPT, Act.CHECK, Act.LEFT, Act.RIGHT, Act.FREEZE, Act.TRANSITION));
+        r.put(Kind.PHOTO, EnumSet.of(Act.SPLIT, Act.PHOTO, Act.FRAME, Act.FILTERS, Act.COPY, Act.DELETE, Act.ADJUST, Act.MASK, Act.LEFT, Act.RIGHT, Act.TRANSITION));
+        Set<Act> voice = EnumSet.of(Act.SPLIT, Act.START, Act.COPY, Act.VOLUME, Act.DELETE, Act.FX, Act.FADES, Act.POINTS, Act.PLAYBACK, Act.SUBS), music = EnumSet.copyOf(voice);
+        music.add(Act.DUCK);
+        r.put(Kind.VOICE, voice);
+        r.put(Kind.MUSIC, music);
+        r.put(Kind.WINDOW, EnumSet.of(Act.SPLIT, Act.START, Act.COPY, Act.LOOK, Act.DELETE, Act.FILTERS, Act.ADJUST, Act.MASK, Act.CHROMA, Act.FRAME, Act.SPEED, Act.TRIM, Act.MOTION, Act.VOLUME));
+        r.put(Kind.STICKER, EnumSet.of(Act.START, Act.END, Act.COPY, Act.LOOK, Act.DELETE, Act.MOTION));
+        r.put(Kind.TITLE, EnumSet.of(Act.START, Act.END, Act.COPY, Act.TEXT, Act.LOOK, Act.APPEAR, Act.DELETE, Act.MOTION));
+        return r;
+    }
+
+    public static void main(String[] x) throws Exception {
+        Map<Kind, String> panels = new EnumMap<>(Kind.class);
+        panels.put(Kind.VIDEO, "VideoPanel.java");
+        panels.put(Kind.PHOTO, "VideoPanel.java");
+        panels.put(Kind.MUSIC, "SoundPanel.java");
+        panels.put(Kind.VOICE, "SoundPanel.java");
+        panels.put(Kind.WINDOW, "OverlayPanel.java");
+        panels.put(Kind.STICKER, "StickerPanel.java");
+        panels.put(Kind.TITLE, "TitlePanel.java");
+        Set<Act> seen = EnumSet.of(Act.MORE);
+        for (Kind k : Kind.values()) {
+            List<Act> all = new ArrayList<>(Arrays.asList(Actions.bar(k)));
+            check(all.get(all.size() - 1) == Act.MORE && all.remove(Act.MORE) && !all.contains(Act.MORE), k + ": one overflow tile, at the end");
+            check(all.contains(Act.DELETE) && all.contains(Act.COPY), k + ": copy and delete are always at hand");
+            for (Actions.Group g : Actions.more(k)) {
+                check(g.acts.length > 0 && !g.title.isEmpty(), k + ": no empty groups");
+                all.addAll(Arrays.asList(g.acts));
+            }
+            Set<Act> set = EnumSet.copyOf(all);
+            check(set.size() == all.size(), k + ": nothing twice");
+            check(set.equals(required().get(k)), k + " offers " + set + ", needed " + required().get(k));
+            Set<Act> can = handled(panels.get(k));
+            check(can.containsAll(set), k + ": " + panels.get(k) + " does not handle " + set);
+            check(read(panels.get(k)).contains("ActionBar.build(e,") && read(panels.get(k)).contains("Actions.Kind." + k), k + ": the bar is shown");
+            seen.addAll(set);
+            int c = Actions.columns(Actions.bar(k).length);
+            // a 360 dp phone: 28 dp of margins, 6 dp between tiles
+            check((360 - 28 - 6 * (c - 1)) / c >= 48, k + ": tiles are at least 48 dp wide");
+        }
+        check(seen.size() == Act.values().length, "no action without an object");
+        for (Act a : Act.values()) check(!a.label.isEmpty() && a.icon != 0, a + " has a name and an icon");
+        Matcher h = Pattern.compile("setMinimumHeight\\(Ui\\.dp\\(e, (\\d+)\\)\\)").matcher(read("ActionBar.java"));
+        check(h.find() && Integer.parseInt(h.group(1)) >= 48, "tiles are at least 48 dp high");
+        // reached from inside another action or tab
+        check(read("VideoPanel.java").contains("showSpeedSheet(c.speed, this::showRampSheet") && read("VideoPanel.java").contains("e.pickVideo()"), "speed ramp and adding a part");
+        String ed = read("EditorActivity.java");
+        for (String p : new String[]{"videoPanel", "soundPanel", "overlayPanel", "stickerPanel", "titlePanel", "lookPanel", "maskPanel"}) check(ed.contains(p + ".build()"), p + " is opened");
+        // the word "Ещё" is not used on buttons
+        for (Act a : Act.values()) check(!a.label.contains("Ещё"), a + ": label");
+        System.out.println("ActionsTest ok: " + ok);
+    }
+}

@@ -11,7 +11,9 @@ Everything runs on the phone, no internet needed.
 - Audio tracks: music, voice recording, beat grid, ducking under speech
 - Sound processing heard in preview: presets, three-band equalizer, noise reduction, sound check
 - Speech tools: review pauses and fillers one by one, edit by transcript
-- Picture-in-picture video overlays
+- Picture-in-picture video overlays with chroma key
+- Colour correction with highlights and shadows, and masks, for parts, photos and overlays
+- Titles with their own appearance and disappearance
 - Stickers (including animated ones), filters and stylized looks
 - Multiple projects, drafts, 480p check render
 - Export up to 4K in H.264 or HEVC, with presets

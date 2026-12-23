@@ -35,6 +35,8 @@ public class StageView extends ViewGroup {
     public final SubtitleOverlay ov;
     /** Фото: слой между видео и субтитрами, во весь кадр. */
     final PhotoStage ph;
+    /** Контур маски: поверх всего, виден только в инструменте «Маска». */
+    final MaskView mask;
     private final ImageView badge;
     private float canvasAspect = 16f / 9f;
     private int vidW = 16, vidH = 9;
@@ -47,6 +49,7 @@ public class StageView extends ViewGroup {
         tv = new TextureView(c);
         ov = new SubtitleOverlay(c);
         ph = new PhotoStage(c);
+        mask = new MaskView(c);
         badge = new ImageView(c);
         badge.setImageResource(R.drawable.ic_play);
         badge.setImageTintList(android.content.res.ColorStateList.valueOf(0xFFFFFFFF));
@@ -56,6 +59,7 @@ public class StageView extends ViewGroup {
         addView(tv);
         addView(ph);
         addView(ov);
+        addView(mask);
         addView(badge);
     }
 
@@ -128,6 +132,7 @@ public class StageView extends ViewGroup {
         }
         tv.measure(MeasureSpec.makeMeasureSpec(baseFullW, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(baseFullH, MeasureSpec.EXACTLY));
         ov.measure(MeasureSpec.makeMeasureSpec(baseCw, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(baseCh, MeasureSpec.EXACTLY));
+        mask.measure(MeasureSpec.makeMeasureSpec(baseCw, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(baseCh, MeasureSpec.EXACTLY));
         ph.measure(MeasureSpec.makeMeasureSpec(baseCw, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(baseCh, MeasureSpec.EXACTLY));
         badge.measure(MeasureSpec.makeMeasureSpec(Ui.dp(getContext(), 64), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(Ui.dp(getContext(), 64), MeasureSpec.EXACTLY));
     }
@@ -142,6 +147,7 @@ public class StageView extends ViewGroup {
     private void apply(float sc, float ox, float oy, float tx, float ty) {
         curS = sc; curOx = ox; curOy = oy; curTx = tx; curTy = ty;
         ov.setScaleX(sc); ov.setScaleY(sc); ov.setTranslationX(ox); ov.setTranslationY(oy);
+        mask.setScaleX(sc); mask.setScaleY(sc); mask.setTranslationX(ox); mask.setTranslationY(oy);
         ph.setScaleX(sc); ph.setScaleY(sc); ph.setTranslationX(ox); ph.setTranslationY(oy);
         // видео масштабируется тем же коэффициентом, что и кадр
         tv.setScaleX(sc); tv.setScaleY(sc); tv.setTranslationX(tx); tv.setTranslationY(ty);
@@ -151,12 +157,14 @@ public class StageView extends ViewGroup {
     protected void onLayout(boolean changed, int l, int t, int r, int b) {
         tv.setPivotX(0); tv.setPivotY(0);
         ov.setPivotX(0); ov.setPivotY(0);
+        mask.setPivotX(0); mask.setPivotY(0);
         ph.setPivotX(0); ph.setPivotY(0);
         tv.layout(0, 0, baseFullW, baseFullH);
         tv.setClipBounds(new Rect(Math.round(cropL * baseFullW), Math.round(cropT * baseFullH),
                 Math.round(cropL * baseFullW) + baseVw, Math.round(cropT * baseFullH) + baseVh));
         ov.layout(0, 0, baseCw, baseCh);
         ph.layout(0, 0, baseCw, baseCh);
+        mask.layout(0, 0, baseCw, baseCh);
         final float ts = cw / (float) baseCw;
         final float tox = cl, toy = ct;
         // положение всего кадра видео (с учётом обрезки) в масштабе ts
@@ -226,7 +234,9 @@ public class StageView extends ViewGroup {
         public final java.util.List<Sticker> stickers = new java.util.ArrayList<>();
         public Sticker selSticker;
         public long timeUs;
-        private final float[] an = new float[4];
+        private final float[] an = new float[4], look = new float[3];
+        /** Видео стоит. */
+        boolean still = true;
         private long lastT = -1, lastChangeNs;
         private boolean liveDrawn;
         public void setTime(long t) {
@@ -270,6 +280,19 @@ public class StageView extends ViewGroup {
             return null;
         }
 
+        /** Где сейчас видно окошко с номером из ключа: с движением и анимацией. @return false, если его нет в кадре времени */
+        boolean windowPlace(String key, MaskEdit e) {
+            int id = StickerStore.overlayId(key), w = getWidth(), h = getHeight();
+            for (Sticker st : stickers) {
+                if (!StickerStore.isOverlay(st.key) || StickerStore.overlayId(st.key) != id) continue;
+                float sw = st.scale * w, sh = stickerH(st, sw);
+                StickerStore.anim(st.anim, timeUs - st.startUs, an);
+                e.place(st.cx * w + an[0] * sh, st.cy * h + an[1] * sh, sw * an[2], sh * an[2], st.rot + an[3]);
+                return true;
+            }
+            return false;
+        }
+
         private void drawStickers(Canvas cv) {
             int w = getWidth(), h = getHeight();
             boolean live = false;
@@ -286,11 +309,13 @@ public class StageView extends ViewGroup {
                 float sh = sw * b.getHeight() / Math.max(1f, b.getWidth());
                 StickerStore.anim(st.anim, timeUs - st.startUs, an);
                 cv.save();
-                cv.translate(st.cx * w + an[0] * sh, st.cy * h + an[1] * sh);
+                // надпись, которую правят на паузе, видна целиком: иначе в самом её начале править было бы нечего
+                TitleAnimation.look(st == selSticker && still ? TitleAnimation.NONE : st.appear, st.appearUs, timeUs - st.startUs, st.endUs - st.startUs, look);
+                cv.translate(st.cx * w + an[0] * sh, st.cy * h + an[1] * sh + look[2] * h);
                 cv.rotate(st.rot + an[3]);
-                cv.scale(an[2], an[2]);
+                cv.scale(an[2] * look[1], an[2] * look[1]);
                 RectF dst = new RectF(-sw / 2, -sh / 2, sw / 2, sh / 2);
-                stickerPaint.setAlpha(Math.round(255 * Math.max(0f, Math.min(1f, st.alpha))));
+                stickerPaint.setAlpha(Math.round(255 * Math.max(0f, Math.min(1f, st.alpha)) * look[0]));
                 cv.drawBitmap(b, null, dst, stickerPaint);
                 stickerPaint.setAlpha(255);
                 if (st == selSticker) {

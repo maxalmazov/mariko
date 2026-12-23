@@ -42,6 +42,7 @@ public class UndoRedoTest {
         styleHistory();
         photoHistory();
         processingHistory();
+        lookHistory();
         System.out.println("UndoRedoTest ok: " + ok);
     }
 
@@ -124,6 +125,47 @@ public class UndoRedoTest {
         check(Project.redo() && Project.subMode == TimedText.TRACK && Project.subLang.equals("eng"), "subtitle mode redone");
         Project.clearAll();
         check(Project.subMode == TimedText.BURNED && Project.subLang.equals("rus"), "a new project starts with burned-in subtitles");
+    }
+
+    /** Colour correction of parts and windows. */
+    static void lookHistory() {
+        Project.clearAll();
+        Clip c = new Clip();
+        c.durationUs = 5_000_000;
+        AudioItem w = new AudioItem();
+        w.video = true;
+        Project.clips.add(c);
+        Project.audios.add(w);
+        Project.beginGesture();
+        for (int v = 1; v <= 40; v++) { Project.gestureStep(); c.adj[Tone.SHADOWS] = v; }
+        Project.endGesture();
+        Project.beginGesture();
+        Project.gestureStep(); w.adj[Tone.HIGHLIGHTS] = -30;
+        Project.endGesture();
+        check(Project.pop() && w.adj[Tone.HIGHLIGHTS] == 0 && c.adj[Tone.SHADOWS] == 40, "window correction undone");
+        check(Project.pop() && c.adj[Tone.SHADOWS] == 0 && !Project.canUndo(), "one move, one step");
+        check(Project.redo() && Project.redo() && w.adj[Tone.HIGHLIGHTS] == -30 && c.adj[Tone.SHADOWS] == 40, "both redone");
+        Clip tail = c.splitAt(2_000_000);
+        check(tail.adj[Tone.SHADOWS] == 40 && tail.adj != c.adj && c.duplicate().adj[Tone.SHADOWS] == 40, "split and copy carry it");
+        // mask: a gesture is one step, going back to the start is none, copies do not share the object
+        Project.clearUndo();
+        Project.beginGesture();
+        for (int v = 1; v <= 30; v++) { Project.gestureStep(); c.mask.kind = Mask.RECT; c.mask.cx = v / 100f; }
+        Project.endGesture();
+        Project.push(); w.mask.kind = Mask.LINEAR;
+        Clip half = c.splitAt(1_000_000);
+        half.mask.cx = 0.9f;
+        check(c.mask.cx == 0.3f && half.mask.kind == Mask.RECT && Duplicates.window(w, 5_000_000).mask.kind == Mask.LINEAR, "split and copy carry the mask");
+        check(Project.pop() && !w.mask.on() && c.mask.cx == 0.3f && Project.pop() && !c.mask.on() && c.mask.cx == 0.5f && !Project.canUndo(), "masks undone");
+        check(Project.redo() && c.mask.cx == 0.3f && Project.redo() && w.mask.kind == Mask.LINEAR, "masks redone");
+        Project.beginGesture();
+        Project.gestureStep(); c.mask.rot = 40;
+        Project.gestureStep(); c.mask.rot = 0;
+        Project.endGesture();
+        Project.pop(); Project.pop();
+        check(!Project.canUndo(), "a mask put back leaves no step");
+        check(Duplicates.window(w, 5_000_000).adj[Tone.HIGHLIGHTS] == -30, "window copy carries it");
+        Project.clearAll();
     }
 
     static final AudioItem MUSIC = new AudioItem();

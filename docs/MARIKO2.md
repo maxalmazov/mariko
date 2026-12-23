@@ -281,6 +281,33 @@ for Android; their projects are not migrated.
 - Tests: `SoundStoreTest`, `SoundFxTest`, `PreviewSoundTest`, `DuckingTest`, `BeatsTest`, `CutPlanTest`,
   `SoundCheckTest`, `UndoRedoTest`, `DraftRoundTripTest`.
 
+### Phase 4A of iOS parity: picture and timeline (4.9.21)
+- **Actions** (`Actions`, `ActionBar`): one table says what each kind of object offers on its bar and behind the
+  three dots. The panels (`VideoPanel`, `SoundPanel`, `OverlayPanel`, `StickerPanel`, `TitlePanel`) carry actions out.
+  `ActionsTest` compares the table with a separate list and reads the panels, so an action cannot get lost.
+  The overflow tile has no caption, only dots: the owner does not want the word "More" on buttons.
+- **Highlights and shadows** (`Tone`): a polynomial on each half of the range. Black, middle and white stay, the
+  largest shift is 0.15 at 0.75 and 0.25 (the highlight number of the iOS tone curve), and it is monotonic for all
+  values. iOS uses Core Image's local `CIHighlightShadowAdjust` for the rest, which has no public formula, so the
+  look is close but not the same. The correction array has seven values; drafts with five read zeros for the new two.
+- **One look everywhere** (`LookUniforms`): preview, photos, windows and export set the same uniforms of the same
+  shader. A colour matrix cannot express tone curves, masks or styles. If any video part needs one of them, the whole
+  preview goes through `GlPreview`, so the surface does not switch at joins. Window previews use the CPU path
+  (`Tone.apply`, `Keying.apply`, `Mask.apply`).
+- **Masks** (`Mask`, `MaskEdit`, `MaskView`, `MaskPanel`): fields, defaults and shapes of the iOS `VideoMask`. The
+  blurred edge of a rectangle is a smoothstep as wide as four sigmas of the iOS blur. Coordinates are fractions of the
+  cropped picture; a photo that fills the frame counts as the whole picture, also the part outside the frame. Behind a
+  masked part is black. A window multiplies mask, shape, soft edge and key.
+- **Title animation** (`TitleAnimation`): formulas of the iOS version, next to the looping sticker animation, which old
+  titles keep. A selected title is drawn at rest while paused; otherwise nothing would be visible at its first frame.
+- **Lanes** (`LaneLayout`): four groups, each can fold into a 12 dp row (app preference `tlFold`). Titles have their
+  own lanes.
+- **Shader check** (`tests/gl/run.sh`, optional): the app's shader sources and the uniforms its code sets are drawn in
+  Chrome and compared with the CPU code. 935 cases (rotation, crop, filter, correction, masks, photos, windows with
+  key) differ by at most 2 of 255. This is not a phone GPU.
+- Tests: `ToneTest`, `MaskTest`, `TitleAnimationTest`, `LaneLayoutTest`, `ActionsTest`, `UndoRedoTest`,
+  `DraftRoundTripTest`.
+
 ## 4. Acceptance status
 
 | Increment | Builds | JVM tests | Undo/redo | Saved/restored | Device-tested |
@@ -310,6 +337,11 @@ for Android; their projects are not migrated.
 | Beat grid | yes | yes, synthetic | n/a | cache | **no** |
 | Reviewing cuts, transcript | yes | logic only | yes | n/a | **no** |
 | Sound check | yes | yes, synthetic | yes | n/a | **no** |
+| Action bar | yes | yes (table and handlers) | n/a | n/a | **no** |
+| Folding lanes | yes | yes (layout) | n/a | pref | **no** |
+| Highlights, shadows, window correction | yes | yes, plus shaders in Chrome | yes | yes | **no** |
+| Masks | yes | yes, plus shaders in Chrome | yes | yes | **no** |
+| Title appearance | yes | yes | yes | yes | **no** |
 
 UI strings are Russian, matching the rest of the app; there is no resource-based localisation yet.
 
@@ -329,14 +361,12 @@ JVM tests for the pure logic, no heavy work on the UI thread, user guide updated
   are no subtitles.
 
 ### P2 — picture
-- [ ] **Highlights / shadows / whites / blacks** in colour correction (non-linear curve: LUT in
-  the shader, the same curve on the CPU preview path or a GL preview path for all clips).
-- [ ] Colour correction for overlays (the shader already has the uniforms; preview needs the
-  CPU path).
+- [ ] Whites and blacks in colour correction.
+- [ ] Stylized filters are not drawn in window previews.
 - [ ] **General keyframe UX:** one keyframe model for position, scale, rotation, opacity of
   stickers and overlays (and later volume/colour), keyframe diamonds on the timeline, easing
   choice, drag to retime.
-- [ ] **Masks:** free-form and linear masks, invert, mask keyframes; eyedropper from the frame
+- [ ] **Masks:** free-form shapes and mask keyframes; eyedropper from the frame
   for the chroma key colour.
 - [ ] **Stabilization** (last): feature tracking on decoded frames, smoothed camera path, crop
   and warp in export; preview of the result on a short range.
@@ -352,11 +382,9 @@ JVM tests for the pure logic, no heavy work on the UI thread, user guide updated
 - [ ] Volume points cannot exceed 100 %; consider a gain stage for preview.
 - [ ] Speed ramps show as several parts; group them on the timeline.
 
-- [ ] Text titles: entry/exit animations like iOS (fade, rise, pop with length).
-
 ### Release and quality
 - [ ] **Device testing.** Nothing has been run on a phone or emulator. First check: chroma key
-  and soft mask in export (shader not compiled here), seamless preview across ramp pieces,
+  and masks in export on a real GPU (the shaders were compiled only in Chrome), seamless preview across ramp pieces,
   dragging volume points, transcript cuts with real word timings.
 - [x] Rotate the signing key (new key since 4.9.18, together with the new application id).
 - [ ] **Move export to a foreground service** (`mediaProcessing` type) for target SDK 35 /
