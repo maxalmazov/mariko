@@ -263,6 +263,7 @@ final class TitlePanel implements ActionBar.Host {
         st.scale = 0.42f;
         st.anim = 0;
         st.appear = TitleAnimation.FADE;
+        reset();
         Project.stickers.add(st);
         e.selSticker = st;
         e.selAudio = null;

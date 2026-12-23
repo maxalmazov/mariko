@@ -43,7 +43,7 @@ final class Actions {
         FADES("Появление и затухание", R.drawable.ic_up),
         POINTS("Точки громкости", R.drawable.ic_volume),
         DUCK("Тише под речью", R.drawable.ic_mic),
-        PLAYBACK("Повтор и звук видео", R.drawable.ic_redo),
+        PLAYBACK("Повтор и звук", R.drawable.ic_redo),
         SUBS("Субтитры дорожки", R.drawable.ic_text),
         /** Плитка без подписи, только три точки. */
         MORE("Другие действия", R.drawable.ic_more);

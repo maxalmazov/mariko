@@ -1217,6 +1217,7 @@ public class TimelineView extends View {
 
     private void beginLongPress() {
         if (listener == null || moved || scaling) return;
+        layoutLanes();
         float x = downX, y = downY;
         if (activeCueAt(x, y)) {   // удержание на выбранном субтитре — перенести целиком
             performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);

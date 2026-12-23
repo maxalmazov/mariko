@@ -556,7 +556,7 @@ final class Ui {
         return hscroll(c, row);
     }
 
-    /** Что открыть заново, когда закроется окно, вызванное из шторки «Ещё». */
+    /** Что открыть заново, когда закроется окно, вызванное из шторки. */
     static Runnable pendingReopen;
     private static android.app.Dialog activeSheet;
     private static boolean suppressReopen;
