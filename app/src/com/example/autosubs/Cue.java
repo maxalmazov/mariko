@@ -22,6 +22,15 @@ public class Cue {
         return c;
     }
 
+    static boolean same(List<Cue> x, List<Cue> y) {
+        if (x.size() != y.size()) return false;
+        for (int i = 0; i < x.size(); i++) {
+            Cue a = x.get(i), b = y.get(i);
+            if (a.startUs != b.startUs || a.endUs != b.endUs || !a.text.equals(b.text) || !java.util.Arrays.equals(a.wordStartUs, b.wordStartUs)) return false;
+        }
+        return true;
+    }
+
     /** Копия, сдвинутая по времени на d. */
     public Cue copyShifted(long d) {
         Cue c = copy();
@@ -33,6 +42,11 @@ public class Cue {
         startUs += d;
         endUs += d;
         if (wordStartUs != null) for (int i = 0; i < wordStartUs.length; i++) wordStartUs[i] += d;
+    }
+
+    /** Метки слов не выходят за границы строки. */
+    void clampWords() {
+        if (wordStartUs != null) for (int i = 0; i < wordStartUs.length; i++) wordStartUs[i] = Math.max(startUs, Math.min(endUs - 1, wordStartUs[i]));
     }
 
     /** Слова не могут начинаться раньше t (нужно, когда начало строки сдвинуто). */

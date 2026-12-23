@@ -44,6 +44,9 @@ public class TimelineView extends View {
         void onCueEdited(Cue q);
         void onOverlayTrim(AudioItem a, long newInUs, long newStartUs, long newDurUs);
         void onOverlayTrimEnd(AudioItem a);
+        /** Тянут край выбранной звуковой дорожки (время уже изменено). */
+        void onAudioTrim(AudioItem a, boolean left);
+        void onAudioTrimEnd(AudioItem a);
         void onItemDragEnd();
         /** Можно ли тянуть точки громкости звука видео (открыта вкладка «Звук»). */
         default boolean videoKeysEditable() { return false; }
@@ -647,8 +650,12 @@ public class TimelineView extends View {
             if (a.hasKeys()) drawVolumeKeys(cv, a, r, x0);
             tp.setColor(0xFFFFFFFF);
             cv.drawText((a.voice ? "● " : "♪ ") + a.name + (a.muteVideo ? "  ✕видео" : "") + (a.loop ? "  ⟳" : ""),
-                    Math.max(r.left, 0) + 6 * dp, r.centerY() + 4 * dp, tp);
+                    Math.max(r.left, 0) + (a == selAudio ? 16 : 6) * dp, r.centerY() + 4 * dp, tp);
             cv.restore();
+            if (a == selAudio) {   // у повторяемой дорожки правый край — конец первого прохода
+                drawHandle(cv, r.left, r.top, r.bottom, true);
+                drawHandle(cv, Math.min(r.right, xOf(a.startUs + a.durUs)), r.top, r.bottom, false);
+            }
         }
 
         // линия прилипания
@@ -690,6 +697,7 @@ public class TimelineView extends View {
 
     @Override
     public boolean onTouchEvent(MotionEvent e) {
+        if (audioTrimTouch(e)) return true;   // раньше точек громкости: точка на самом краю не должна мешать обрезке
         if (keyTouch(e)) return true;
         if (cueTrimTouch(e)) return true;
         if (trimTouch(e)) return true;
@@ -905,6 +913,46 @@ public class TimelineView extends View {
         if (active == null || !findActiveCtx()) return false;
         if (y < subY() || y > subY() + subH()) return false;
         return x >= xOf(cueOff + active.startUs) && x <= xOf(cueOff + active.endUs);
+    }
+
+    private AudioItem trimAu, trimAuOrig;
+
+    /** Перетаскивание краёв выбранной звуковой дорожки. */
+    private boolean audioTrimTouch(MotionEvent e) {
+        int act = e.getActionMasked();
+        if (act == MotionEvent.ACTION_DOWN) {
+            trimAu = null;
+            AudioItem a = selAudio;
+            if (a == null || a.video || listener == null) return false;
+            float top = audioLaneTop(a), x = e.getX(), y = e.getY();
+            if (Float.isNaN(top) || y < top - 8 * dp || y > top + laneH() + 8 * dp) return false;
+            float x0 = xOf(a.startUs), x1 = Math.min(xOf(a.endUs(total())), xOf(a.startUs + a.durUs));
+            boolean nearL = x >= x0 - 16 * dp && x <= x0 + 14 * dp;
+            boolean nearR = x >= x1 - 14 * dp && x <= x1 + 16 * dp;
+            if (!nearL && !nearR) return false;
+            trimLeft = nearL && (!nearR || Math.abs(x - x0) <= Math.abs(x - x1));
+            trimAu = a;
+            trimAuOrig = a.copy();
+            downX = x;
+            getParent().requestDisallowInterceptTouchEvent(true);
+            listener.onItemDragStart();
+            return true;
+        }
+        if (trimAu == null) return false;
+        if (act == MotionEvent.ACTION_MOVE) {
+            long d = (long) ((e.getX() - downX) / pxPerSec * 1e6f);
+            if (trimLeft) TrackTrim.start(trimAu, trimAuOrig, d);
+            else TrackTrim.end(trimAu, trimAuOrig, d);
+            listener.onAudioTrim(trimAu, trimLeft);
+            invalidate();
+        } else if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
+            AudioItem a = trimAu;
+            trimAu = null;
+            trimAuOrig = null;
+            listener.onAudioTrimEnd(a);
+            invalidate();
+        }
+        return true;
     }
 
     private AudioItem trimOv;

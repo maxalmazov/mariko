@@ -93,8 +93,8 @@ public class AudioItem {
     public boolean keyOn;
     public int keyColor = 0x00B140, keySim = 40, keySmooth = 10, feather = 0;
 
-    public long inUs = 0;          // для видео-окошка: с какого места исходного файла (обрезка слева)
-    public long srcDurUs = 0;      // полная длина исходного видео-окошка
+    public long inUs = 0;          // с какого места исходного файла (обрезка слева)
+    public long srcDurUs = 0;      // полная длина исходного файла
     public int filter = 0;         // фильтр окошка, см. Filters
     public int filterPct = 100;
     public android.graphics.Bitmap thumb;   // кадр для дорожки видео-окошка (не сохраняется)
@@ -113,6 +113,11 @@ public class AudioItem {
         return loop ? Math.max(startUs + durUs, totalUs) : startUs + durUs;
     }
 
+    /** Звучит не весь файл: обрезан край или изменена скорость. Тогда звук для экспорта берётся отрезком. */
+    boolean ranged() {
+        return srcDurUs > 0 && (inUs > 0 || srcSpanUs() < srcDurUs - 1000L || Math.abs(speed - 1f) > 0.005f);
+    }
+
     static int nextId() { return ++counter; }
 
     public AudioItem copy() {
@@ -124,8 +129,20 @@ public class AudioItem {
         return a;
     }
 
+    /** Все изменяемые пользователем поля равны. */
+    boolean same(AudioItem o) {
+        return startUs == o.startUs && durUs == o.durUs && inUs == o.inUs && srcDurUs == o.srcDurUs && speed == o.speed && volPct == o.volPct
+                && muteVideo == o.muteVideo && loop == o.loop && subs == o.subs && fx == o.fx && fadeInUs == o.fadeInUs && fadeOutUs == o.fadeOutUs
+                && java.util.Arrays.equals(kfT, o.kfT) && java.util.Arrays.equals(kfV, o.kfV)
+                && keyOn == o.keyOn && keyColor == o.keyColor && keySim == o.keySim && keySmooth == o.keySmooth && feather == o.feather
+                && filter == o.filter && filterPct == o.filterPct && cropL == o.cropL && cropT == o.cropT && cropR == o.cropR && cropB == o.cropB
+                && Cue.same(cues, o.cues);
+    }
+
     public void restore(AudioItem o) {
-        startUs = o.startUs; volPct = o.volPct; muteVideo = o.muteVideo; loop = o.loop; subs = o.subs; fx = o.fx; inUs = o.inUs; fadeInUs = o.fadeInUs; fadeOutUs = o.fadeOutUs; kfT = o.kfT.clone(); kfV = o.kfV.clone(); keyOn = o.keyOn; keyColor = o.keyColor; keySim = o.keySim; keySmooth = o.keySmooth; feather = o.feather; srcDurUs = o.srcDurUs; filter = o.filter; filterPct = o.filterPct; durUs = o.durUs; speed = o.speed; cropL = o.cropL; cropT = o.cropT; cropR = o.cropR; cropB = o.cropB; if (pcm != null && o.pcm == null) pcm = null;
+        // готовый звук годится, только если отрезок файла тот же
+        if (o.pcm == null || inUs != o.inUs || durUs != o.durUs || speed != o.speed) pcm = null;
+        startUs = o.startUs; volPct = o.volPct; muteVideo = o.muteVideo; loop = o.loop; subs = o.subs; fx = o.fx; inUs = o.inUs; fadeInUs = o.fadeInUs; fadeOutUs = o.fadeOutUs; kfT = o.kfT.clone(); kfV = o.kfV.clone(); keyOn = o.keyOn; keyColor = o.keyColor; keySim = o.keySim; keySmooth = o.keySmooth; feather = o.feather; srcDurUs = o.srcDurUs; filter = o.filter; filterPct = o.filterPct; durUs = o.durUs; speed = o.speed; cropL = o.cropL; cropT = o.cropT; cropR = o.cropR; cropB = o.cropB;
         cues = new ArrayList<>();
         for (Cue q : o.cues) cues.add(q.copy());
     }

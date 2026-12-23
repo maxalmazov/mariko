@@ -374,7 +374,8 @@ public class EditorActivity extends Activity {
             @Override public void onTrimStart(Clip c) {
                 player.pause();
                 updatePlayUi();
-                Project.push();
+                Project.beginGesture();
+                Project.gestureStep();   // вернули край на место — шаг отмены уберётся сам
                 updateUndoUi();
             }
             @Override public void onTrim(Clip c, long ns, long nd, boolean left) {
@@ -393,7 +394,8 @@ public class EditorActivity extends Activity {
             @Override public void onItemDragStart() {
                 player.pause();
                 updatePlayUi();
-                Project.push();
+                Project.beginGesture();
+                Project.gestureStep();   // вернули край на место — шаг отмены уберётся сам
                 updateUndoUi();
             }
             @Override public void onAudioSelect(AudioItem a) {
@@ -433,20 +435,34 @@ public class EditorActivity extends Activity {
                 updateStageStickers();
             }
             @Override public void onOverlayTrimEnd(AudioItem a) {
+                Project.endGesture();
                 player.refreshAudio();
                 onClipsChanged();
                 updateUndoUi();
                 if ("overlay".equals(panel)) showPanel("overlay");
             }
+            @Override public void onAudioTrim(AudioItem a, boolean left) {
+                timeLabel.setText(Ui.fmtHund(left ? a.startUs : a.startUs + a.durUs) + " / " + Ui.fmtClock(total()));
+                syncActive(true);
+            }
+            @Override public void onAudioTrimEnd(AudioItem a) {
+                Project.endGesture();
+                onClipsChanged();
+                scheduleAutosave();
+                if ("sound".equals(panel)) showPanel("sound");
+            }
             @Override public void onStickerSelect(Sticker st) { selectSticker(st); }
             @Override public void onStickerMoved(Sticker st) { updateStageStickers(); }
             @Override public boolean videoKeysEditable() { return "sound".equals(panel); }
             @Override public void onItemDragEnd() {
+                Project.endGesture();
                 updateUndoUi();
                 scheduleAutosave();
                 if ("sound".equals(panel) || "stickers".equals(panel) || "overlay".equals(panel) || "text".equals(panel)) showPanel(panel);
             }
             @Override public void onTrimEnd(Clip c, boolean left) {
+                Project.endGesture();
+                updateUndoUi();
                 setPos(offsetOf(c) + (left ? 1000 : Math.max(1000, c.durationUs - 150000)), false);
                 syncActive(true);
                 if ("video".equals(panel)) showPanel("video");
@@ -1698,6 +1714,22 @@ public class EditorActivity extends Activity {
         Toast.makeText(this, "Копия добавлена следом", Toast.LENGTH_SHORT).show();
     }
 
+    /** Режет дорожку под линией на две. У повторяемой режется только первый проход, повтор выключается. */
+    private void splitTrack(AudioItem a) {
+        long local = posUs - a.startUs;
+        if (local < TrackTrim.MIN_US || local > a.durUs - TrackTrim.MIN_US) {
+            Toast.makeText(this, "Поставьте линию внутри дорожки, не у самого края", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        player.pause();
+        Project.push();
+        AudioItem tail = TrackTrim.split(a, local);
+        Project.audios.add(Project.audios.indexOf(a) + 1, tail);
+        selAudio = tail;
+        onClipsChanged();
+        showPanel("sound");
+    }
+
     private void duplicateTrack(AudioItem a) {
         player.pause();
         Project.push();
@@ -1960,13 +1992,13 @@ public class EditorActivity extends Activity {
         col.addView(Ui.text(this, a.loop ? "Дорожка зацикливается до конца видео."
                 : (a.muteVideo ? "Пока дорожка играет, звук видео выключен; когда она закончится, звук видео включится."
                 : "Дорожка играет поверх звука видео и один раз."), 11, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 4, 0, 0));
-        col.addView(tiles(bigAction(R.drawable.ic_back, "Начать с линии", false, v -> {
+        col.addView(tiles(bigAction(R.drawable.ic_cut, "Разрезать", false, v -> splitTrack(a)), bigAction(R.drawable.ic_back, "Начать с линии", false, v -> {
             Project.push();
             a.startUs = Math.min(posUs, Math.max(0, total() - 200000));
             updateUndoUi();
             timeline.invalidate();
             showPanel("sound");
-        }), bigAction(R.drawable.ic_overlay, "Копия", false, v -> duplicateTrack(a)), bigAction(R.drawable.ic_delete, "Удалить дорожку", true, v -> {
+        }), bigAction(R.drawable.ic_overlay, "Копия", false, v -> duplicateTrack(a)), bigAction(R.drawable.ic_delete, "Удалить", true, v -> {
             Project.push();
             Project.audios.remove(a);
             selAudio = null;
@@ -2081,6 +2113,7 @@ public class EditorActivity extends Activity {
         a.name = name;
         a.voice = voice;
         a.durUs = dur;
+        a.srcDurUs = dur;
         a.startUs = voice ? recStartPos : (Project.clips.isEmpty() ? 0 : Math.min(posUs, Math.max(0, total() - 200000)));
         a.volPct = voice ? 100 : 60;
         a.loop = !voice;      // музыку по умолчанию повторяем, голос — нет

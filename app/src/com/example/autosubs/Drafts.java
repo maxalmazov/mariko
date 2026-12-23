@@ -476,6 +476,7 @@ public final class Drafts {
             a.cropB = (float) o.optDouble("cb", 1);
             a.inUs = o.optLong("in");
             a.srcDurUs = o.optLong("src");
+            if (!a.video && a.srcDurUs <= 0) a.srcDurUs = a.durUs;   // раньше дорожки не обрезались: длина дорожки — длина файла
             a.filter = o.optInt("flt");
             a.filterPct = o.optInt("fp", 100);
             idMap.put(o.optInt("id", -1), a.id);

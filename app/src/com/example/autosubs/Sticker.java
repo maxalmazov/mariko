@@ -36,6 +36,17 @@ public class Sticker {
         return s;
     }
 
+    /** Все изменяемые пользователем поля равны. */
+    boolean same(Sticker o) {
+        if (!key.equals(o.key) || startUs != o.startUs || endUs != o.endUs || cx != o.cx || cy != o.cy || scale != o.scale
+                || rot != o.rot || alpha != o.alpha || anim != o.anim || keys.size() != o.keys.size()) return false;
+        for (int i = 0; i < keys.size(); i++) {
+            Key a = keys.get(i), b = o.keys.get(i);
+            if (a.t != b.t || a.cx != b.cx || a.cy != b.cy || a.scale != b.scale || a.rot != b.rot || a.alpha != b.alpha) return false;
+        }
+        return true;
+    }
+
     private static float smooth(float t) {
         return t * t * (3f - 2f * t);
     }
