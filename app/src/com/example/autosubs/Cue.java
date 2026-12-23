@@ -85,6 +85,28 @@ public class Cue {
         return idx;
     }
 
+    /** Присоединяет следующую строку: одна строка на оба времени. Метки слов остаются, если они точные у обеих. */
+    public void mergeWith(Cue next) {
+        int a = words(text).length, b = words(next.text).length;
+        long[] ws = null;
+        if (wordStartUs != null && next.wordStartUs != null && wordStartUs.length == a && next.wordStartUs.length == b) {
+            ws = java.util.Arrays.copyOf(wordStartUs, a + b);
+            System.arraycopy(next.wordStartUs, 0, ws, a, b);
+        }
+        String x = text.trim(), y = next.text.trim();
+        text = x.isEmpty() ? y : y.isEmpty() ? x : x + " " + y;
+        startUs = Math.min(startUs, next.startUs);
+        endUs = Math.max(endUs, next.endUs);
+        wordStartUs = ws;
+    }
+
+    /** Следующая по времени строка того же списка или null. */
+    static Cue nextOf(List<Cue> list, Cue q) {
+        Cue r = null;
+        for (Cue c : list) if (c != q && c.startUs >= q.startUs && (r == null || c.startUs < r.startUs)) r = c;
+        return r;
+    }
+
     /** Делит строку после k-го слова: этот объект остаётся первой частью (до момента at), возвращается вторая. */
     public Cue splitAfterWord(int k, long at) {
         String[] w = words(text);

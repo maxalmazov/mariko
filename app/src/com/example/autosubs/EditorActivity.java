@@ -3529,10 +3529,11 @@ public class EditorActivity extends Activity {
         });
         col.addView(cueEdit, new LinearLayout.LayoutParams(-1, -2));
 
-        // главные действия — три крупные кнопки в ряд
+        // главные действия — крупные кнопки в ряд
         LinearLayout main = new LinearLayout(this);
         main.addView(bigAction(R.drawable.ic_add, "Добавить", false, v -> addCue()), new LinearLayout.LayoutParams(0, -2, 1));
         main.addView(bigAction(R.drawable.ic_cut, "Разбить", false, v -> splitCue()), Ui.lp(this, 0, -2, 8, 0, 0, 0, 1));
+        main.addView(bigAction(R.drawable.ic_text, "Склеить", false, v -> mergeCue()), Ui.lp(this, 0, -2, 8, 0, 0, 0, 1));
         main.addView(bigAction(R.drawable.ic_delete, "Удалить", true, v -> deleteCue()), Ui.lp(this, 0, -2, 8, 0, 0, 0, 1));
         col.addView(main, Ui.lp(this, -1, -2, 0, 10, 0, 0));
 
@@ -3873,6 +3874,28 @@ public class EditorActivity extends Activity {
         cx.list.add(cx.list.indexOf(q) + 1, n);
         timeline.invalidate();
         syncActive(true);
+    }
+
+    /** Склеивает субтитр под линией со следующим. */
+    private void mergeCue() {
+        Project.Ctx cx = activeCtx;
+        Cue q = activeCue;
+        if (cx == null || q == null) {
+            Toast.makeText(this, "Поставьте линию внутрь субтитра", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Cue next = Cue.nextOf(cx.list, q);
+        if (next == null) {
+            Toast.makeText(this, "Дальше нет субтитра, с которым можно склеить", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Project.push();
+        updateUndoUi();
+        q.mergeWith(next);
+        cx.list.remove(next);
+        timeline.invalidate();
+        syncActive(true);
+        scheduleAutosave();
     }
 
     private static String join(String[] w, int from, int to) {
