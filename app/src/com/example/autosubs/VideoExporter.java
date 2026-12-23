@@ -360,6 +360,7 @@ public final class VideoExporter {
             MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
             boolean inDone = false, outDone = false;
             long clipLimitUs = clip.durationUs;
+            final TimeMap time = clip.map();
             curCue = null;
             curWord = -1;
             curHasSub = false;
@@ -386,10 +387,10 @@ public final class VideoExporter {
                 if (oi < 0) continue;
                 lastOut = System.currentTimeMillis();
                 boolean render = info.size != 0;
-                long local = Math.round((info.presentationTimeUs - clip.srcStartUs) / (double) clip.speed);
+                long local = time.local(info.presentationTimeUs);
                 long global = offsetUs + local;
                 boolean useFrame = render && local >= 0 && local < clipLimitUs && global > lastPts
-                        && (lastPts < 0 || global - lastPts >= Math.max(clip.speed <= 1.01f ? 0L : 26000L, (long) (1000000.0 / fps * 0.92)));
+                        && (lastPts < 0 || global - lastPts >= Math.max(!time.curved() && clip.speed <= 1.01f ? 0L : 26000L, (long) (1000000.0 / fps * 0.92)));
                 dec.releaseOutputBuffer(oi, render);
                 if (render) {
                     awaitFrame();

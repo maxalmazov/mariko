@@ -130,6 +130,18 @@ public class PreviewSoundTest {
         d = drift(5000);
         check(ended == 1 && d < 0.12, "photo and speeds: " + d);
 
+        // a curve and 10x are played by us even without processing; both stay in step
+        Clip cu = video("a", 0, 20_000_000, 1), fast = video("a", 20_000_000, 3_000_000, 10);
+        cu.fx = fast.fx = 0;
+        cu.changeCurve(SpeedCurve.PRESETS[2]);
+        open(new ArrayList<>(), cu, fast);
+        check(snd.plays(cu) && snd.plays(fast) && mp().volume == 0f, "our sound");
+        pl.play();
+        d = drift(5000);
+        check(ended == 1 && d < 0.05, "curve and 10x: " + d);
+        cu.changeCurve(SpeedCurve.PRESETS[1]);
+        check(!snd.tick(0, true) && !snd.active(), "another curve: the prepared sound no longer fits");
+
         // what is heard is exactly what the export mixes at that place
         open(new ArrayList<>(), video("a", 0, 10_000_000, 1));
         pl.play();

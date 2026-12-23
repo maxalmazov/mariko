@@ -18,5 +18,7 @@ final class StillClock {
         running = false;
     }
 
+    boolean running() { return running; }
+
     long at(long nowNs) { return running ? baseUs + Math.max(0, nowNs - startedNs) / 1000 : baseUs; }
 }

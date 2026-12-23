@@ -163,7 +163,7 @@ final class SoundMix {
             read(p.f, p.off + a - p.start, cnt);
             for (int k = 0; k < cnt; k++) {
                 float g = gv[dst + k] * p.vol;
-                // без щелчков на резах и между кусками плавной скорости
+                // без щелчков на резах и между частями с разной скоростью
                 long fi = a + k - p.start, fo = p.end - (a + k);
                 if (p.smoothIn && fi < EDGE) g *= fi / (float) EDGE;
                 else if (p.smoothOut && fo < EDGE) g *= fo / (float) EDGE;

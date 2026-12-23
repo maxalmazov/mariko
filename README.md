@@ -6,7 +6,7 @@ Everything runs on the phone, no internet needed.
 ## Features
 - Offline speech recognition (Vosk, or the more accurate GigaAM v3 via sherpa-onnx, downloaded separately)
 - Subtitle editor with word highlight, fonts, colors, outline, background, position
-- Multi-clip timeline: trim, split, reorder, speed, transitions, crop, freeze frame
+- Multi-clip timeline: trim, split, reorder, speed (0.25-10x or a curve), transitions, crop, freeze frame
 - Photos as video parts, with fit, slow zoom or pan
 - Audio tracks: music, voice recording, beat grid, ducking under speech
 - Sound processing heard in preview: presets, three-band equalizer, noise reduction, sound check

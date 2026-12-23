@@ -108,6 +108,7 @@ public class EditorActivity extends Activity {
     final LookPanel lookPanel = new LookPanel(this);
     final MaskPanel maskPanel = new MaskPanel(this);
     final VideoPanel videoPanel = new VideoPanel(this);
+    final SpeedPanel speedPanel = new SpeedPanel(this);
     final OverlayPanel overlayPanel = new OverlayPanel(this);
     final StickerPanel stickerPanel = new StickerPanel(this);
     final TitlePanel titlePanel = new TitlePanel(this);
@@ -391,7 +392,7 @@ public class EditorActivity extends Activity {
                 updatePlayUi();
                 setPos(us, false);
                 // выбор части видео открывает её инструменты (как дорожка звука, стикер или субтитр)
-                if (!"video".equals(panel) && !"trim".equals(panel)) showPanel("video");
+                if (!"video".equals(panel) && !"trim".equals(panel) && !"speed".equals(panel)) showPanel("video");
             }
             @Override public void onEmptyCuesTap() { askRecognize(); }
             @Override public void onTrimStart(Clip c) {
@@ -492,7 +493,7 @@ public class EditorActivity extends Activity {
                 soundPrep.refresh();
                 setPos(offsetOf(c) + (left ? 1000 : Math.max(1000, c.durationUs - 150000)), false);
                 syncActive(true);
-                if ("video".equals(panel)) showPanel("video");
+                if ("video".equals(panel) || "speed".equals(panel)) showPanel(panel);
             }
         });
         root.addView(buildTimelineGrip(), new LinearLayout.LayoutParams(-1, Ui.dp(this, 20)));
@@ -1059,7 +1060,8 @@ public class EditorActivity extends Activity {
         if (!fromPlayer) player.seekGlobal(posUs);
         syncActive(false);
         // линия перешла на другую часть — панель показывает её скорость и громкость
-        if (!fromPlayer && c != null && c != shownClip && ("video".equals(panel) || "filters".equals(panel) || ("mask".equals(panel) && !maskPanel.forWindow()))) showPanel(panel);
+        if (!fromPlayer && c != null && c != shownClip && ("video".equals(panel) || "filters".equals(panel) || "speed".equals(panel) || ("mask".equals(panel) && !maskPanel.forWindow()))) showPanel(panel);
+        if ("speed".equals(panel)) speedPanel.tick();
     }
 
     /** Видео под линией; если там фото — следующее видео: оно уже готовится под слоем с фото. */
@@ -1188,7 +1190,7 @@ public class EditorActivity extends Activity {
         syncActive(true);
         updatePlayUi();
         updateUndoUi();
-        if ("video".equals(panel) || "filters".equals(panel)) showPanel(panel);
+        if ("video".equals(panel) || "filters".equals(panel) || "speed".equals(panel)) showPanel(panel);
     }
 
     private void chooseAspect() {
@@ -1248,7 +1250,7 @@ public class EditorActivity extends Activity {
     }
 
     private void closePanel() {
-        if ("trim".equals(panel)) {
+        if ("trim".equals(panel) || "speed".equals(panel)) {
             showPanel("video");
             return;
         }
@@ -1310,6 +1312,7 @@ public class EditorActivity extends Activity {
             case "stickers": title = "Стикеры"; content = stickerPanel.build(); break;
             case "text": title = "Текст"; content = titlePanel.build(); break;
             case "overlay": title = "Наложение"; content = overlayPanel.build(); break;
+            case "speed": title = "Скорость"; content = speedPanel.build(); break;
             case "mask": title = "Маска"; content = maskPanel.build(); break;
             case "filters": title = "Фильтры"; content = lookPanel.build(); break;
             default: title = "Звук"; content = soundPanel.build(); break;
@@ -1320,7 +1323,7 @@ public class EditorActivity extends Activity {
         // Шапка панели — вкладки всех инструментов: видно, какой открыт, и можно сразу перейти к другому
         LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        String act = "style".equals(name) ? "captions" : "trim".equals(name) ? "video" : "mask".equals(name) ? maskPanel.parent() : name;
+        String act = "style".equals(name) ? "captions" : "trim".equals(name) || "speed".equals(name) ? "video" : "mask".equals(name) ? maskPanel.parent() : name;
         String[] keys = {"video", "captions", "sound", "overlay", "text", "stickers", "filters"};
         String[] labels = {"Видео", "Субтитры", "Звук", "Наложение", "Текст", "Стикеры", "Фильтры"};
         int[] icons = {R.drawable.ic_video, R.drawable.ic_text, R.drawable.ic_music, R.drawable.ic_overlay, R.drawable.ic_title, R.drawable.ic_sticker, R.drawable.ic_filter};
@@ -3307,7 +3310,7 @@ public class EditorActivity extends Activity {
                     AudioDecoder.ensureClipPcm(this, cl, cn);
                     PerfMon.end(pt0, "Извлечение звука" + PerfMon.speed(cl.durationUs, pt0));
                     long pt = PerfMon.begin("Распознавание (" + SpeechEngine.modelTitle(this) + ")");
-                    final List<Cue> cues = SpeechEngine.transcribe(this, cl.pcm, cn, maxChars, (msg, f) -> progress(tag + msg, f));
+                    final List<Cue> cues = cl.fromSource(SpeechEngine.transcribe(this, cl.pcm, cn, maxChars, (msg, f) -> progress(tag + msg, f)));
                     PerfMon.end(pt, "Распознавание: " + cues.size() + " субтитров" + PerfMon.speed(cl.durationUs, pt));
                     ui.post(() -> cl.cues = cues);
                 }

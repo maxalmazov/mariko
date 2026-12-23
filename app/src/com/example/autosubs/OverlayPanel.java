@@ -98,7 +98,7 @@ final class OverlayPanel implements ActionBar.Host {
         AudioItem o = sel();
         if (o == null) return a.label;
         switch (a) {
-            case SPEED: return Math.abs(o.speed - 1f) < 0.005f ? a.label : a.label + " " + VideoPanel.spd(o.speed);
+            case SPEED: return Math.abs(o.speed - 1f) < 0.005f ? a.label : a.label + " " + SpeedPanel.name(o.speed);
             case VOLUME: return o.volPct == 100 ? a.label : a.label + " " + o.volPct + "%";
             default: return a.label;
         }
@@ -136,7 +136,7 @@ final class OverlayPanel implements ActionBar.Host {
             case DELETE: deleteOverlay(o); break;
             case MASK: e.maskPanel.open(o); break;
             case FRAME: showOverlayCrop(o); break;
-            case SPEED: e.videoPanel.showSpeedSheet(o.speed, null, v -> setOverlaySpeed(o, v)); break;
+            case SPEED: showSpeedSheet(o); break;
             case LOOK:
             case FILTERS:
             case ADJUST:
@@ -293,6 +293,21 @@ final class OverlayPanel implements ActionBar.Host {
         e.selSticker = ns;
         e.onClipsChanged();
         e.showPanel("overlay");
+    }
+
+    /** Скорость окошка: 8× и 10× только у частей, звук окошка играет обычный плеер. */
+    private void showSpeedSheet(final AudioItem o) {
+        final float[] v = java.util.Arrays.copyOf(SpeedPanel.SPEEDS, 8);
+        String[] n = new String[v.length], sb = new String[v.length];
+        int[] ic = new int[v.length];
+        java.util.Arrays.fill(ic, R.drawable.ic_speed);
+        int sel = -1;
+        for (int i = 0; i < v.length; i++) {
+            n[i] = SpeedPanel.name(v[i]);
+            sb[i] = v[i] < 1 ? "Замедление" : v[i] > 1 ? "Ускорение" : "Обычная";
+            if (Math.abs(o.speed - v[i]) < 0.01f) sel = i;
+        }
+        Ui.sheet(e, "Скорость", ic, n, sb, null, sel, k -> setOverlaySpeed(o, v[k]));
     }
 
     private void setOverlaySpeed(AudioItem a, float sp) {

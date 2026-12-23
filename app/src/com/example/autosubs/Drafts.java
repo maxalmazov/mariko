@@ -196,6 +196,7 @@ public final class Drafts {
     static final class Snapshot {
         long posUs, savedAt;
         int vol, aspect, quality, fps;
+        boolean keepPitch;
         int[] eq;   // эквалайзер и шумоподавление звука видео
         long[] vkT; int[] vkV;   // точки громкости звука видео
         int subMode;
@@ -231,6 +232,20 @@ public final class Drafts {
         JSONArray r = new JSONArray();
         for (double v : m.values()) r.put(v);
         o.put("mask", r);
+    }
+
+    private static void readCurve(JSONObject q, Clip c) {
+        JSONArray a = q == null ? null : q.optJSONArray("v");
+        long span = q == null ? 0 : q.optLong("span");
+        if (a == null || a.length() < 2 || span <= 0) return;   // до 4.9.22 кривых не было
+        float[] v = new float[a.length()];
+        for (int i = 0; i < v.length; i++) {
+            double x = a.optDouble(i);
+            v[i] = Double.isNaN(x) ? 1f : Math.max(SpeedCurve.MIN, Math.min(SpeedCurve.MAX, (float) x));
+        }
+        c.curve = v;
+        c.curveSrcUs = q.optLong("from");
+        c.curveSpanUs = span;
     }
 
     private static Mask maskFrom(JSONObject o) {
@@ -275,6 +290,7 @@ public final class Drafts {
         sn.posUs = posUs;
         sn.savedAt = System.currentTimeMillis();
         sn.vol = Project.origVolPct;
+        sn.keepPitch = Project.keepPitch;
         sn.vkT = Project.videoSound.kfT.clone(); sn.vkV = Project.videoSound.kfV.clone();
         sn.eq = eq(Project.videoSound);
         sn.subMode = Project.subMode;
@@ -288,7 +304,8 @@ public final class Drafts {
             for (Cue q : c.cues) cues.add(q.copy());
             sn.clips.add(new Object[]{String.valueOf(c.uri), c.name, c.durationUs, c.srcStartUs, c.speed, c.filter, c.filterPct,
                     c.trans, c.transUs, c.fx, new float[]{c.cropL, c.cropT, c.cropR, c.cropB}, cues, c.adj.clone(), c.volPct,
-                    c.photo ? new long[]{c.photoFill ? 1 : 0, c.photoMotion, c.motionUs, c.motionOffUs} : null, c.mask.copy()});
+                    c.photo ? new long[]{c.photoFill ? 1 : 0, c.photoMotion, c.motionUs, c.motionOffUs} : null, c.mask.copy(),
+                    c.curve, c.curveSrcUs, c.curveSpanUs});
         }
         for (AudioItem a : Project.audios) {
             AudioItem x = a.copy();
@@ -306,7 +323,7 @@ public final class Drafts {
     @SuppressWarnings("unchecked")
     static String toJson(Snapshot sn) throws Exception {
         JSONObject root = new JSONObject();
-        root.put("v", 1).put("pos", sn.posUs).put("vol", sn.vol).put("burn", TimedText.burns(sn.subMode))
+        root.put("v", 1).put("pos", sn.posUs).put("vol", sn.vol).put("pitch", sn.keepPitch).put("burn", TimedText.burns(sn.subMode))
                 .put("subMode", sn.subMode).put("subLang", sn.subLang)
                 .put("aspect", sn.aspect).put("quality", sn.quality).put("fps", sn.fps)
                 .put("saved", sn.savedAt).put("name", sn.name)
@@ -322,6 +339,11 @@ public final class Drafts {
                     .put("adj", adjJson((int[]) c[12])).put("vol", c[13]);
             if (c[14] != null) o.put("photo", longsJson((long[]) c[14]));   // только у фото: видео пишется как раньше
             putMask(o, (Mask) c[15]);
+            if (c[16] != null) {   // только у части с кривой
+                JSONArray v = new JSONArray();
+                for (float x : (float[]) c[16]) v.put((double) x);
+                o.put("curve", new JSONObject().put("v", v).put("from", c[17]).put("span", c[18]));
+            }
             cl.put(o);
         }
         root.put("clips", cl);
@@ -512,6 +534,7 @@ public final class Drafts {
                 JSONArray adjA = o.optJSONArray("adj");   // в старых черновиках коррекции нет
                 k.adj = adjFrom(adjA);
                 k.mask = maskFrom(o);
+                readCurve(o.optJSONObject("curve"), k);
                 JSONArray cr = o.optJSONArray("crop");
                 if (cr != null && cr.length() == 4) k.setCrop((float) cr.getDouble(0), (float) cr.getDouble(1), (float) cr.getDouble(2), (float) cr.getDouble(3));
                 k.cues = cuesFrom(o.optJSONArray("cues"));
@@ -525,6 +548,7 @@ public final class Drafts {
         Project.cleared = false;
         Project.clips.addAll(clips);
         Project.origVolPct = r.optInt("vol", 100);
+        Project.keepPitch = r.optBoolean("pitch", true);   // до 4.9.22 высота голоса всегда сохранялась
         JSONArray dk = r.optJSONArray("duck");   // черновики до 4.9.20: одна настройка на проект
         Project.videoSound.kfT = new long[0]; Project.videoSound.kfV = new int[0];
         readEq(r.optJSONArray("veq"), Project.videoSound);

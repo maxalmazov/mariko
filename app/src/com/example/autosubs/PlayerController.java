@@ -110,7 +110,7 @@ public final class PlayerController {
     }
 
     /** Картинка движется: видео играет или на экране фото. */
-    private boolean moving() { return wantPlay && (photo(idx) || (held == idx && prepared && !seeking)); }
+    private boolean moving() { return wantPlay && (photo(idx) || (held == idx && prepared && (skipping(idx) ? still.running() : !seeking))); }
 
     public void setListener(Listener l) { listener = l; }
 
@@ -133,14 +133,37 @@ public final class PlayerController {
         return Math.max(0, clips().size() - 1);
     }
 
-    private static long srcMs(Clip c, long localUs) {
-        return (c.srcStartUs + Math.round(localUs * (double) c.speed)) / 1000;
+    private static long srcMs(Clip c, long localUs) { return c.map().source(localUs) / 1000; }
+
+    /**
+     * Быстрее этого просмотр не проигрывает видео, а показывает отдельные кадры: MediaPlayer пришлось бы декодировать
+     * все кадры подряд (30 к/с × 10 = 300 в секунду), и на большинстве телефонов картинка отстала бы от звука.
+     */
+    static final float MAX_SMOOTH = 4f;
+
+    private boolean skipping(int i) {
+        if (i < 0 || i >= clips().size()) return false;
+        Clip c = clips().get(i);
+        return !c.photo && c.curve == null && c.speed > MAX_SMOOTH + 0.01f;
     }
+
+    /** Под линией часть, у которой просмотр показывает не все кадры. */
+    boolean skipping() { return skipping(idx); }
+
+    /** Часть начнётся с места localUs: часы стоят, пока кадр не готов. */
+    private void arm(long localUs) {
+        still.stop(nano.getAsLong());
+        still.set(localUs, nano.getAsLong());
+        shownMs = -1;
+        paceNs = -1;
+    }
+
+    private long shownMs = -1;
 
     private boolean photo(int i) { return i >= 0 && i < clips().size() && clips().get(i).photo; }
 
     /** Под линией видео, и его кадр уже на экране. */
-    boolean videoReady() { return idx >= 0 && !photo(idx) && held == idx && prepared && !seeking; }
+    boolean videoReady() { return idx >= 0 && !photo(idx) && held == idx && prepared && (!seeking || (skipping(idx) && still.running())); }
 
     /** Показывает фото с места localUs и заранее открывает следующее видео. */
     private void enterPhoto(int i, long localUs) {
@@ -222,6 +245,8 @@ public final class PlayerController {
         long sm = srcMs(c, local);
         idx = i;
         primed = false;
+        if (skipping(i)) quiet();
+        arm(local);
         if (mp != null && i == held && prepared) {
             seekHeld(sm);
         } else if (mp != null && i == held) {
@@ -241,6 +266,7 @@ public final class PlayerController {
     private void openClip(int i, long localUs) {
         idx = i;
         primed = false;
+        arm(localUs);
         load(i, localUs);
     }
 
@@ -297,7 +323,15 @@ public final class PlayerController {
         }
     }
 
+    private void quiet() { try { if (mp != null && prepared && mp.isPlaying()) mp.pause(); } catch (Exception ignored) { } }
+
     private void startMp() {
+        paceNs = -1;
+        if (skipping(idx)) {   // видео стоит, время идёт по часам, кадры берём перемоткой
+            still.run(nano.getAsLong());
+            positionUs();
+            return;
+        }
         try {
             mp.start();
             applySpeed(false);
@@ -312,18 +346,43 @@ public final class PlayerController {
     private void applySpeed(boolean force) {
         if (Build.VERSION.SDK_INT < 23 || mp == null || idx != held || idx < 0 || idx >= clips().size()) return;
         if (!wantPlay) return;   // установка скорости сама запускает плеер; при пуске startMp выставит её
-        float sp = clips().get(idx).speed;
+        Clip c = clips().get(idx);
+        float sp = c.curve == null ? c.speed : (float) c.map().speed(c.srcStartUs);
         if (!force && Math.abs(sp - 1f) <= 0.01f && Math.abs(mpSpeed - 1f) <= 0.01f) return;
+        setSpeed(sp);
+    }
+
+    private void setSpeed(float sp) {
         try {
             PlaybackParams pp = new PlaybackParams();
             pp.setSpeed(sp);
-            pp.setPitch(1f);
+            pp.setPitch(Project.keepPitch ? 1f : sp);
             mp.setPlaybackParams(pp);
             mpSpeed = sp;
         } catch (Exception ignored) { }
     }
 
-    /** Следующая часть продолжает тот же файл с того же места (куски плавной скорости, разрезанная часть). */
+    // ---- часть с кривой: скорость плеера всё время подстраивается так, чтобы картинка шла по часам
+    private static final long PACE_NS = 80_000_000L, AHEAD_US = 100_000L, LOST_US = 150_000L;
+    private long paceNs = -1, paceAtNs, paceLocal;
+
+    private void pace(Clip c, long local, long srcUs) {
+        long now = nano.getAsLong();
+        TimeMap m = c.map();
+        boolean first = paceNs < 0;
+        long want = first ? local : paceLocal + (now - paceAtNs) / 1000;
+        if (first || Math.abs(want - local) > LOST_US) {   // пуск или остановка декодера: часы — от картинки
+            paceAtNs = now;
+            paceLocal = want = local;
+        } else if (now - paceNs < PACE_NS) return;
+        paceNs = now;
+        // скорость ближайшего участка кривой; накопленный уход исправляется плавно, за полсекунды: показания плеера дрожат
+        double due = m.sourceAt(want), v = (m.sourceAt(want + AHEAD_US) - due) / AHEAD_US + (due - srcUs) / 500_000.0, at = m.speed(srcUs);
+        v = Math.max(Math.max(0.1, at * 0.6), Math.min(at * 1.6, v));
+        if (Math.abs(v / mpSpeed - 1) > 0.02) setSpeed((float) v);
+    }
+
+    /** Следующая часть продолжает тот же файл с того же места (разрезанная часть). */
     static boolean continues(Clip a, Clip b) {
         return !a.photo && !b.photo && a.uri != null && a.uri.equals(b.uri) && Math.abs(b.srcStartUs - (a.srcStartUs + a.srcSpanUs())) < 50_000L;
     }
@@ -342,10 +401,11 @@ public final class PlayerController {
 
     /** over — на сколько часы фото уже ушли за его конец: следующее фото начинается с этого места, чтобы не отстать от музыки. */
     private void onComplete(long over) {
-        if (idx + 1 < clips().size() && held == idx && prepared && !seeking && wantPlay && continues(clips().get(idx), clips().get(idx + 1))) {
+        if (idx + 1 < clips().size() && held == idx && prepared && !seeking && wantPlay && !skipping(idx) && !skipping(idx + 1) && continues(clips().get(idx), clips().get(idx + 1))) {
             // тот же файл дальше: не открываем заново, только меняем скорость — без паузы на стыке
             held = ++idx;
             lastPos = offset(idx);
+            arm(0);
             applySpeed(true);
             applyVol();
             return;
@@ -359,8 +419,15 @@ public final class PlayerController {
             } else if (held == n && primed) {   // видео уже стоит на первом кадре под фото
                 idx = n;
                 primed = false;
+                arm(0);
                 applyVol();
                 if (prepared && !seeking) startMp();   // иначе запустится само, когда откроется
+            } else if ((skipping(n) || skipping(held)) && mp != null && prepared && holds(n)) {   // тот же файл: не открываем заново
+                quiet();
+                held = idx = n;
+                arm(0);
+                seekHeld(srcMs(clips().get(n), 0));
+                applyVol();
             } else {
                 openClip(n, 0);
             }
@@ -427,11 +494,29 @@ public final class PlayerController {
         }
         if (idx < 0 || idx >= clips().size() || mp == null || held != idx) return lastPos;
         Clip cur = clips().get(idx);
+        if (skipping(idx)) {
+            long at = prepared || !wantPlay ? still.at(nano.getAsLong()) : pendingLocalUs;
+            if (wantPlay && still.running()) {
+                if (at >= cur.durationUs) {
+                    onComplete();
+                    return lastPos;
+                }
+                long ms = srcMs(cur, at);
+                if (!seeking && Math.abs(ms - shownMs) >= 30) {
+                    shownMs = ms;
+                    doSeek(ms);
+                }
+            }
+            lastPos = Math.min(total(), offset(idx) + Math.min(at, cur.durationUs));
+            if (wantPlay) audioTick(lastPos);
+            return lastPos;
+        }
         long local;
         try {
             if (prepared) {
                 long srcUs = mp.getCurrentPosition() * 1000L;
-                local = Math.max(0, Math.round((srcUs - cur.srcStartUs) / (double) cur.speed));
+                local = Math.max(0, cur.map().local(srcUs));
+                if (cur.curve != null && wantPlay && !seeking && mp.isPlaying()) pace(cur, local, srcUs);
             } else {
                 local = pendingLocalUs;
             }
@@ -553,7 +638,7 @@ public final class PlayerController {
                     ap.mp.setLooping(it.loop && !ownLoop);
                     ap.mp.start();
                     if (it.video && Math.abs(it.speed - 1f) > 0.005f) {
-                        try { ap.mp.setPlaybackParams(ap.mp.getPlaybackParams().setSpeed(it.speed)); } catch (Throwable ignored) { }
+                        try { ap.mp.setPlaybackParams(ap.mp.getPlaybackParams().setSpeed(it.speed).setPitch(Project.keepPitch ? 1f : it.speed)); } catch (Throwable ignored) { }
                     }
                     ap.playing = true;
                 } else if (!active && ap.playing) {

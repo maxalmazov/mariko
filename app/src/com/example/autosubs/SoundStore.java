@@ -59,6 +59,10 @@ final class SoundStore {
         SoundFx fx;
         long from, to, src, dur;
         float speed;
+        /** Кривая скорости части или null. */
+        TimeMap curve;
+        String curveKey = "";
+        boolean pitch = true;
         Group g;
     }
 
@@ -77,8 +81,8 @@ final class SoundStore {
 
     private static List<Use> uses(List<Clip> clips, List<AudioItem> audios, Need need) {
         List<Use> out = new ArrayList<>();
-        for (Clip c : clips) if (c.hasAudio && !c.photo && c.durationUs > 0) add(out, c, c.uri, SoundFx.of(c), c.srcStartUs, c.srcSpanUs(), c.durationUs, c.speed, c.srcDurUs, need);
-        for (AudioItem a : audios) add(out, a, a.uri, SoundFx.of(a), a.inUs, a.srcSpanUs(), a.durUs, a.speed, a.srcDurUs, need);
+        for (Clip c : clips) if (c.hasAudio && !c.photo && c.durationUs > 0) add(out, c, c.uri, SoundFx.of(c), c.srcStartUs, c.srcSpanUs(), c.durationUs, c.speed, c.srcDurUs, need, c);
+        for (AudioItem a : audios) add(out, a, a.uri, SoundFx.of(a), a.inUs, a.srcSpanUs(), a.durUs, a.speed, a.srcDurUs, need, null);
         // отрезки по файлам и настройкам
         Map<String, List<Use>> by = new LinkedHashMap<>();
         for (Use u : out) by.computeIfAbsent(u.uri + "|" + u.fx.key(), k -> new ArrayList<>()).add(u);
@@ -102,8 +106,8 @@ final class SoundStore {
         return out;
     }
 
-    private static void add(List<Use> out, Object item, Uri uri, SoundFx fx, long from, long span, long dur, float speed, long src, Need need) {
-        if (uri == null || (need == Need.PROCESSED && fx.neutral())) return;
+    private static void add(List<Use> out, Object item, Uri uri, SoundFx fx, long from, long span, long dur, float speed, long src, Need need, Clip clip) {
+        if (uri == null || (need == Need.PROCESSED && fx.neutral() && (clip == null || !ownSpeed(clip)))) return;
         Use u = new Use();
         u.item = item;
         u.uri = uri;
@@ -113,8 +117,16 @@ final class SoundStore {
         u.dur = dur;
         u.speed = need == Need.RAW ? 1f : speed;
         u.src = src;
+        u.pitch = Project.keepPitch;
+        if (need != Need.RAW && clip != null && clip.curve != null) {
+            u.curve = clip.map();
+            u.curveKey = java.util.Arrays.toString(clip.curve) + clip.curveSrcUs + "+" + clip.curveSpanUs;
+        }
         out.add(u);
     }
+
+    /** Такую скорость обычный плеер сам верно не сыграет: в просмотре звук готовим мы, даже без обработки. */
+    static boolean ownSpeed(Clip c) { return c.curve != null || c.speed > PlayerController.MAX_SMOOTH; }
 
     /** Собирает то, что уже лежит на диске. Ничего не считает — можно звать с главного потока. */
     Ready ready(List<Clip> clips, List<AudioItem> audios, Need need) { return collect(uses(clips, audios, need)); }
@@ -140,11 +152,11 @@ final class SoundStore {
     /** Описание недостающей работы: одинаковое описание — та же работа. */
     String key(List<Clip> clips, List<AudioItem> audios) {
         StringBuilder b = new StringBuilder();
-        for (Use u : uses(clips, audios, Need.PROCESSED)) b.append(u.g.key()).append(u.g.from).append('-').append(u.g.to).append(fast(u) ? "|" + u.from + "|" + u.dur + "|" + u.speed : "").append('\n');
+        for (Use u : uses(clips, audios, Need.PROCESSED)) b.append(u.g.key()).append(u.g.from).append('-').append(u.g.to).append(fast(u) ? "|" + u.from + "|" + u.dur + "|" + u.speed + "|" + u.pitch + u.curveKey : "").append('\n');
         return b.toString();
     }
 
-    private static boolean fast(Use u) { return Math.abs(u.speed - 1f) > 0.005f; }
+    private static boolean fast(Use u) { return u.curve != null || Math.abs(u.speed - 1f) > 0.005f; }
 
     private SoundMix.Pcm pcm(Use u, File f) {
         long base = frame(PcmCache.fromMs(f) * 1000);
@@ -157,7 +169,17 @@ final class SoundStore {
     }
 
     /** Растянутый звук делается из готового отрезка: сначала обработка, потом скорость. */
-    private static String stretchKey(Use u, File f) { return "speed|" + f.getName() + "|" + u.from + "|" + u.dur + "|" + Math.round(u.speed * 1000); }
+    private static String stretchKey(Use u, File f) { return "speed|" + f.getName() + "|" + u.from + "|" + u.dur + "|" + (u.curve != null ? u.curveKey : Math.round(u.speed * 1000)) + (u.pitch ? "" : "|tape"); }
+
+    private static TimeStretch.Warp warp(Use u, long in, long out) {
+        if (u.curve == null) {
+            final double ratio = in / (double) out;
+            return o -> o * ratio;
+        }
+        final TimeMap m = u.curve;
+        final double us = 1e6 / Resampler.OUT_RATE, from = u.from;
+        return o -> (m.sourceAt(o * us) - from) / us;
+    }
 
     /** Делает всё недостающее. Долго: только в фоне. */
     Ready prepare(List<Clip> clips, List<AudioItem> audios, Need need, Cancel cancel, Part part) throws Exception {
@@ -180,7 +202,8 @@ final class SoundStore {
                     File t = cache.temp();
                     try {
                         long off = frame(u.from) - frame(PcmCache.fromMs(f) * 1000);
-                        TimeStretch.stretch(f, off, frame(u.to) - frame(u.from), t, frame(u.dur), cancel);
+                        long in = frame(u.to) - frame(u.from), out = frame(u.dur);
+                        TimeStretch.run(f, off, in, t, out, warp(u, in, out), u.pitch, cancel);
                         s = cache.done(t, cache.file(key, 0, 0));
                     } finally {
                         t.delete();

@@ -20,15 +20,10 @@ import static com.example.autosubs.Actions.Act;
 /** Вкладка «Видео»: действия с частью под линией — видео или фото. */
 final class VideoPanel implements ActionBar.Host {
     private final EditorActivity e;
-    private static final float[] SPEEDS = {0.25f, 0.5f, 0.75f, 1f, 1.5f, 2f, 3f, 4f};
     /** Раскрытые разделы под панелью. */
     private boolean volumeOpen, photoOpen = true;
 
     VideoPanel(EditorActivity e) { this.e = e; }
-
-    static String spd(float v) {
-        return (Math.abs(v - Math.round(v)) < 0.01f ? String.valueOf(Math.round(v)) : String.valueOf(v).replace('.', ',')) + "×";
-    }
 
     View build() {
         LinearLayout col = new LinearLayout(e);
@@ -60,7 +55,7 @@ final class VideoPanel implements ActionBar.Host {
         Clip c = e.clipAt(e.posUs);
         if (c == null) return a.label;
         switch (a) {
-            case SPEED: return Math.abs(c.speed - 1f) < 0.005f ? a.label : a.label + " " + spd(Math.round(c.speed * 100) / 100f);
+            case SPEED: return c.curve != null ? "Кривая скорости" : Math.abs(c.speed - 1f) < 0.005f ? a.label : a.label + " " + SpeedPanel.name(Math.round(c.speed * 100) / 100f);
             case VOLUME: return c.volPct == 100 ? a.label : a.label + " " + c.volPct + "%";
             case TRANSITION: return e.clipIndexAtPos() == 0 ? "Появление" : a.label;
             default: return a.label;
@@ -84,6 +79,7 @@ final class VideoPanel implements ActionBar.Host {
         switch (a) {
             case VOLUME: return volumeOpen;
             case PHOTO: return photoOpen;
+            case SPEED: return c.curve != null;
             case FRAME: return c.hasCrop();
             case FILTERS: return c.filter != 0;
             case ADJUST: return c.hasAdj();
@@ -99,7 +95,7 @@ final class VideoPanel implements ActionBar.Host {
         final Clip c = Project.clips.get(idx);
         switch (a) {
             case SPLIT: splitClip(); break;
-            case SPEED: showSpeedSheet(c.speed, this::showRampSheet, this::setSpeed); break;
+            case SPEED: e.forceTop = true; e.showPanel("speed"); break;
             case VOLUME: volumeOpen = !volumeOpen; e.showPanel("video"); break;
             case PHOTO: photoOpen = !photoOpen; e.showPanel("video"); break;
             case FRAME: showCrop(); break;
@@ -141,27 +137,6 @@ final class VideoPanel implements ActionBar.Host {
             }), Ui.lp(e, -1, -2, 0, 8, 0, 0));
     }
 
-    /** Постоянная скорость; ramp — ещё и «Плавная скорость» последним пунктом (только у частей видео). */
-    void showSpeedSheet(float cur, final Runnable ramp, final java.util.function.Consumer<Float> cb) {
-        int m = SPEEDS.length, all = m + (ramp == null ? 0 : 1);
-        String[] n = new String[all], sb = new String[all];
-        int[] ic = new int[all];
-        int sel = -1;
-        java.util.Arrays.fill(ic, R.drawable.ic_speed);
-        if (ramp != null) {
-            n[m] = "Плавная скорость";
-            sb[m] = "Разгон, торможение, замедление";
-        }
-        for (int i = 0; i < m; i++) {
-            n[i] = spd(SPEEDS[i]);
-            sb[i] = SPEEDS[i] < 1 ? "Замедление" : SPEEDS[i] > 1 ? "Ускорение" : "Обычная";
-            if (Math.abs(cur - SPEEDS[i]) < 0.01f) sel = i;
-        }
-        Ui.sheet(e, "Скорость", ic, n, sb, null, sel, k -> {
-            if (k == m) ramp.run(); else cb.accept(SPEEDS[k]);
-        });
-    }
-
     private void showTransitions(final Clip cl, final int idx) {
         int[] ti = new int[Trans.NAMES.length];
         java.util.Arrays.fill(ti, R.drawable.ic_video);
@@ -191,41 +166,6 @@ final class VideoPanel implements ActionBar.Host {
         e.updateUndoUi();
         e.updateStageTrans();
         e.showPanel("video");
-    }
-
-    private void showRampSheet() {
-        int[] ic = new int[SpeedRamp.NAMES.length];
-        java.util.Arrays.fill(ic, R.drawable.ic_speed);
-        Ui.sheet(e, "Плавная скорость", ic, SpeedRamp.NAMES, SpeedRamp.SUBS, null, -1, this::applyRamp);
-    }
-
-    /** Кривая скорости: часть под линией делится на куски с плавно меняющейся скоростью. */
-    private void applyRamp(int preset) {
-        Clip c = e.clipAt(e.posUs);
-        if (c == null || c.photo) return;
-        if (c.durationUs < SpeedRamp.MIN_CLIP_US) {
-            Toast.makeText(e, "Часть слишком короткая для плавной скорости (нужно от 1,2 с)", Toast.LENGTH_LONG).show();
-            return;
-        }
-        e.player.pause();
-        Project.push();
-        float[] sp = SpeedRamp.plan(preset, c.speed, c.durationUs);
-        int at = Project.clips.indexOf(c);
-        long piece = Math.round(c.srcSpanUs() / (double) sp.length);
-        List<Clip> parts = new ArrayList<>();
-        Clip cur = c;
-        for (int k = 0; k < sp.length - 1; k++) {
-            Clip tail = cur.splitAt(Math.round(piece / (double) cur.speed));
-            parts.add(cur);
-            cur = tail;
-        }
-        parts.add(cur);
-        for (int k = 1; k < parts.size(); k++) Project.clips.add(at + k, parts.get(k));
-        for (int k = 0; k < parts.size(); k++) if (Math.abs(parts.get(k).speed - sp[k]) > 0.001f) parts.get(k).changeSpeed(sp[k]);
-        e.posUs = e.offsetOf(parts.get(0));
-        e.onClipsChanged();
-        e.showPanel("video");
-        Toast.makeText(e, SpeedRamp.NAMES[preset] + ": часть разделена на " + parts.size() + " кусков с плавной скоростью", Toast.LENGTH_LONG).show();
     }
 
     private View secondsSlider(String title, long maxUs, final java.util.function.LongSupplier get, final java.util.function.LongConsumer set) {
@@ -422,17 +362,4 @@ final class VideoPanel implements ActionBar.Host {
         dlg.show();
     }
 
-    private void setSpeed(float v) {
-        Clip c = e.clipAt(e.posUs);
-        if (c == null || c.photo || Math.abs(c.speed - v) < 0.01f) return;
-        e.player.pause();
-        Project.push();
-        long local = e.posUs - e.offsetOf(c);
-        double k = c.speed / (double) v;
-        c.changeSpeed(v);
-        e.posUs = e.offsetOf(c) + Math.min(c.durationUs - 1, Math.round(local * k));
-        e.onClipsChanged();
-        e.showPanel("video");
-        Toast.makeText(e, v < 1 ? "Замедление " + v + "×" : v > 1 ? "Ускорение " + v + "×" : "Обычная скорость", Toast.LENGTH_SHORT).show();
-    }
 }

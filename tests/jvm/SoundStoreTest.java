@@ -150,6 +150,22 @@ public class SoundStoreTest {
         boolean loops = true;
         for (int i = 0; i < 2 * RATE; i += 7) loops &= m[i * 2] == m[(i + 2 * RATE) * 2] && m[i * 2] == sample(10L * RATE + i);
         check(loops, "a trimmed track loops its own range");
+        // a curve: exact length, its own file, needed for preview even without processing; the pitch switch asks for another file
+        Clip cu = PreviewPlaybackTest.video("c", 0, 6_000_000, 1);
+        check(!SoundStore.ownSpeed(cu), "normal speed needs no file");
+        cu.changeCurve(SpeedCurve.PRESETS[1]);
+        java.util.List<Clip> one = java.util.Collections.singletonList(cu);
+        java.util.List<AudioItem> none = java.util.Collections.emptyList();
+        SoundStore cs = new SoundStore(java.nio.file.Files.createTempDirectory("cv").toFile(), 1L << 30, SoundStoreTest::decode);
+        SoundStore.Ready cr = cs.prepare(one, none, SoundStore.Need.PROCESSED, new Cancel(), null);
+        check(cr.complete && cr.of(cu).frames == SoundStore.frame(cu.durationUs), "curve: exact length");
+        check(cs.ready(one, none, SoundStore.Need.ALL).of(cu).file.equals(cr.of(cu).file), "preview and export use the same file");
+        String key = cs.key(one, none);
+        Project.keepPitch = false;
+        check(cs.ready(one, none, SoundStore.Need.PROCESSED).of(cu) == null && !cs.key(one, none).equals(key), "another pitch, another sound");
+        Project.keepPitch = true;
+        check(cs.ready(one, none, SoundStore.Need.RAW).of(cu).frames == SoundStore.frame(6_000_000), "raw sound has no curve");
+
         // raw sound for pause search ignores processing and speed
         SoundMix.Pcm p = st.prepare(Collections.singletonList(c), Collections.emptyList(), SoundStore.Need.RAW, new Cancel(), null).of(c);
         check(p.off == 0 && p.frames == 6 * RATE, "raw range in source time");

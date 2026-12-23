@@ -86,9 +86,9 @@ public class ActionsTest {
         Matcher h = Pattern.compile("setMinimumHeight\\(Ui\\.dp\\(e, (\\d+)\\)\\)").matcher(read("ActionBar.java"));
         check(h.find() && Integer.parseInt(h.group(1)) >= 48, "tiles are at least 48 dp high");
         // reached from inside another action or tab
-        check(read("VideoPanel.java").contains("showSpeedSheet(c.speed, this::showRampSheet") && read("VideoPanel.java").contains("e.pickVideo()"), "speed ramp and adding a part");
+        check(read("VideoPanel.java").contains("showPanel(\"speed\")") && read("OverlayPanel.java").contains("showSpeedSheet(o)") && read("VideoPanel.java").contains("e.pickVideo()"), "speed panel and adding a part");
         String ed = read("EditorActivity.java");
-        for (String p : new String[]{"videoPanel", "soundPanel", "overlayPanel", "stickerPanel", "titlePanel", "lookPanel", "maskPanel"}) check(ed.contains(p + ".build()"), p + " is opened");
+        for (String p : new String[]{"videoPanel", "soundPanel", "overlayPanel", "stickerPanel", "titlePanel", "lookPanel", "maskPanel", "speedPanel"}) check(ed.contains(p + ".build()"), p + " is opened");
         // the word "Ещё" is not used on buttons
         for (Act a : Act.values()) check(!a.label.contains("Ещё"), a + ": label");
         System.out.println("ActionsTest ok: " + ok);
