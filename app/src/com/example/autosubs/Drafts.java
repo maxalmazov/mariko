@@ -378,13 +378,26 @@ public final class Drafts {
         }
     }
 
+    /** Доступен ли ещё звуковой файл дорожки. */
+    interface AudioCheck { boolean readable(Uri u); }
+
     /**
      * Восстанавливает проект. Файлы, к которым доступ потерян, пропускаются; их список — в problems.
      * @return позиция на таймлайне
      */
     public static long restore(Context c, ClipLoader loader, StringBuilder problems) throws Exception {
         flush();
-        JSONObject r = new JSONObject(read(c));
+        return load(new JSONObject(read(c)), loader, u -> {
+            try (java.io.InputStream in = c.getContentResolver().openInputStream(u)) {
+                return in != null;
+            } catch (Throwable t) {
+                return false;
+            }
+        }, problems);
+    }
+
+    /** Разбор черновика без Android-окружения: файлы проверяют loader и audio. Проверяется тестом. */
+    static long load(JSONObject r, ClipLoader loader, AudioCheck audio, StringBuilder problems) throws Exception {
         curName = r.optString("name", "");
         if (curName.isEmpty()) curName = null;
         java.util.List<Clip> clips = new java.util.ArrayList<>();
@@ -467,10 +480,9 @@ public final class Drafts {
             a.filterPct = o.optInt("fp", 100);
             idMap.put(o.optInt("id", -1), a.id);
             a.cues = cuesFrom(o.optJSONArray("cues"));
-            try (java.io.InputStream in = c.getContentResolver().openInputStream(a.uri)) {
-                if (in == null) throw new IOException();
+            if (audio.readable(a.uri)) {
                 Project.audios.add(a);
-            } catch (Throwable t) {
+            } else {
                 problems.append(problems.length() > 0 ? ", " : "").append(a.name);
             }
         }
