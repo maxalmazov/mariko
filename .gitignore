@@ -8,3 +8,4 @@ build/
 *.env
 app/assets/model
 app/assets/gigaam
+/.deps
