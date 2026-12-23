@@ -58,6 +58,27 @@ public class DraftRoundTripTest {
     static final Set<String> CLIP_SKIP = new HashSet<>(Arrays.asList("id", "srcDurUs", "rawW", "rawH", "rot", "hasAudio", "pcm", "thumb", "name"));
     static final Set<String> AUDIO_SKIP = new HashSet<>(Arrays.asList("id", "pcm", "thumb", "thumbIn", "thumbBusy"));
 
+    /** Up to 4.9.19 ducking was one setting for the project: every music track gets it, voice and overlays do not. */
+    static void ducking(JSONObject was) throws Exception {
+        JSONObject old = new JSONObject(was.toString());
+        JSONArray au = old.getJSONArray("audios");
+        au.put(new JSONObject("{\"uri\":\"content://a/3\",\"id\":5,\"name\":\"v\",\"voice\":true,\"dur\":1000000}"));
+        au.put(new JSONObject("{\"uri\":\"content://a/4\",\"id\":6,\"name\":\"o\",\"video\":true,\"dur\":1000000}"));
+        au.put(new JSONObject("{\"uri\":\"content://a/5\",\"id\":7,\"name\":\"m2\",\"dur\":1000000}"));
+        old.put("duck", new JSONArray().put(22).put(120).put(350).put(3));
+        reload(old);
+        for (int i : new int[]{0, 3}) {
+            AudioItem m = Project.audios.get(i);
+            check(m.duckOn && m.duckPct == 22 && m.duckAttackMs == 120 && m.duckReleaseMs == 350 && m.duckSens == 100 && Ducking.preset(m) == 3, "music track " + i + " keeps the project's ducking");
+        }
+        check(!Project.audios.get(1).duckOn && !Project.audios.get(2).duckOn, "voice and overlay are never ducked");
+        reload(new JSONObject(Drafts.toJson(0)));
+        check(Project.audios.get(0).duckSens == 100 && Project.audios.get(0).duckOn && !Project.audios.get(1).duckOn, "and it is saved per track");
+        old.put("duck", new JSONArray().put(100).put(180).put(450).put(0));
+        reload(old);
+        check(!Project.audios.get(0).duckOn && Project.audios.get(0).duckPct == 45, "switched off stays off");
+    }
+
     /** A project made only of photos is saved and opened again; the photo loader gets the file. */
     static void photos() throws Exception {
         Project.clearAll();
@@ -99,6 +120,7 @@ public class DraftRoundTripTest {
 
         Project.subMode = TimedText.BOTH;
         Project.subLang = "deu";
+        Project.videoSound.eqLow = -4; Project.videoSound.eqMid = 3; Project.videoSound.eqHigh = 2; Project.videoSound.noise = 45;
         JSONObject saved = new JSONObject(Drafts.toJson(123));
         check(reload(saved) == 123, "position");
         Clip c2 = Project.clips.get(0);
@@ -106,6 +128,8 @@ public class DraftRoundTripTest {
         check(c2.cues.get(0).text.equals("раз \"два\"\nтри") && c2.cues.get(0).wordStartUs[2] == 600_000, "subtitle text and word times");
         same(a, Project.audios.get(0), AUDIO_SKIP, "audio");
         check(Project.subMode == TimedText.BOTH && Project.subLang.equals("deu"), "subtitle mode and language");
+        AudioItem vs = Project.videoSound;
+        check(vs.eqLow == -4 && vs.eqMid == 3 && vs.eqHigh == 2 && vs.noise == 45, "processing of the video sound");
         check(saved.optBoolean("burn", false), "older versions still see the subtitles");
         photos();
 
@@ -121,7 +145,8 @@ public class DraftRoundTripTest {
         check(oc.srcStartUs == 1_000_000 && oc.durationUs == 4_000_000 && oc.speed == 2f && !oc.hasAdj(), "old clip unchanged");
         AudioItem oa = Project.audios.get(0);
         check(oa.startUs == 500_000 && oa.durUs == 9_000_000 && oa.inUs == 0 && oa.loop && oa.volPct == 60, "old track unchanged");
-        check(Project.origVolPct == 80 && Project.duckPct == 100 && !Project.videoSound.hasKeys(), "old project settings");
+        check(Project.origVolPct == 80 && !oa.duckOn && !Project.videoSound.hasKeys() && Project.videoSound.noise == 0 && Project.videoSound.eqLow == 0, "old project settings");
+        ducking(old);
         old.put("burn", false);
         reload(old);
         check(Project.subMode == TimedText.NONE, "old draft: no subtitles");

@@ -504,9 +504,11 @@ public final class PlayerController {
 
     /** Включает и выключает дорожки в зависимости от положения линии. */
     /** Приглушение музыки под речь для предпросмотра; пересобирается при изменении проекта. */
-    private Ducking duck;
+    private final Map<Integer, Ducking> duck = new HashMap<>();
     public void refreshDucking() {
-        duck = Ducking.ofProject(total());
+        duck.clear();
+        List<long[]> speech = Ducking.speechOf(clips(), Project.audios, total());
+        for (AudioItem a : Project.audios) if (Ducking.applies(a)) duck.put(a.id, Ducking.of(a, speech));
         sound.refresh();
     }
 
@@ -526,12 +528,13 @@ public final class PlayerController {
             boolean ours = sound.plays(it);
             if (active && it.muteVideo) mute = true;
             if (ours) active = false;   // эту дорожку играет обработанный звук
-            boolean duckIt = duck != null && duck.active() && Ducking.applies(it);
+            Ducking dk = duck.get(it.id);
+            boolean duckIt = dk != null && dk.active();
             if (active && (it.fadeInUs > 0 || it.fadeOutUs > 0 || duckIt || it.hasKeys()) && !recMute) {
                 // та же огибающая, что в экспорте: громкость обновляется каждые ~33 мс
                 float g = Math.min(1f, it.volPct / 100f) * AudioItem.fadeGain(t - it.startUs, it.endUs(total) - it.startUs, it.fadeInUs, it.fadeOutUs);
                 if (it.hasKeys()) g *= AudioItem.keyGain(it.kfT, it.kfV, t - it.startUs);
-                if (duckIt) g *= duck.gain(t);
+                if (duckIt) g *= dk.gain(t);
                 try { ap.mp.setVolume(g, g); } catch (Exception ignored) { }
             }
             // MediaPlayer повторяет только весь файл, поэтому обрезанную дорожку возвращаем к началу отрезка сами

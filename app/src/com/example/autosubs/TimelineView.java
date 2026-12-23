@@ -633,7 +633,7 @@ public class TimelineView extends View {
             cv.save();
             cv.clipRect(r);
             if (showWave) drawWave(cv, Waveform.get(a.uri), r, x0, a.inUs, a.speed, a.loop ? a.durUs : 0, 0x66FFFFFF, false);
-            if (showBeats && Ducking.applies(a)) drawBeats(cv, a, r, x0, total);
+            if (showBeats && Ducking.music(a)) drawBeats(cv, a, r, x0, total);
             if (a.fadeInUs > 0 || a.fadeOutUs > 0) {   // появление/затухание — затемнённые клинья по краям
                 p.setColor(0x66000000);
                 fadePath.reset();
@@ -1316,7 +1316,7 @@ public class TimelineView extends View {
         if (!showBeats) return;
         long tot = total(), win = (long) (getWidth() / pxPerSec * 1e6f);
         for (AudioItem a : Project.audios) {
-            if (a == self || !Ducking.applies(a)) continue;
+            if (a == self || !Ducking.music(a)) continue;
             forBeats(a, tot, from - win, to + win, t -> {
                 if (tg.n > 20_000) return false;
                 tg.add(t);

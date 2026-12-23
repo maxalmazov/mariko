@@ -61,7 +61,7 @@ final class SoundMix {
         AudioItem a;
         long start, len, off, end;
         RandomAccessFile f;
-        boolean duck;
+        Ducking duck;
     }
 
     final long total;
@@ -70,7 +70,6 @@ final class SoundMix {
     private final float orig;
     private final long[] vkT;
     private final int[] vkV;
-    private final Ducking ducker;
     private float mute = 1f;
     private long next = -1;
     private byte[] raw = new byte[0];
@@ -104,6 +103,7 @@ final class SoundMix {
             prev = p;
         }
         total = SoundStore.frame(us);
+        List<long[]> speech = Ducking.speechOf(clips, audios, us);
         for (AudioItem x : audios) {
             Track t = new Track();
             t.a = x.copySound();
@@ -117,13 +117,12 @@ final class SoundMix {
                 if (s.frames > 0 && t.len - s.frames < RATE / 5) t.len = Math.min(t.len, s.frames);
             }
             t.end = x.loop ? Math.max(total, t.start + t.len) : t.start + t.len;
-            t.duck = Ducking.applies(x);
+            t.duck = Ducking.of(x, speech);
             tracks.add(t);
         }
         orig = origPct / 100f;
         vkT = sound.kfT.clone();
         vkV = sound.kfV.clone();
-        ducker = Ducking.of(clips, audios, us);
     }
 
     private boolean muted(long f) {
@@ -179,7 +178,7 @@ final class SoundMix {
         long ef = Math.min(total, t.end);
         if (ef <= pos || t.start >= pos + n) return;
         float vol = it.volPct / 100f, dg = 1f, kg = 1f;
-        boolean keys = it.hasKeys(), duck = t.duck && ducker.active();
+        boolean keys = it.hasKeys(), duck = t.duck.active();
         long f = Math.max(t.start, pos), b = Math.min(ef, pos + n);
         while (f < b) {
             long ip = (f - t.start) % t.len;
@@ -194,7 +193,7 @@ final class SoundMix {
                     g *= kg;
                 }
                 if (duck) {
-                    if ((k & 127) == 0) dg = ducker.gain(us(f + k));
+                    if ((k & 127) == 0) dg = t.duck.gain(us(f + k));
                     g *= dg;
                 }
                 int d = (int) (f + k - pos);

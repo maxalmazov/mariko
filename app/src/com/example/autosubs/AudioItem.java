@@ -101,6 +101,9 @@ public class AudioItem {
     public long thumbIn = -1;
     public boolean thumbBusy;
     public int fx = 0;             // обработка звука, см. AudioFx
+    /** Тише под речью (только музыка): уровень %, скорость опускания и возврата, чувствительность к паузам между словами 0..100. */
+    public boolean duckOn;
+    public int duckPct = 45, duckAttackMs = 180, duckReleaseMs = 450, duckSens = 50;
     /** Эквалайзер, дБ −12..12: низкие, средние, высокие. */
     public int eqLow, eqMid, eqHigh;
     /** Шумоподавление, 0..100 %. */
@@ -128,7 +131,7 @@ public class AudioItem {
         AudioItem a = new AudioItem();
         a.id = id;
         a.uri = uri; a.name = name; a.voice = voice; a.startUs = startUs; a.durUs = durUs;
-        a.volPct = volPct; a.muteVideo = muteVideo; a.loop = loop; a.pcm = pcm; a.subs = subs; a.fx = fx; a.eqLow = eqLow; a.eqMid = eqMid; a.eqHigh = eqHigh; a.noise = noise; a.video = video; a.inUs = inUs; a.fadeInUs = fadeInUs; a.fadeOutUs = fadeOutUs; a.kfT = kfT.clone(); a.kfV = kfV.clone(); a.keyOn = keyOn; a.keyColor = keyColor; a.keySim = keySim; a.keySmooth = keySmooth; a.feather = feather; a.srcDurUs = srcDurUs; a.filter = filter; a.filterPct = filterPct; a.speed = speed; a.cropL = cropL; a.cropT = cropT; a.cropR = cropR; a.cropB = cropB; a.thumb = thumb; a.thumbIn = thumbIn;
+        a.volPct = volPct; a.muteVideo = muteVideo; a.loop = loop; a.pcm = pcm; a.subs = subs; a.fx = fx; a.eqLow = eqLow; a.eqMid = eqMid; a.eqHigh = eqHigh; a.noise = noise; a.duckOn = duckOn; a.duckPct = duckPct; a.duckAttackMs = duckAttackMs; a.duckReleaseMs = duckReleaseMs; a.duckSens = duckSens; a.video = video; a.inUs = inUs; a.fadeInUs = fadeInUs; a.fadeOutUs = fadeOutUs; a.kfT = kfT.clone(); a.kfV = kfV.clone(); a.keyOn = keyOn; a.keyColor = keyColor; a.keySim = keySim; a.keySmooth = keySmooth; a.feather = feather; a.srcDurUs = srcDurUs; a.filter = filter; a.filterPct = filterPct; a.speed = speed; a.cropL = cropL; a.cropT = cropT; a.cropR = cropR; a.cropB = cropB; a.thumb = thumb; a.thumbIn = thumbIn;
         for (Cue q : cues) a.cues.add(q.copy());
         return a;
     }
@@ -145,7 +148,8 @@ public class AudioItem {
     /** Все изменяемые пользователем поля равны. */
     boolean same(AudioItem o) {
         return startUs == o.startUs && durUs == o.durUs && inUs == o.inUs && srcDurUs == o.srcDurUs && speed == o.speed && volPct == o.volPct
-                && muteVideo == o.muteVideo && loop == o.loop && subs == o.subs && fx == o.fx && eqLow == o.eqLow && eqMid == o.eqMid && eqHigh == o.eqHigh && noise == o.noise && fadeInUs == o.fadeInUs && fadeOutUs == o.fadeOutUs
+                && muteVideo == o.muteVideo && loop == o.loop && subs == o.subs && fx == o.fx && eqLow == o.eqLow && eqMid == o.eqMid && eqHigh == o.eqHigh && noise == o.noise
+                && duckOn == o.duckOn && duckPct == o.duckPct && duckAttackMs == o.duckAttackMs && duckReleaseMs == o.duckReleaseMs && duckSens == o.duckSens && fadeInUs == o.fadeInUs && fadeOutUs == o.fadeOutUs
                 && java.util.Arrays.equals(kfT, o.kfT) && java.util.Arrays.equals(kfV, o.kfV)
                 && keyOn == o.keyOn && keyColor == o.keyColor && keySim == o.keySim && keySmooth == o.keySmooth && feather == o.feather
                 && filter == o.filter && filterPct == o.filterPct && cropL == o.cropL && cropT == o.cropT && cropR == o.cropR && cropB == o.cropB
@@ -155,7 +159,7 @@ public class AudioItem {
     public void restore(AudioItem o) {
         // готовый звук годится, только если отрезок файла тот же
         if (o.pcm == null || inUs != o.inUs || durUs != o.durUs || speed != o.speed) pcm = null;
-        startUs = o.startUs; volPct = o.volPct; muteVideo = o.muteVideo; loop = o.loop; subs = o.subs; fx = o.fx; eqLow = o.eqLow; eqMid = o.eqMid; eqHigh = o.eqHigh; noise = o.noise; inUs = o.inUs; fadeInUs = o.fadeInUs; fadeOutUs = o.fadeOutUs; kfT = o.kfT.clone(); kfV = o.kfV.clone(); keyOn = o.keyOn; keyColor = o.keyColor; keySim = o.keySim; keySmooth = o.keySmooth; feather = o.feather; srcDurUs = o.srcDurUs; filter = o.filter; filterPct = o.filterPct; durUs = o.durUs; speed = o.speed; cropL = o.cropL; cropT = o.cropT; cropR = o.cropR; cropB = o.cropB;
+        startUs = o.startUs; volPct = o.volPct; muteVideo = o.muteVideo; loop = o.loop; subs = o.subs; fx = o.fx; eqLow = o.eqLow; eqMid = o.eqMid; eqHigh = o.eqHigh; noise = o.noise; duckOn = o.duckOn; duckPct = o.duckPct; duckAttackMs = o.duckAttackMs; duckReleaseMs = o.duckReleaseMs; duckSens = o.duckSens; inUs = o.inUs; fadeInUs = o.fadeInUs; fadeOutUs = o.fadeOutUs; kfT = o.kfT.clone(); kfV = o.kfV.clone(); keyOn = o.keyOn; keyColor = o.keyColor; keySim = o.keySim; keySmooth = o.keySmooth; feather = o.feather; srcDurUs = o.srcDurUs; filter = o.filter; filterPct = o.filterPct; durUs = o.durUs; speed = o.speed; cropL = o.cropL; cropT = o.cropT; cropR = o.cropR; cropB = o.cropB;
         cues = new ArrayList<>();
         for (Cue q : o.cues) cues.add(q.copy());
     }

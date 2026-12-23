@@ -50,36 +50,6 @@ final class SoundPanel {
             e.player.setVolumes(Project.origVolPct);
         }));
         buildVolumeKeys(col, Project.videoSound, "Точки громкости звука видео");
-        // приглушение музыки под речь: пресеты, дальше — тонкая настройка
-        e.exportTiles(col, "Музыка под речью", Ducking.PRESET_NAMES, new String[]{"как есть", "−3 дБ", "−7 дБ", "−13 дБ"}, Project.duckPreset, k -> {
-            int pct = Ducking.PRESET_LEVEL[k];
-            int at = k > 0 ? Ducking.PRESET_ATTACK_MS[k] : Project.duckAttackMs, rl = k > 0 ? Ducking.PRESET_RELEASE_MS[k] : Project.duckReleaseMs;
-            if (k == Project.duckPreset && pct == Project.duckPct && at == Project.duckAttackMs && rl == Project.duckReleaseMs) return;
-            Project.push();
-            Project.duckPreset = k;
-            Project.duckPct = pct;
-            Project.duckAttackMs = at;
-            Project.duckReleaseMs = rl;
-            e.updateUndoUi();
-            e.player.refreshDucking();
-            e.scheduleAutosave();
-            e.showPanel("sound");
-        });
-        if (Project.duckPreset > 0) {
-            col.addView(Ui.text(e, "Речь берётся из субтитров видео и дорожек голоса. Работает и в предпросмотре, и в готовом видео.", 11, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 6, 0, 0));
-            col.addView(e.projectSlider("Уровень музыки под речью", 5, 95, "%", () -> Project.duckPct, v -> {
-                Project.duckPct = v;
-                e.player.refreshDucking();
-            }), Ui.lp(e, -1, -2, 0, 4, 0, 0));
-            col.addView(e.projectSlider("Опускание перед речью", 50, 1000, " мс", () -> Project.duckAttackMs, v -> {
-                Project.duckAttackMs = v;
-                e.player.refreshDucking();
-            }), Ui.lp(e, -1, -2, 0, 2, 0, 0));
-            col.addView(e.projectSlider("Возврат после речи", 100, 2000, " мс", () -> Project.duckReleaseMs, v -> {
-                Project.duckReleaseMs = v;
-                e.player.refreshDucking();
-            }), Ui.lp(e, -1, -2, 0, 2, 0, 0));
-        }
         if (Project.hasVideoSound()) processing(col, Project.videoSound, "Обработка звука видео", Project.clips.get(0).fx, v -> {
             for (Clip c : Project.clips) c.fx = v;
         });
@@ -120,6 +90,7 @@ final class SoundPanel {
         });
         buildVolumeKeys(col, a);
         processing(col, a, "Обработка звука дорожки", a.fx, v -> a.fx = v);
+        if (Ducking.music(a)) ducking(col, a);
         col.addView(Ui.switchRow(e, "Выключать звук видео", "Пока играет эта дорожка", a.muteVideo, on -> {
             Project.push();
             a.muteVideo = on;
@@ -256,6 +227,47 @@ final class SoundPanel {
         return 0;
     }
 
+
+    // ---------------------------------------------------------------- тише под речью
+    private boolean duckOpen;
+
+    private void ducking(LinearLayout col, final AudioItem a) {
+        final int now = Ducking.preset(a);
+        e.exportTiles(col, "Тише под речью", Ducking.PRESET_NAMES, new String[]{"как есть", "−3 дБ", "−7 дБ", "−13 дБ"}, now, k -> {
+            if (k == now) return;
+            Project.push();
+            Ducking.setPreset(a, k);
+            duckChanged();
+        });
+        if (!a.duckOn) return;
+        col.addView(Ui.text(e, Ducking.speechOf(Project.clips, Project.audios, Project.total()).isEmpty()
+                ? "Речи пока нет: создайте субтитры или запишите голос. Без них громкость музыки не меняется."
+                : "Речь берётся из слов субтитров и дорожек голоса. У каждой музыкальной дорожки свои настройки.", 11, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 6, 0, 0));
+        col.addView(Ui.actionChip(e, duckOpen ? R.drawable.ic_up : R.drawable.ic_down, "Настроить приглушение", false, v -> {
+            duckOpen = !duckOpen;
+            e.showPanel("sound");
+        }), Ui.lp(e, -2, -2, 0, 6, 0, 0));
+        if (!duckOpen) return;
+        duckSlider(col, "Уровень музыки под речью", 5, 95, "%", () -> a.duckPct, v -> a.duckPct = v);
+        duckSlider(col, "Опускание перед речью", 50, 1000, " мс", () -> a.duckAttackMs, v -> a.duckAttackMs = v);
+        duckSlider(col, "Возврат после речи", 100, 2000, " мс", () -> a.duckReleaseMs, v -> a.duckReleaseMs = v);
+        duckSlider(col, "Чувствительность к речи", 0, 100, "%", () -> a.duckSens, v -> a.duckSens = v);
+        col.addView(Ui.text(e, "Чем выше чувствительность, тем более длинные паузы между словами музыка остаётся тихой.", 11, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 2, 0, 0));
+    }
+
+    private void duckSlider(LinearLayout col, String title, int min, int max, String unit, java.util.function.IntSupplier get, final Ui.IntCb set) {
+        col.addView(e.projectSlider(title, min, max, unit, get, v -> {
+            set.on(v);
+            e.player.refreshDucking();
+        }), Ui.lp(e, -1, -2, 0, 2, 0, 0));
+    }
+
+    private void duckChanged() {
+        e.updateUndoUi();
+        e.player.refreshDucking();
+        e.scheduleAutosave();
+        e.showPanel("sound");
+    }
 
     // ---------------------------------------------------------------- обработка
     /** «Точная настройка» эквалайзера открыта: остаётся открытой, пока панель пересобирается. */
