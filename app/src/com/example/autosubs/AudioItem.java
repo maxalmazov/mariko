@@ -97,6 +97,11 @@ public class AudioItem {
     public long srcDurUs = 0;      // полная длина исходного файла
     public int filter = 0;         // фильтр окошка, см. Filters
     public int filterPct = 100;
+    /** Коррекция цвета окошка, как у частей. */
+    public int[] adj = new int[Tone.SIZE];
+
+    boolean hasAdj() { for (int v : adj) if (v != 0) return true; return false; }
+
     public android.graphics.Bitmap thumb;   // кадр для дорожки видео-окошка (не сохраняется)
     public long thumbIn = -1;
     public boolean thumbBusy;
@@ -131,7 +136,7 @@ public class AudioItem {
         AudioItem a = new AudioItem();
         a.id = id;
         a.uri = uri; a.name = name; a.voice = voice; a.startUs = startUs; a.durUs = durUs;
-        a.volPct = volPct; a.muteVideo = muteVideo; a.loop = loop; a.pcm = pcm; a.subs = subs; a.fx = fx; a.eqLow = eqLow; a.eqMid = eqMid; a.eqHigh = eqHigh; a.noise = noise; a.duckOn = duckOn; a.duckPct = duckPct; a.duckAttackMs = duckAttackMs; a.duckReleaseMs = duckReleaseMs; a.duckSens = duckSens; a.video = video; a.inUs = inUs; a.fadeInUs = fadeInUs; a.fadeOutUs = fadeOutUs; a.kfT = kfT.clone(); a.kfV = kfV.clone(); a.keyOn = keyOn; a.keyColor = keyColor; a.keySim = keySim; a.keySmooth = keySmooth; a.feather = feather; a.srcDurUs = srcDurUs; a.filter = filter; a.filterPct = filterPct; a.speed = speed; a.cropL = cropL; a.cropT = cropT; a.cropR = cropR; a.cropB = cropB; a.thumb = thumb; a.thumbIn = thumbIn;
+        a.volPct = volPct; a.muteVideo = muteVideo; a.loop = loop; a.pcm = pcm; a.subs = subs; a.fx = fx; a.eqLow = eqLow; a.eqMid = eqMid; a.eqHigh = eqHigh; a.noise = noise; a.duckOn = duckOn; a.duckPct = duckPct; a.duckAttackMs = duckAttackMs; a.duckReleaseMs = duckReleaseMs; a.duckSens = duckSens; a.video = video; a.inUs = inUs; a.fadeInUs = fadeInUs; a.fadeOutUs = fadeOutUs; a.kfT = kfT.clone(); a.kfV = kfV.clone(); a.keyOn = keyOn; a.keyColor = keyColor; a.keySim = keySim; a.keySmooth = keySmooth; a.feather = feather; a.srcDurUs = srcDurUs; a.filter = filter; a.filterPct = filterPct; a.adj = adj.clone(); a.speed = speed; a.cropL = cropL; a.cropT = cropT; a.cropR = cropR; a.cropB = cropB; a.thumb = thumb; a.thumbIn = thumbIn;
         for (Cue q : cues) a.cues.add(q.copy());
         return a;
     }
@@ -152,14 +157,14 @@ public class AudioItem {
                 && duckOn == o.duckOn && duckPct == o.duckPct && duckAttackMs == o.duckAttackMs && duckReleaseMs == o.duckReleaseMs && duckSens == o.duckSens && fadeInUs == o.fadeInUs && fadeOutUs == o.fadeOutUs
                 && java.util.Arrays.equals(kfT, o.kfT) && java.util.Arrays.equals(kfV, o.kfV)
                 && keyOn == o.keyOn && keyColor == o.keyColor && keySim == o.keySim && keySmooth == o.keySmooth && feather == o.feather
-                && filter == o.filter && filterPct == o.filterPct && cropL == o.cropL && cropT == o.cropT && cropR == o.cropR && cropB == o.cropB
+                && filter == o.filter && filterPct == o.filterPct && java.util.Arrays.equals(adj, o.adj) && cropL == o.cropL && cropT == o.cropT && cropR == o.cropR && cropB == o.cropB
                 && Cue.same(cues, o.cues);
     }
 
     public void restore(AudioItem o) {
         // готовый звук годится, только если отрезок файла тот же
         if (o.pcm == null || inUs != o.inUs || durUs != o.durUs || speed != o.speed) pcm = null;
-        startUs = o.startUs; volPct = o.volPct; muteVideo = o.muteVideo; loop = o.loop; subs = o.subs; fx = o.fx; eqLow = o.eqLow; eqMid = o.eqMid; eqHigh = o.eqHigh; noise = o.noise; duckOn = o.duckOn; duckPct = o.duckPct; duckAttackMs = o.duckAttackMs; duckReleaseMs = o.duckReleaseMs; duckSens = o.duckSens; inUs = o.inUs; fadeInUs = o.fadeInUs; fadeOutUs = o.fadeOutUs; kfT = o.kfT.clone(); kfV = o.kfV.clone(); keyOn = o.keyOn; keyColor = o.keyColor; keySim = o.keySim; keySmooth = o.keySmooth; feather = o.feather; srcDurUs = o.srcDurUs; filter = o.filter; filterPct = o.filterPct; durUs = o.durUs; speed = o.speed; cropL = o.cropL; cropT = o.cropT; cropR = o.cropR; cropB = o.cropB;
+        startUs = o.startUs; volPct = o.volPct; muteVideo = o.muteVideo; loop = o.loop; subs = o.subs; fx = o.fx; eqLow = o.eqLow; eqMid = o.eqMid; eqHigh = o.eqHigh; noise = o.noise; duckOn = o.duckOn; duckPct = o.duckPct; duckAttackMs = o.duckAttackMs; duckReleaseMs = o.duckReleaseMs; duckSens = o.duckSens; inUs = o.inUs; fadeInUs = o.fadeInUs; fadeOutUs = o.fadeOutUs; kfT = o.kfT.clone(); kfV = o.kfV.clone(); keyOn = o.keyOn; keyColor = o.keyColor; keySim = o.keySim; keySmooth = o.keySmooth; feather = o.feather; srcDurUs = o.srcDurUs; filter = o.filter; filterPct = o.filterPct; adj = o.adj.clone(); durUs = o.durUs; speed = o.speed; cropL = o.cropL; cropT = o.cropT; cropR = o.cropR; cropB = o.cropB;
         cues = new ArrayList<>();
         for (Cue q : o.cues) cues.add(q.copy());
     }

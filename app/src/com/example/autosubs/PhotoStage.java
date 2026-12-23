@@ -16,7 +16,7 @@ import android.widget.Toast;
 
 /**
  * Фото в предпросмотре: слой над видео. Место и движение — из PhotoMotion, как в экспорте.
- * Обычные фильтры и коррекция рисуются матрицей цвета, стилизации — тем же шейдером, что в готовом видео.
+ * Обычные фильтры и коррекция рисуются матрицей цвета, остальное — тем же шейдером, что в готовом видео.
  */
 final class PhotoStage extends FrameLayout {
     private Clip clip;
@@ -79,9 +79,12 @@ final class PhotoStage extends FrameLayout {
         cv.restore();
     }
 
+    /** Матрицей цвета такой вид не нарисовать — нужен шейдер. */
+    static boolean needsGl(Clip c) { return (Filters.isStyle(c.filter) && c.filterPct > 0) || Tone.on(c.adj); }
+
     private void style() {
         Clip c = clip;
-        boolean want = Filters.isStyle(c.filter) && c.filterPct > 0 && !glFailed;
+        boolean want = needsGl(c) && !glFailed;
         if (want && glView == null) makeGl();
         if (glView != null) glView.setVisibility(want ? VISIBLE : INVISIBLE);
         if (!want || gl == null || getWidth() == 0) return;
@@ -90,8 +93,7 @@ final class PhotoStage extends FrameLayout {
         float[] p = new float[8];
         PhotoMotion.place(c, local, getWidth(), getHeight(), p);
         float[] s = PhotoMotion.styleSize(c.dispW(), c.dispH());
-        gl.setAdjust(c.adjMatrix());
-        gl.setParams(c.filter, c.filterPct, Math.round(s[0]), Math.round(s[1]));
+        gl.setLook(c, Math.round(s[0]), Math.round(s[1]));
         gl.setStill(b, p, getWidth(), getHeight());
     }
 
@@ -110,7 +112,7 @@ final class PhotoStage extends FrameLayout {
                         glFailed = true;
                         glView.setVisibility(INVISIBLE);
                         PerfMon.event("GL предпросмотр фото не запустился: " + e.getMessage());
-                        Toast.makeText(getContext(), "Предпросмотр стиля недоступен на этом телефоне, но в готовом видео стиль будет", Toast.LENGTH_LONG).show();
+                        Toast.makeText(getContext(), "Предпросмотр этого эффекта недоступен на этом телефоне, но в готовом видео он будет", Toast.LENGTH_LONG).show();
                     }
                 });
             }

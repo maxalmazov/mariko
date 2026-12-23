@@ -105,6 +105,7 @@ public class EditorActivity extends Activity {
     /** Обработанный звук для просмотра. */
     SoundPrep soundPrep;
     private final SoundPanel soundPanel = new SoundPanel(this);
+    private final LookPanel lookPanel = new LookPanel(this);
     final SpeechTools speech = new SpeechTools(this);
     private TextView soundNote;
     private StyleSettings style;
@@ -123,8 +124,6 @@ public class EditorActivity extends Activity {
     /** Открытый подраздел вкладки «Наложение»: null, "filter" или "motion". */
     private String ovSection = null;
     private boolean forceTop;
-    private int filterTab = 0;
-    private boolean filterAll = false;
     // запись голоса
     android.media.MediaRecorder recorder;
     private File recFile;
@@ -993,7 +992,7 @@ public class EditorActivity extends Activity {
         return t;
     }
 
-    private Clip clipAt(long us) {
+    Clip clipAt(long us) {
         long o = 0;
         for (Clip c : Project.clips) {
             o += c.durationUs;
@@ -1039,7 +1038,7 @@ public class EditorActivity extends Activity {
         if (!fromPlayer) player.seekGlobal(posUs);
         syncActive(false);
         // линия перешла на другую часть — панель показывает её скорость и громкость
-        if (!fromPlayer && "video".equals(panel) && c != null && c != shownClip) showPanel("video");
+        if (!fromPlayer && c != null && c != shownClip && ("video".equals(panel) || "filters".equals(panel))) showPanel(panel);
     }
 
     /** Видео под линией; если там фото — следующее видео: оно уже готовится под слоем с фото. */
@@ -1166,7 +1165,7 @@ public class EditorActivity extends Activity {
         syncActive(true);
         updatePlayUi();
         updateUndoUi();
-        if ("video".equals(panel)) showPanel("video");
+        if ("video".equals(panel) || "filters".equals(panel)) showPanel(panel);
     }
 
     private void chooseAspect() {
@@ -1270,6 +1269,7 @@ public class EditorActivity extends Activity {
         final int keepY = (!forceTop && curScroll != null && name.equals(curScrollPanel) && bottomHost.getChildCount() > 0) ? curScroll.getScrollY() : 0;
         forceTop = false;
         panel = name;
+        shownClip = clipAt(posUs);
         if (!"overlay".equals(name)) ovSection = null;
         cueEdit = null;
         bottomHost.removeAllViews();
@@ -1282,7 +1282,7 @@ public class EditorActivity extends Activity {
             case "stickers": title = "Стикеры"; content = buildStickersPanel(); break;
             case "text": title = "Текст"; content = buildTextPanel(); break;
             case "overlay": title = "Наложение"; content = buildOverlayPanel(); break;
-            case "filters": title = "Фильтры"; content = buildFiltersPanel(); break;
+            case "filters": title = "Фильтры"; content = lookPanel.build(); break;
             default: title = "Звук"; content = soundPanel.build(); break;
         }
         LinearLayout l = new LinearLayout(this);
@@ -1343,7 +1343,7 @@ public class EditorActivity extends Activity {
         return c == null ? -1 : Project.clips.indexOf(c);
     }
 
-    private Clip shownClip;   // часть, чьи параметры сейчас на вкладке «Видео»
+    private Clip shownClip;   // часть, чьи параметры сейчас в открытой панели
 
     private View buildVideoPanel() {
         LinearLayout col = new LinearLayout(this);
@@ -1355,7 +1355,6 @@ public class EditorActivity extends Activity {
             return col;
         }
         Clip cl = Project.clips.get(idx);
-        shownClip = cl;
         if (cl.photo) return buildPhotoPanel(col, cl, idx);
         String info = "Часть " + (idx + 1) + " из " + Project.clips.size() + " · " + Ui.fmtClock(cl.durationUs)
                 + " · " + cl.effW() + "×" + cl.effH() + (cl.hasCrop() ? " (кадр обрезан)" : "") + (cl.hasAudio ? "" : " · без звука");
@@ -2019,7 +2018,7 @@ public class EditorActivity extends Activity {
         updateStageStickers();
     }
 
-    private void updateStageStickers() {
+    void updateStageStickers() {
         Project.syncOverlays();
         List<Sticker> act = new ArrayList<>();
         for (Sticker st : Project.stickers) if (posUs >= st.startUs && posUs < st.endUs) act.add(st);
@@ -2615,9 +2614,9 @@ public class EditorActivity extends Activity {
                 showPanel("overlay");
                 showOverlayMore(a);
             }));
-            hd.addView(Ui.text(this, "filter".equals(ovSection) ? "Фильтр окошка" : "Движение окошка", 17, Ui.TEXT, true), new LinearLayout.LayoutParams(0, -2, 1));
+            hd.addView(Ui.text(this, "filter".equals(ovSection) ? "Фильтр окошка" : "adjust".equals(ovSection) ? "Коррекция окошка" : "Движение окошка", 17, Ui.TEXT, true), new LinearLayout.LayoutParams(0, -2, 1));
             col.addView(hd);
-            if ("filter".equals(ovSection)) addOverlayFilter(col, a); else addMotionSection(col, st);
+            if ("filter".equals(ovSection)) lookPanel.windowFilters(col, a); else if ("adjust".equals(ovSection)) lookPanel.windowAdjust(col, a); else addMotionSection(col, st);
             return col;
         }
         col.addView(Ui.text(this, "На видео с " + Ui.fmtHund(a.startUs) + " до " + Ui.fmtHund(a.startUs + a.durUs) + " (длина " + Ui.fmtHund(a.durUs) + "). Края обрезаются на дорожке таймлайна, двигать целиком — удержанием.", 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 2, 0, 6));
@@ -2778,52 +2777,18 @@ public class EditorActivity extends Activity {
     }
 
     private void showOverlayMore(final AudioItem a) {
-        final String[] names = {"Фильтры", "Скорость", "Кадр", "Движение"};
-        final String[] subs = {a.filter == 0 ? "Без фильтра" : Filters.name(a.filter), "Сейчас " + spd(a.speed), a.hasCrop() ? "Кадр изменён" : "Обрезать края окошка", "Влёт, всплытие, ключи"};
-        final int[] ics = {R.drawable.ic_filter, R.drawable.ic_speed, R.drawable.ic_crop, R.drawable.ic_forward};
+        final String[] names = {"Фильтры", "Скорость", "Кадр", "Коррекция", "Движение"};
+        final String[] subs = {a.filter == 0 ? "Без фильтра" : Filters.name(a.filter), "Сейчас " + spd(a.speed), a.hasCrop() ? "Кадр изменён" : "Обрезать края окошка", a.hasAdj() ? "Цвет изменён" : "Яркость, контраст, света и тени", "Влёт, всплытие, ключи"};
+        final int[] ics = {R.drawable.ic_filter, R.drawable.ic_speed, R.drawable.ic_crop, R.drawable.ic_style, R.drawable.ic_forward};
         Ui.sheet(this, "Окошко", ics, names, subs, null, -1, i -> {
             switch (i) {
                 case 0: ovSection = "filter"; forceTop = true; showPanel("overlay"); break;
                 case 1: showSpeedSheet(a.speed, k -> setOverlaySpeed(a, SPEEDS[k])); break;
                 case 2: showOverlayCrop(a); break;
+                case 3: ovSection = "adjust"; forceTop = true; showPanel("overlay"); break;
                 default: ovSection = "motion"; forceTop = true; showPanel("overlay");
             }
         }, true);
-    }
-
-    private void addOverlayFilter(LinearLayout col, final AudioItem a) {
-        final int tw = Ui.dp(this, 64);
-        col.addView(Ui.text(this, "Цвет", 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 4, 0, 6));
-        List<View> t1 = new ArrayList<>();
-        for (int i = 0; i < Filters.COLOR_NAMES.length; i++) {
-            final int id = i;
-            t1.add(filterCell(a.thumb, id, null, a.filter == id, tw, v -> setOverlayFilter(a, id)));
-        }
-        col.addView(Ui.grid(this, 4, t1));
-        col.addView(Ui.text(this, "Стилизация", 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 12, 0, 6));
-        List<View> t2 = new ArrayList<>();
-        for (final int id : Filters.STYLIZED_IDS) {
-            t2.add(filterCell(null, id, Filters.STYLE_ICONS[id - Filters.STYLE_BASE], a.filter == id, tw, v -> setOverlayFilter(a, id)));
-        }
-        col.addView(Ui.grid(this, 4, t2));
-        if (a.filter != 0) {
-            col.addView(Ui.slider(this, "Сила фильтра", 0, 100, a.filterPct, "%", v -> {
-                a.filterPct = v;
-                updateStageStickers();
-            }), Ui.lp(this, -1, -2, 0, 4, 0, 0));
-        }
-        if (Filters.isStyle(a.filter)) {
-            col.addView(Ui.text(this, "Комикс и эскиз видны только в готовом видео, в предпросмотре окошко без них.", 11, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 4, 0, 0));
-        }
-    }
-
-    private void setOverlayFilter(AudioItem a, int id) {
-        Project.push();
-        a.filter = id;
-        if (id != 0 && a.filterPct <= 0) a.filterPct = 100;
-        updateUndoUi();
-        updateStageStickers();
-        showPanel("overlay");
     }
 
     private void setOverlaySpeed(AudioItem a, float sp) {
@@ -3009,141 +2974,13 @@ public class EditorActivity extends Activity {
         updateStageStickers();
     }
 
-    // ------------------------------------------------------------------ Фильтры
-    private void setFilter(int id) {
-        Clip c = clipAt(posUs);
-        if (c == null) return;
-        Project.push();
-        for (Clip o : Project.clips) {
-            if (o == c || filterAll) {
-                if (o.filter != id) o.filterPct = 100;
-                o.filter = id;
-            }
-        }
-        updateUndoUi();
-        timeline.invalidate();
-        lastFilterKey = -1;
+    /** Фильтр, коррекция или маска изменились: обновить кадр. */
+    void lookChanged() {
+        lastFilterKey = Integer.MIN_VALUE;
         applyFilterPreview();
-        showPanel("filters");
-    }
-
-    /** Отмена для ползунков коррекции: одно состояние на одно открытие вкладки. */
-    private boolean adjPushed;
-    private static final String[] ADJ_NAMES = {"Яркость", "Контраст", "Насыщенность", "Температура", "Оттенок"};
-
-    private void buildAdjustSection(LinearLayout col, final Clip c) {
-        if (Project.clips.size() > 1) {
-            col.addView(Ui.switchRow(this, "Для всех частей", "Коррекция применяется ко всему видео", filterAll, v -> { filterAll = v; showPanel("filters"); }), Ui.lp(this, -1, -2, 0, 8, 0, 0));
-        }
-        for (int i = 0; i < ADJ_NAMES.length; i++) {
-            final int k = i;
-            col.addView(Ui.slider(this, ADJ_NAMES[i], -100, 100, c.adj[i], "", v -> {
-                if (!adjPushed) { Project.push(); adjPushed = true; }
-                for (Clip o : Project.clips) if (o == c || filterAll) o.adj[k] = v;
-                lastFilterKey = Integer.MIN_VALUE;
-                applyFilterPreview();
-                scheduleAutosave();
-            }), Ui.lp(this, -1, -2, 0, i == 0 ? 8 : 2, 0, 0));
-        }
-        if (c.hasAdj()) {
-            col.addView(Ui.actionChip(this, R.drawable.ic_undo, "Сбросить коррекцию", false, v -> {
-                Project.push();
-                for (Clip o : Project.clips) if (o == c || filterAll) java.util.Arrays.fill(o.adj, 0);
-                lastFilterKey = Integer.MIN_VALUE;
-                applyFilterPreview();
-                scheduleAutosave();
-                showPanel("filters");
-            }), Ui.lp(this, -2, -2, 0, 8, 0, 0));
-        }
-        col.addView(Ui.text(this, "Применяется после фильтра — одинаково в превью и в готовом видео.", 11, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 6, 0, 0));
-    }
-
-    private View buildFiltersPanel() {
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        final Clip c = clipAt(posUs);
-        if (c == null) {
-            col.addView(Ui.text(this, "Сначала добавьте видео.", 14, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 6, 0, 8));
-            return col;
-        }
-        col.addView(Ui.segmented(this, new String[]{"Цвет", "Стилизация", "Коррекция"}, filterTab, k -> { filterTab = k; showPanel("filters"); }));
-        adjPushed = false;
-        if (filterTab == 2) {
-            buildAdjustSection(col, c);
-            return col;
-        }
-        if (Project.clips.size() > 1) {
-            col.addView(Ui.switchRow(this, "Для всех частей", "Фильтр применяется ко всему видео", filterAll, v -> { filterAll = v; showPanel("filters"); }), Ui.lp(this, -1, -2, 0, 8, 0, 0));
-        }
-        LinearLayout row = new LinearLayout(this);
-        int tw = Ui.dp(this, 62);
-        if (filterTab == 0) {
-            for (int i = 0; i < Filters.COLOR_NAMES.length; i++) {
-                final int id = i;
-                row.addView(filterCell(c, id, null, c.filter == id), Ui.lp(this, tw + Ui.dp(this, 6), -2, 0, 8, 4, 0));
-            }
-        } else {
-            for (final int id : Filters.STYLIZED_IDS) {
-                row.addView(filterCell(c, id, Filters.STYLE_ICONS[id - Filters.STYLE_BASE], c.filter == id), Ui.lp(this, tw + Ui.dp(this, 6), -2, 0, 8, 4, 0));
-            }
-        }
-        col.addView(Ui.hscroll(this, row));
-        if (c.filter != 0) {
-            col.addView(Ui.slider(this, "Сила фильтра", 0, 100, c.filterPct, "%", v -> {
-                for (Clip o : Project.clips) if (o == c || (filterAll && o.filter == c.filter)) o.filterPct = v;
-                lastFilterKey = -1;
-                applyFilterPreview();
-            }), Ui.lp(this, -1, -2, 0, 6, 0, 0));
-        }
-        if (filterTab == 1) {
-            col.addView(Ui.text(this, "Стили рисует сам телефон (не нейросеть): без интернета, но на слабых телефонах экспорт медленнее.", 11, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 6, 0, 0));
-        }
-        return col;
-    }
-
-    private View filterCell(Clip c, final int id, String emoji, boolean sel) {
-        return filterCell(c.thumb, id, emoji, sel, Ui.dp(this, 58), v -> setFilter(id));
-    }
-
-    /** Плитка фильтра с маленьким превью (кадр с наложенным цветовым фильтром или значок стиля). */
-    private View filterCell(Bitmap thumbBmp, final int id, String emoji, boolean sel, int tw, View.OnClickListener click) {
-        LinearLayout cell = new LinearLayout(this);
-        cell.setOrientation(LinearLayout.VERTICAL);
-        cell.setGravity(Gravity.CENTER_HORIZONTAL);
-        cell.setOnClickListener(click);
-        View thumb;
-        if (emoji != null) {
-            TextView t = new TextView(this);
-            t.setText(emoji);
-            t.setTextSize(26);
-            t.setGravity(Gravity.CENTER);
-            t.setBackground(Ui.round(this, sel ? Ui.ACCENT : Ui.SURFACE2, 14));
-            thumb = t;
-        } else {
-            ImageView iv = new ImageView(this);
-            iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            if (thumbBmp != null) {
-                Bitmap src = thumbBmp;
-                int s = Math.min(src.getWidth(), src.getHeight());
-                Bitmap out = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888);
-                android.graphics.Canvas cv = new android.graphics.Canvas(out);
-                android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG);
-                p.setColorFilter(new android.graphics.ColorMatrixColorFilter(new android.graphics.ColorMatrix(Filters.matrix(id))));
-                cv.drawBitmap(src, new android.graphics.Rect((src.getWidth() - s) / 2, (src.getHeight() - s) / 2, (src.getWidth() + s) / 2, (src.getHeight() + s) / 2),
-                        new android.graphics.Rect(0, 0, 96, 96), p);
-                iv.setImageBitmap(out);
-            }
-            iv.setBackground(Ui.round(this, sel ? Ui.ACCENT : Ui.SURFACE2, 14));
-            iv.setPadding(sel ? 4 : 0, sel ? 4 : 0, sel ? 4 : 0, sel ? 4 : 0);
-            iv.setClipToOutline(true);
-            thumb = iv;
-        }
-        cell.addView(thumb, new LinearLayout.LayoutParams(tw, tw));
-        TextView lab = Ui.text(this, Filters.name(id), 11, sel ? Ui.TEXT : Ui.TEXT2, sel);
-        lab.setSingleLine(true);
-        lab.setGravity(Gravity.CENTER);
-        cell.addView(lab, Ui.lp(this, -2, -2, 0, 3, 0, 0));
-        return cell;
+        updateStageStickers();
+        timeline.invalidate();
+        scheduleAutosave();
     }
 
     // ---- предпросмотр фильтров
@@ -3151,13 +2988,14 @@ public class EditorActivity extends Activity {
         stage.ph.refresh();
         Clip c = videoAt(posUs);
         if (c == null || stageST == null) return;
-        boolean wantGl = Filters.isStyle(c.filter) && c.filterPct > 0 && !glFailed;
+        boolean wantGl = false;
+        // если шейдер нужен хоть одной части, через него идёт всё видео: на стыке частей окно не переключается
+        if (!glFailed) for (Clip o : Project.clips) if (!o.photo && PhotoStage.needsGl(o)) wantGl = true;
         if (glReleasing) return;   // предыдущий GL ещё отпускает окно: решим заново, когда он закончит
         if (wantGl && glPrev == null) startGl();
         else if (!wantGl && glPrev != null) stopGl();
         if (glPrev != null) {
-            glPrev.setAdjust(c.adjMatrix());
-            glPrev.setParams(c.filter, c.filterPct, c.dispW(), c.dispH());
+            glPrev.setLook(c, c.dispW(), c.dispH());
             return;
         }
         int key = (c.filter == 0 || Filters.isStyle(c.filter) ? 0 : c.filter * 1000 + c.filterPct) * 31 + java.util.Arrays.hashCode(c.adj);
@@ -3193,7 +3031,9 @@ public class EditorActivity extends Activity {
                 if (glPrev != g || isDestroyed()) return;   // устаревший запуск
                 player.setSurface(in);
                 Clip c = videoAt(posUs);
-                if (c != null) g.setParams(c.filter, c.filterPct, c.dispW(), c.dispH());
+                if (c != null) g.setLook(c, c.dispW(), c.dispH());
+                ui.removeCallbacks(redrawFrame);
+                ui.postDelayed(redrawFrame, 60);   // на паузе плеер сам кадр не пришлёт
             }
             @Override public void onError(Exception e) {
                 if (glPrev != g || isDestroyed()) return;
@@ -3201,7 +3041,7 @@ public class EditorActivity extends Activity {
                 glPrev = null;
                 PerfMon.event("GL предпросмотр не запустился: " + e.getMessage());
                 if (surface != null) player.setSurface(surface);
-                Toast.makeText(EditorActivity.this, "Предпросмотр стиля недоступен на этом телефоне, но в готовом видео стиль будет", Toast.LENGTH_LONG).show();
+                Toast.makeText(EditorActivity.this, "Предпросмотр этого эффекта недоступен на этом телефоне, но в готовом видео он будет", Toast.LENGTH_LONG).show();
             }
         });
     }

@@ -218,6 +218,13 @@ public final class Drafts {
         return r;
     }
 
+    /** До 4.9.21 чисел было пять, а у окошек коррекции не было: недостающие — ноль. */
+    private static int[] adjFrom(JSONArray q) {
+        int[] a = new int[Tone.SIZE];
+        if (q != null) for (int i = 0; i < Math.min(a.length, q.length()); i++) a[i] = Math.max(-100, Math.min(100, q.optInt(i)));
+        return a;
+    }
+
     private static int[] eq(AudioItem a) { return new int[]{a.eqLow, a.eqMid, a.eqHigh, a.noise}; }
 
     /** В старых черновиках эквалайзера и шумоподавления нет: звук остаётся как был. */
@@ -304,7 +311,7 @@ public final class Drafts {
         root.put("clips", cl);
         JSONArray au = new JSONArray();
         for (AudioItem a : sn.audios) {
-            au.put(new JSONObject().put("uri", String.valueOf(a.uri)).put("id", a.id).put("video", a.video).put("in", a.inUs).put("src", a.srcDurUs).put("spd", a.speed).put("cl", a.cropL).put("ct", a.cropT).put("cr", a.cropR).put("cb", a.cropB).put("flt", a.filter).put("fp", a.filterPct).put("name", a.name).put("voice", a.voice)
+            au.put(new JSONObject().put("uri", String.valueOf(a.uri)).put("id", a.id).put("video", a.video).put("in", a.inUs).put("src", a.srcDurUs).put("spd", a.speed).put("cl", a.cropL).put("ct", a.cropT).put("cr", a.cropR).put("cb", a.cropB).put("flt", a.filter).put("fp", a.filterPct).put("adj", adjJson(a.adj)).put("name", a.name).put("voice", a.voice)
                     .put("start", a.startUs).put("dur", a.durUs).put("vol", a.volPct).put("mute", a.muteVideo)
                     .put("loop", a.loop).put("subs", a.subs).put("fx", a.fx).put("eq", adjJson(eq(a))).put("dk", adjJson(new int[]{a.duckOn ? 1 : 0, a.duckPct, a.duckAttackMs, a.duckReleaseMs, a.duckSens})).put("fin", a.fadeInUs).put("fout", a.fadeOutUs).put("kt", longsJson(a.kfT)).put("kv", adjJson(a.kfV)).put("key", new JSONArray().put(a.keyOn ? 1 : 0).put(a.keyColor).put(a.keySim).put(a.keySmooth)).put("feather", a.feather).put("cues", cuesJson(a.cues)));
         }
@@ -484,7 +491,7 @@ public final class Drafts {
                 k.fx = o.optInt("fx");
                 k.volPct = Math.max(0, Math.min(100, o.optInt("vol", 100)));   // в старых черновиках нет
                 JSONArray adjA = o.optJSONArray("adj");   // в старых черновиках коррекции нет
-                if (adjA != null) for (int q = 0; q < Math.min(5, adjA.length()); q++) k.adj[q] = adjA.optInt(q);
+                k.adj = adjFrom(adjA);
                 JSONArray cr = o.optJSONArray("crop");
                 if (cr != null && cr.length() == 4) k.setCrop((float) cr.getDouble(0), (float) cr.getDouble(1), (float) cr.getDouble(2), (float) cr.getDouble(3));
                 k.cues = cuesFrom(o.optJSONArray("cues"));
@@ -548,6 +555,7 @@ public final class Drafts {
             if (!a.video && a.srcDurUs <= 0) a.srcDurUs = a.durUs;   // раньше дорожки не обрезались: длина дорожки — длина файла
             a.filter = o.optInt("flt");
             a.filterPct = o.optInt("fp", 100);
+            a.adj = adjFrom(o.optJSONArray("adj"));
             idMap.put(o.optInt("id", -1), a.id);
             a.cues = cuesFrom(o.optJSONArray("cues"));
             if (audio.readable(a.uri)) {

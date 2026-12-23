@@ -27,8 +27,8 @@ public class Clip {
     public float speed = 1f;        // 0.25..4: длина отрезка на таймлайне = длина в файле / speed
     public int filter = 0;          // см. Filters
     public int filterPct = 100;     // сила фильтра, %
-    /** Цветокоррекция: яркость, контраст, насыщенность, температура, оттенок (−100..100). */
-    public int[] adj = new int[5];
+    /** Цветокоррекция: яркость, контраст, насыщенность, температура, оттенок, светлые, тени (−100..100). */
+    public int[] adj = new int[Tone.SIZE];
 
     public boolean hasAdj() { for (int v : adj) if (v != 0) return true; return false; }
 

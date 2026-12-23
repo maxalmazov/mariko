@@ -80,7 +80,8 @@ public final class VideoExporter {
     private EGLSurface eglSurf = EGL14.EGL_NO_SURFACE;
     /** Шейдер кадра: один для видео (текстура декодера), второй такой же для фото (обычная текстура). */
     private static final class Shader {
-        final int kind, prog, mvp, texM, pos, tex, samp, cm, off, am, ao, str, style, texel, aspect, blur;
+        final int kind, prog, mvp, texM, pos, tex, samp, aspect;
+        final LookUniforms look;
 
         Shader(int kind, String frag) {
             this.kind = kind;
@@ -90,21 +91,15 @@ public final class VideoExporter {
             samp = GLES20.glGetUniformLocation(prog, "sTex");
             pos = GLES20.glGetAttribLocation(prog, "aPos");
             tex = GLES20.glGetAttribLocation(prog, "aTex");
-            cm = GLES20.glGetUniformLocation(prog, "uCM");
-            off = GLES20.glGetUniformLocation(prog, "uOff");
-            am = GLES20.glGetUniformLocation(prog, "uAM");
-            ao = GLES20.glGetUniformLocation(prog, "uAO");
-            str = GLES20.glGetUniformLocation(prog, "uStrength");
-            style = GLES20.glGetUniformLocation(prog, "uStyle");
-            texel = GLES20.glGetUniformLocation(prog, "uTexel");
             aspect = GLES20.glGetUniformLocation(prog, "uAspect");
-            blur = GLES20.glGetUniformLocation(prog, "uBlur");
+            look = new LookUniforms(prog);
         }
     }
 
     private Shader forVideo, forPhoto;
     private int sProg, sPos, sTex, sSamp, sAlpha;
-    private int pProg, pMvp, pTexM, pPos, pTex, pSamp, pAlpha, pShape, pSize, pCM, pOff, pAM, pAO, pFeather, pKeyOn, pKey, pKeySim, pKeySm, pStr, pStyle, pTexel, pAspect, pBlur, pRawHalf, pRotCS, pCenter, pHalf, pS;
+    private int pProg, pMvp, pTexM, pPos, pTex, pSamp, pAlpha, pShape, pFeather, pKeyOn, pKey, pKeySim, pKeySm, pAspect, pRawHalf, pRotCS, pCenter, pHalf, pS;
+    private LookUniforms pLook;
     private final java.util.HashMap<Integer, Ovl> ovls = new java.util.HashMap<>();
     private final java.util.HashSet<Integer> ovlFailed = new java.util.HashSet<>();
     private final int[] solidTex = new int[2];
@@ -515,18 +510,9 @@ public final class VideoExporter {
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
         GLES20.glBindTexture(sh.kind, srcTex);
         GLES20.glUniform1i(sh.samp, 0);
-        float[] cm = Filters.matrix(Filters.isStyle(clip.filter) ? 0 : clip.filter);
-        GLES20.glUniformMatrix4fv(sh.cm, 1, false, Filters.glMat4(cm), 0);
-        GLES20.glUniform4fv(sh.off, 1, Filters.glOffset(cm), 0);
-        GLES20.glUniform1f(sh.str, clip.filter == 0 ? 0f : clip.filterPct / 100f);
-        float[] am = clip.adjMatrix();   // цветокоррекция части — после фильтра, как в предпросмотре
-        GLES20.glUniformMatrix4fv(sh.am, 1, false, Filters.glMat4(am), 0);
-        GLES20.glUniform4fv(sh.ao, 1, Filters.glOffset(am), 0);
-        GLES20.glUniform1i(sh.style, Filters.isStyle(clip.filter) ? Filters.styleIndex(clip.filter) : 0);
         float[] px = clip.photo ? PhotoMotion.styleSize(clip.dispW(), clip.dispH()) : new float[]{Math.max(1, clip.rawW), Math.max(1, clip.rawH)};
-        GLES20.glUniform2f(sh.texel, 1f / px[0], 1f / px[1]);
+        sh.look.set(clip.filter, clip.filterPct, clip.adj, px[0], px[1]);
         GLES20.glUniform1f(sh.aspect, W / (float) H);
-        GLES20.glUniform1f(sh.blur, Filters.blurPx(Filters.isStyle(clip.filter) ? Filters.styleIndex(clip.filter) : 0, Math.round(Math.max(px[0], px[1]))));
         GLES20.glEnableVertexAttribArray(sh.pos);
         GLES20.glVertexAttribPointer(sh.pos, 2, GLES20.GL_FLOAT, false, 8, quadPos);
         GLES20.glEnableVertexAttribArray(sh.tex);
@@ -788,18 +774,8 @@ public final class VideoExporter {
         GLES20.glUniform2f(pKey, Keying.cb(kr, kg, kb), Keying.cr(kr, kg, kb));
         GLES20.glUniform1f(pKeySim, Keying.sim(a.keySim));
         GLES20.glUniform1f(pKeySm, Keying.smooth(a.keySmooth));
-        float[] cm = Filters.matrix(Filters.isStyle(a.filter) ? 0 : a.filter);
-        float[] idm = Filters.identity();   // у окошек коррекции пока нет: единичная матрица
-        GLES20.glUniformMatrix4fv(pAM, 1, false, Filters.glMat4(idm), 0);
-        GLES20.glUniform4fv(pAO, 1, Filters.glOffset(idm), 0);
-        GLES20.glUniformMatrix4fv(pCM, 1, false, Filters.glMat4(cm), 0);
-        GLES20.glUniform4fv(pOff, 1, Filters.glOffset(cm), 0);
-        GLES20.glUniform1f(pStr, a.filter == 0 ? 0f : a.filterPct / 100f);
-        int sty = Filters.isStyle(a.filter) ? Filters.styleIndex(a.filter) : 0;
-        GLES20.glUniform1i(pStyle, sty);
-        GLES20.glUniform2f(pTexel, 1f / Math.max(1, o.rawW), 1f / Math.max(1, o.rawH));
+        pLook.set(a.filter, a.filterPct, a.adj, o.rawW, o.rawH);
         GLES20.glUniform1f(pAspect, W / (float) H);
-        GLES20.glUniform1f(pBlur, Filters.blurPx(sty, Math.max(o.rawW, o.rawH)));
         GLES20.glEnableVertexAttribArray(pPos);
         GLES20.glVertexAttribPointer(pPos, 2, GLES20.GL_FLOAT, false, 8, quadPos);
         GLES20.glEnableVertexAttribArray(pTex);
@@ -1045,15 +1021,8 @@ public final class VideoExporter {
         pKey = GLES20.glGetUniformLocation(pProg, "uKey");
         pKeySim = GLES20.glGetUniformLocation(pProg, "uKeySim");
         pKeySm = GLES20.glGetUniformLocation(pProg, "uKeySm");
-        pCM = GLES20.glGetUniformLocation(pProg, "uCM");
-        pOff = GLES20.glGetUniformLocation(pProg, "uOff");
-        pAM = GLES20.glGetUniformLocation(pProg, "uAM");
-        pAO = GLES20.glGetUniformLocation(pProg, "uAO");
-        pStr = GLES20.glGetUniformLocation(pProg, "uStrength");
-        pStyle = GLES20.glGetUniformLocation(pProg, "uStyle");
-        pTexel = GLES20.glGetUniformLocation(pProg, "uTexel");
+        pLook = new LookUniforms(pProg);
         pAspect = GLES20.glGetUniformLocation(pProg, "uAspect");
-        pBlur = GLES20.glGetUniformLocation(pProg, "uBlur");
         pPos = GLES20.glGetAttribLocation(pProg, "aPos");
         pTex = GLES20.glGetAttribLocation(pProg, "aTex");
 

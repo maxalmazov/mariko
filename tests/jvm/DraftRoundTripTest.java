@@ -105,7 +105,7 @@ public class DraftRoundTripTest {
         c.name = "clip";
         touch(c, CLIP_SKIP);
         c.volPct = 37;
-        c.adj = new int[]{1, -2, 3, -4, 5};
+        c.adj = new int[]{1, -2, 3, -4, 5, 60, -70};
         c.cues.add(new Cue(0, 1_000_000, "раз \"два\"\nтри"));
         c.cues.get(0).wordStartUs = new long[]{0, 300_000, 600_000};
         Project.clips.add(c);
@@ -115,6 +115,7 @@ public class DraftRoundTripTest {
         a.durUs = 5_000_000;
         touch(a, AUDIO_SKIP);
         a.setKey(1_000_000, 40, 1000);
+        a.adj = new int[]{-7, 6, -5, 4, -3, 20, 10};
         Project.audios.add(a);
         same(a, a.copy(), new HashSet<>(Arrays.asList("cues")), "copy");
 
@@ -143,6 +144,10 @@ public class DraftRoundTripTest {
         check(!oc.photo, "old parts are videos");
         check(oc.volPct == 100, "old parts play at full volume");
         check(oc.srcStartUs == 1_000_000 && oc.durationUs == 4_000_000 && oc.speed == 2f && !oc.hasAdj(), "old clip unchanged");
+        check(oc.adj.length == Tone.SIZE && !Project.audios.get(0).hasAdj(), "old drafts have no highlights, shadows or window correction");
+        old.getJSONArray("clips").getJSONObject(0).put("adj", new JSONArray().put(10).put(20).put(30).put(40).put(50));
+        reload(old);
+        check(Arrays.equals(Project.clips.get(0).adj, new int[]{10, 20, 30, 40, 50, 0, 0}), "five old values keep their places");
         AudioItem oa = Project.audios.get(0);
         check(oa.startUs == 500_000 && oa.durUs == 9_000_000 && oa.inUs == 0 && oa.loop && oa.volPct == 60, "old track unchanged");
         check(Project.origVolPct == 80 && !oa.duckOn && !Project.videoSound.hasKeys() && Project.videoSound.noise == 0 && Project.videoSound.eqLow == 0, "old project settings");
