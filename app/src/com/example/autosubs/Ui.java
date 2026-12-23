@@ -327,6 +327,10 @@ final class Ui {
 
     /** Ползунок со своим форматом значения (например, секунды). Возвращает контейнер; SeekBar — через getTag(). */
     static View sliderFmt(Context c, String title, int min, int max, int val, Fmt fmt, IntCb cb) {
+        return sliderFmt(c, title, min, max, val, fmt, null, null, cb);
+    }
+
+    static View sliderFmt(Context c, String title, int min, int max, int val, Fmt fmt, Runnable onStart, Runnable onStop, IntCb cb) {
         LinearLayout l = new LinearLayout(c);
         l.setOrientation(LinearLayout.VERTICAL);
         LinearLayout head = new LinearLayout(c);
@@ -345,10 +349,15 @@ final class Ui {
         sb.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar s, int p, boolean user) {
                 v.setText(fmt.f(min + p));
-                if (user) cb.on(min + p);
+                if (!user) return;
+                boolean single = !touching;   // клавиатура и TalkBack: каждый шаг — отдельное движение
+                if (single && onStart != null) onStart.run();
+                cb.on(min + p);
+                if (single && onStop != null) onStop.run();
             }
-            @Override public void onStartTrackingTouch(SeekBar s) { }
-            @Override public void onStopTrackingTouch(SeekBar s) { }
+            private boolean touching;
+            @Override public void onStartTrackingTouch(SeekBar s) { touching = true; if (onStart != null) onStart.run(); }
+            @Override public void onStopTrackingTouch(SeekBar s) { touching = false; if (onStop != null) onStop.run(); }
         });
         l.addView(head);
         l.addView(sb, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));

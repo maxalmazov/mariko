@@ -123,7 +123,9 @@ public final class Project {
         Clip c;
         long srcStart, dur;
         float l, t, r, b, speed;
-        int filter, filterPct, trans, fx, volPct;
+        int filter, filterPct, trans, fx, volPct, photoMotion;
+        boolean photo, photoFill;
+        long motion, motionOff;
         int[] adj;
         long transUs;
         List<Cue> cues;
@@ -162,6 +164,7 @@ public final class Project {
             st.dur = c.durationUs;
             st.l = c.cropL; st.t = c.cropT; st.r = c.cropR; st.b = c.cropB;
             st.adj = c.adj.clone();
+            st.photo = c.photo; st.photoFill = c.photoFill; st.photoMotion = c.photoMotion; st.motion = c.motionUs; st.motionOff = c.motionOffUs;
             st.speed = c.speed; st.filter = c.filter; st.filterPct = c.filterPct; st.trans = c.trans; st.transUs = c.transUs; st.fx = c.fx; st.volPct = c.volPct;
             st.cues = new ArrayList<>();
             for (Cue q : c.cues) st.cues.add(q.copy());
@@ -228,6 +231,7 @@ public final class Project {
             State a = x.states.get(i), b = y.states.get(i);
             if (a.c != b.c || a.srcStart != b.srcStart || a.dur != b.dur || a.l != b.l || a.t != b.t || a.r != b.r || a.b != b.b || a.speed != b.speed
                     || a.filter != b.filter || a.filterPct != b.filterPct || a.trans != b.trans || a.fx != b.fx || a.volPct != b.volPct || a.transUs != b.transUs
+                    || a.photo != b.photo || a.photoFill != b.photoFill || a.photoMotion != b.photoMotion || a.motion != b.motion || a.motionOff != b.motionOff
                     || !Arrays.equals(a.adj, b.adj) || !Cue.same(a.cues, b.cues)) return false;
         }
         for (int i = 0; i < x.audios.size(); i++) if (!x.audios.get(i).same(y.audios.get(i))) return false;
@@ -244,6 +248,7 @@ public final class Project {
             c.srcStartUs = st.srcStart;
             c.durationUs = st.dur;
             c.adj = st.adj.clone();
+            c.photo = st.photo; c.photoFill = st.photoFill; c.photoMotion = st.photoMotion; c.motionUs = st.motion; c.motionOffUs = st.motionOff;
             c.speed = st.speed; c.filter = st.filter; c.filterPct = st.filterPct; c.trans = st.trans; c.transUs = st.transUs; c.fx = st.fx; c.volPct = st.volPct;
             c.setCrop(st.l, st.t, st.r, st.b);
             c.cues = st.cues;
@@ -287,6 +292,22 @@ public final class Project {
         Runnable oc = onChange;
         if (oc != null) oc.run();
         return true;
+    }
+
+    /** Файлы фото открытого проекта и всех шагов отмены: удалять их нельзя. Только с главного потока. */
+    static java.util.Set<String> photoFiles() {
+        java.util.Set<String> out = new java.util.HashSet<>();
+        for (Clip c : clips) addPhoto(out, c);
+        List<Snap> all = new ArrayList<>(undo);
+        all.addAll(redo);
+        if (gestureUndo != null) all.addAll(gestureUndo);
+        if (gestureRedo != null) all.addAll(gestureRedo);
+        for (Snap s : all) for (State st : s.states) addPhoto(out, st.c);
+        return out;
+    }
+
+    private static void addPhoto(java.util.Set<String> out, Clip c) {
+        if (c.photo && c.uri != null) out.add(String.valueOf(c.uri).substring(String.valueOf(c.uri).lastIndexOf('/') + 1));
     }
 
     public static void clearUndo() { undo.clear(); redo.clear(); beginGesture(); }

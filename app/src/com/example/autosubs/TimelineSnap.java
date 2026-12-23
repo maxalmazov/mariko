@@ -64,11 +64,13 @@ final class TimelineSnap {
 
     /** Допустимый сдвиг начала части: в пределах файла и не короче 0,3 с. */
     static long trimClipStart(Clip c, long d) {
+        if (c.photo) return Math.max(Math.min(0, c.durationUs - PhotoMotion.MAX_US), Math.min(Math.max(0, c.durationUs - PhotoMotion.MIN_US), d));
         return Math.max(-Math.round(c.srcStartUs / (double) c.speed), Math.min(Math.max(0, c.durationUs - TrackTrim.MIN_US), d));
     }
 
     /** Допустимая длина части при обрезке справа. */
     static long trimClipEnd(Clip c, long dur) {
+        if (c.photo) return Math.max(PhotoMotion.MIN_US, Math.min(dur, PhotoMotion.MAX_US));
         return Math.max(TrackTrim.MIN_US, Math.min(dur, Math.round((c.srcDurUs - c.srcStartUs) / (double) c.speed)));
     }
 

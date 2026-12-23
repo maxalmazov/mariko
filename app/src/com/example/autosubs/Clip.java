@@ -37,6 +37,12 @@ public class Clip {
     public long transUs = 500000L;  // длина перехода
     public int fx = 0;              // обработка звука при экспорте, см. AudioFx
     public int volPct = 100;        // громкость звука части, 0..100 % от общей громкости видео
+    /** Фото вместо видео: uri — файл картинки, скорости и звука нет. См. PhotoMotion. */
+    public boolean photo;
+    public boolean photoFill = true;    // заполнить кадр; false — фото целиком
+    public int photoMotion = PhotoMotion.ZOOM_IN;
+    public long motionUs = 0;           // длина движения, 0 — на всю часть
+    public long motionOffUs = 0;        // сколько движения уже прошло к началу части
     // кадрирование: доли кадра (с учётом поворота), 0..1
     public float cropL = 0f, cropT = 0f, cropR = 1f, cropB = 1f;
 
@@ -76,6 +82,7 @@ public class Clip {
         n.thumb = thumb;
         n.setCrop(cropL, cropT, cropR, cropB);
         n.speed = speed; n.filter = filter; n.filterPct = filterPct; n.adj = adj.clone(); n.fx = fx; n.transUs = transUs; n.volPct = volPct;
+        n.photo = photo; n.photoFill = photoFill; n.photoMotion = photoMotion; n.motionUs = motionUs; n.motionOffUs = motionOffUs;
         return n;
     }
 
@@ -105,6 +112,7 @@ public class Clip {
         }
         cues = head;
         n.cues = tail;
+        if (photo) PhotoMotion.onSplit(this, n, localUs, durationUs);
         durationUs = localUs;
         dropPcm();
         return n;
@@ -112,6 +120,7 @@ public class Clip {
 
     /** Меняет скорость; отрезок файла остаётся тем же, поэтому длина и субтитры пересчитываются. */
     public void changeSpeed(float ns) {
+        if (photo) return;   // у фото нет скорости, его длина задаётся прямо
         ns = Math.max(0.25f, Math.min(4f, ns));
         double k = speed / (double) ns;
         durationUs = Math.round(durationUs * k);
@@ -129,6 +138,7 @@ public class Clip {
         long shift = Math.round((newSrcStartUs - srcStartUs) / (double) speed);
         srcStartUs = newSrcStartUs;
         durationUs = newDurUs;
+        if (photo) PhotoMotion.onTrim(this, shift);
         if (shift != 0) for (Cue q : cues) q.shift(-shift);
         for (int i = cues.size() - 1; i >= 0; i--) {
             Cue q = cues.get(i);
