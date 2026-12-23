@@ -21,6 +21,7 @@ public class MediaPlayer {
     public String uri;
     public float speed = 1f;
     public boolean prepared, playing;
+    public float volume = 1f;
     long baseUs, fromUs, readyAt = -1, seekAt = -1, seekTo;
     OnPreparedListener onPrepared;
     OnSeekCompleteListener onSeek;
@@ -43,7 +44,7 @@ public class MediaPlayer {
     public void release() { reset(); ALL.remove(this); }
     public void setDataSource(Context c, Uri u) { uri = u.toString(); }
     public void setSurface(android.view.Surface s) { }
-    public void setVolume(float l, float r) { }
+    public void setVolume(float l, float r) { volume = l; }
     public void setLooping(boolean on) { }
     public void prepareAsync() { opened++; readyAt = nowUs + 300_000; }
     public void start() { need(); if (!playing) { playing = true; fromUs = nowUs; } }

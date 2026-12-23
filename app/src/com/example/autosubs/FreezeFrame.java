@@ -26,6 +26,7 @@ final class FreezeFrame {
         n.filter = of.filter;
         n.filterPct = of.filterPct;
         n.adj = of.adj.clone();
+        n.fx = of.fx;   // звука у кадра нет, но настройка звука видео читается с первой части
         return n;
     }
 

@@ -10,8 +10,6 @@ final class WaveData {
 
     /** levels[0] — исходные корзины по 10 мс, levels[k] — по 10 мс × 4^k. */
     final byte[][] levels;
-    /** Доли музыки в исходном файле, мкс (считаются в фоне после построения). */
-    volatile long[] beats = new long[0];
 
     WaveData(byte[] base) {
         int n = 1;

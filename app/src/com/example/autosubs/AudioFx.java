@@ -9,7 +9,11 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 
-/** Обработка звука при экспорте: чистка голоса, выравнивание громкости, тембр. PCM 44.1 кГц стерео s16le. Без зависимостей от Android. */
+/**
+ * Обработка звука: чистка голоса, выравнивание громкости, тембр. PCM 44.1 кГц стерео s16le. Без зависимостей от Android.
+ * Исходный файл обрабатывается целиком (SoundStore), поэтому на разрезах частей фильтры и уровень не начинаются заново.
+ * Тем же результатом пользуются просмотр, проверка 480p и экспорт.
+ */
 public final class AudioFx {
     private AudioFx() {}
 
@@ -42,6 +46,15 @@ public final class AudioFx {
             return shelf(f, gDb, true);
         }
 
+        /** Полоса вокруг частоты f. */
+        static Bi peak(double f, double gDb, double q) {
+            Bi o = new Bi();
+            double A = Math.pow(10, gDb / 40), w = 2 * Math.PI * f / SR, c = Math.cos(w), al = Math.sin(w) / (2 * q), a0 = 1 + al / A;
+            o.b0 = (1 + al * A) / a0; o.b1 = -2 * c / a0; o.b2 = (1 - al * A) / a0;
+            o.a1 = -2 * c / a0; o.a2 = (1 - al / A) / a0;
+            return o;
+        }
+
         private static Bi shelf(double f, double gDb, boolean high) {
             Bi o = new Bi();
             double A = Math.pow(10, gDb / 40), w = 2 * Math.PI * f / SR, c = Math.cos(w), s = Math.sin(w);
@@ -60,8 +73,9 @@ public final class AudioFx {
     }
 
     /** Обрабатывает файл целиком: сначала измеряем громкость речи, потом применяем фильтры, шумовые ворота и усиление. */
-    public static void apply(File in, File out, int fx) throws IOException {
-        if (fx <= 0) throw new IllegalArgumentException("fx");
+    static void apply(File in, File out, SoundFx set, Cancel cancel, SoundStore.Part part) throws IOException {
+        final int fx = set.preset;
+        if (set.neutral()) throw new IllegalArgumentException("fx");
         long frames = in.length() / 4;
         // проход 1: громкость «живых» 20-мс кусочков
         final int win = 882;
@@ -70,6 +84,7 @@ public final class AudioFx {
         byte[] b = new byte[win * 4];
         try (DataInputStream di = new DataInputStream(new BufferedInputStream(new FileInputStream(in), 1 << 16))) {
             for (int i = 0; i < n; i++) {
+                if ((i & 511) == 0) cancel.check();
                 try { di.readFully(b); } catch (java.io.EOFException e) { n = i; break; }
                 double sum = 0;
                 for (int k = 0; k < win; k++) {
@@ -85,7 +100,7 @@ public final class AudioFx {
         double gate = Math.min(loud - 25.0, floor + 10.0);   // ниже этого уровня — шум между словами
         // целевая громкость «речи» около −18 дБ (по 90-му процентилю уровня 20-мс окон), ограничение усиления
         double gainDb = (fx == 1 || fx == 2) ? Math.max(-6.0, Math.min(18.0, -17.0 - loud)) : Math.max(-3.0, Math.min(8.0, -17.0 - loud));
-        double gain = Math.pow(10, gainDb / 20);
+        double gain = fx > 0 ? Math.pow(10, gainDb / 20) : 1;
 
         Bi[] hp = new Bi[2], eq = new Bi[2];
         for (int c = 0; c < 2; c++) {
@@ -94,15 +109,25 @@ public final class AudioFx {
             if (fx == 4) eq[c] = Bi.highshelf(4000, 5);
         }
         boolean useGate = fx == 1;
+        Bi[][] tone = {set.eq(), set.eq()};
+        final boolean extra = tone[0].length > 0;
+        // шумоподавление: ворота, порог которых сам следит за уровнем фона
+        final boolean denoise = set.noise > 0;
+        final double depth = Math.pow(10, -24.0 * set.noise / 100 / 20);
+        final double nAtk = Math.exp(-1 / (0.005 * SR)), nRel = Math.exp(-1 / (0.25 * SR)), nGate = Math.exp(-1 / (0.03 * SR));
+        final double up = Math.exp(-1 / (5.0 * SR)), down = Math.exp(-1 / (0.05 * SR));
+        double nEnv = 0, nGain = 1, noise = noiseStart(s) * gain;
         double env = 0, g = 1;
         final double atk = Math.exp(-1.0 / (0.005 * SR)), rel = Math.exp(-1.0 / (0.15 * SR));
         double gateLin = Math.pow(10, gate / 20.0) * 1.0;
         try (DataInputStream di = new DataInputStream(new BufferedInputStream(new FileInputStream(in), 1 << 16));
              OutputStream os = new BufferedOutputStream(new FileOutputStream(out), 1 << 16)) {
             byte[] ob = new byte[8192 * 4];
+            long done = 0;
             while (true) {
+                cancel.check();
                 int got = 0;
-                while (got < b.length * 0 + ob.length) {
+                while (got < ob.length) {
                     int r = di.read(ob, got, ob.length - got);
                     if (r < 0) break;
                     got += r;
@@ -120,14 +145,41 @@ public final class AudioFx {
                         g += (target - g) * (target < g ? 0.002 : 0.0006);
                         l *= g; r *= g;
                     }
-                    l = soft(l * gain); r = soft(r * gain);
+                    l *= gain; r *= gain;
+                    if (fx > 0) { l = soft(l); r = soft(r); }   // готовый набор звучит ровно как раньше, остальное — после него
+                    if (extra) {
+                        for (Bi q : tone[0]) l = q.p(l);
+                        for (Bi q : tone[1]) r = q.p(r);
+                        l = soft(l); r = soft(r);
+                    }
+                    if (denoise) {
+                        double lvl = Math.max(Math.abs(l), Math.abs(r));
+                        nEnv = lvl > nEnv ? nAtk * nEnv + (1 - nAtk) * lvl : nRel * nEnv + (1 - nRel) * lvl;
+                        // фон быстро опускается к тихому и медленно растёт, только пока звук рядом с ним: громкое шумом не станет
+                        if (nEnv < noise) noise = Math.max(1e-5, down * noise + (1 - down) * nEnv);
+                        else if (nEnv < noise * 4) noise = up * noise + (1 - up) * nEnv;
+                        nGain = nGate * nGain + (1 - nGate) * (nEnv > noise * 3 ? 1 : depth);
+                        l *= nGain; r *= nGain;
+                    }
                     int il = (int) Math.round(l * 32767), ir = (int) Math.round(r * 32767);
                     ob[f * 4] = (byte) il; ob[f * 4 + 1] = (byte) (il >> 8);
                     ob[f * 4 + 2] = (byte) ir; ob[f * 4 + 3] = (byte) (ir >> 8);
                 }
                 os.write(ob, 0, got);
+                done += got / 4;
+                if (part != null) part.on(done / (float) Math.max(1, frames));
             }
         }
+    }
+
+    /**
+     * С какого уровня начинать следить за фоном. Если в записи есть и тихие, и громкие места, фон — это тихие.
+     * Если звук ровный (музыка, гул мотора на всю запись), решить нельзя: берём очень тихий уровень и ничего не глушим.
+     */
+    static double noiseStart(float[] sorted) {
+        float quiet = sorted[(int) (sorted.length * 0.10)], loud = sorted[(int) (sorted.length * 0.90)];
+        if (loud - quiet < 12) return 0.001;
+        return Math.max(1e-5, Math.min(0.05, Math.pow(10, (quiet + 9) / 20)));   // +9 дБ: пики шума выше среднего уровня
     }
 
     /** Мягкое ограничение: громкие пики не трещат. */

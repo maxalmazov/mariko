@@ -249,6 +249,38 @@ for Android; their projects are not migrated.
   `PreviewPlaybackTest` plays video-photo-video on a fake `MediaPlayer` with opening and seek delays.
   The photo shader and matrices were also rendered in WebGL and compared with a reference crop.
 
+### Phase 3 of iOS parity: sound and speech (4.9.20)
+- **Preview of processing: the choice.** (a) A processed file played by a second `MediaPlayer`: start and seek
+  times are unknown, drift cannot be measured, and volume maths would be written twice. (b) An own mixer fed from
+  PCM into `AudioTrack`: sample counts give the exact place that is heard, seeks are file reads, and the export's
+  mixer can be reused. Both need the same disk space. (b) was chosen.
+- **One engine.** `SoundStore` decodes each source once, as one continuous range over all its parts (rounded to
+  30 s), and `AudioFx` processes that range. Order: preset, equalizer, noise reduction, then cutting, then speed,
+  then mixing. `SoundMix` mixes parts and tracks for the export, the 480p check and preview.
+  A recording cut into 40 parts gives the same samples as the whole; joins that continue the recording are not faded.
+- **Preview.** `PreviewSound` has two `LanePlayer`s, one for the video sound and one for tracks, so music goes on
+  while the video seeks. A lane compares what is heard with the picture on every screen refresh. When the median of
+  five readings is off by more than 20 ms it moves with a 10 ms crossfade. The start delay of the output is measured
+  and used at the next start. Without processing nothing of this runs and `MediaPlayer` plays as before.
+- `PreviewSound` compares the parts and tracks with the ones the sound was prepared for; after any edit it falls
+  back to the original until `SoundPrep` is ready. A new setting cancels the old job.
+- **Cache:** `PcmCache`, `cache/sound`, a quarter of the free space between 0.3 and 2 GB. The oldest unused files
+  go first; the export keeps its files open, so removal cannot break it.
+- **Equalizer and noise reduction** (`SoundFx`, `AudioFx`): bands and gate numbers as on iOS. The gate starts from
+  the measured quiet level when the recording has both quiet and loud places; iOS starts from a fixed very low level
+  and does not catch louder noise.
+- **Ducking** (`Ducking`): per track, by words. Sensitivity: gap = 0.05 + 0.6 s. Old drafts: see the release notes.
+- **Beats** (`Beats`, `BeatStore`): port of `BeatDetector` with a fractional period, no beats in silence around the
+  music, and a missing beat placed on the grid. Files are `files/wave/beats2_*`.
+- **Cuts** (`CutPlan`, `Transcript`, `Guide`, `CutReview`, `SpeechTools`): each piece keeps its own words, and only
+  accepted pieces drop them. Pause levels are measured once, so the length slider is instant.
+- **Sound check** (`SoundLevels`, `SoundCheck`): thresholds as on iOS. "Even loudness" also lowers the loud parts of
+  one recording, because the preset sets one gain for the whole recording.
+- **Differences from iOS:** a word is toggled by a tap and a range is selected by holding the last word (iOS selects
+  a range with the second tap); a cut can be previewed with the video visible; overlay sound has no processing.
+- Tests: `SoundStoreTest`, `SoundFxTest`, `PreviewSoundTest`, `DuckingTest`, `BeatsTest`, `CutPlanTest`,
+  `SoundCheckTest`, `UndoRedoTest`, `DraftRoundTripTest`.
+
 ## 4. Acceptance status
 
 | Increment | Builds | JVM tests | Undo/redo | Saved/restored | Device-tested |
@@ -273,6 +305,11 @@ for Android; their projects are not migrated.
 | Freeze frame | yes | insertion only | yes | yes | **no** |
 | HEVC, presets | yes | yes (decisions) | n/a | prefs | **no** |
 | Subtitle modes | yes | yes, plus the bundled FFmpeg on Linux | yes | yes | **no** |
+| Processing in preview | yes | yes (fake player and output) | n/a | cache | **no** |
+| Equalizer, noise reduction, ducking per track | yes | yes | yes | yes | **no** |
+| Beat grid | yes | yes, synthetic | n/a | cache | **no** |
+| Reviewing cuts, transcript | yes | logic only | yes | n/a | **no** |
+| Sound check | yes | yes, synthetic | yes | n/a | **no** |
 
 UI strings are Russian, matching the rest of the app; there is no resource-based localisation yet.
 
@@ -283,9 +320,8 @@ Each item keeps the spec rules: incremental, undo, saved in drafts, same in prev
 JVM tests for the pure logic, no heavy work on the UI thread, user guide updated.
 
 ### P1 — audio and timing
-- [ ] **Voice enhancement / noise reduction.** Spectral noise reduction learned from a quiet
-  stretch, de-esser, a 3–5 band EQ with presets (voice, podcast, phone, warm). Today only the
-  simple «Обработка звука» filters exist, applied at export.
+- [ ] **Voice enhancement:** spectral noise reduction learned from a quiet stretch, and a de-esser.
+  Today noise reduction is a gate.
 - [ ] **Custom speed curve.** Draw the curve with points instead of four presets; continuous
   time remap (not baked pieces) in preview, export video timing and variable-rate WSOLA audio;
   show a ramp as one part on the timeline.
@@ -306,20 +342,14 @@ JVM tests for the pure logic, no heavy work on the UI thread, user guide updated
   and warp in export; preview of the result on a short range.
 
 ### P3 — speech tools
-- [ ] **Voice-quality analysis:** hints from the waveform data — too quiet, clipping, noisy
-  background, long silence at start/end — with one-tap fixes (gain, limiter, trim, noise
-  reduction once it exists).
-- [ ] **Review pauses and fillers one by one:** list or timeline stepping with play, keep / cut
-  per item, instead of cutting all found ranges at once.
-- [ ] Transcript editing: play the selection before cutting; range selection across clips;
-  restore cut words from the transcript view.
+- [ ] Restore cut words from the transcript view.
+- [ ] Speech recognition still decodes every part separately; it could read from `SoundStore`.
 
 ### Follow-ups on done increments
 - [ ] Waveform disk cache has no size limit or cleanup.
 - [ ] Timeline has three fixed sizes; continuous height by dragging the grip.
 - [ ] Preview fades and volume points are stepped every ~33 ms (MediaPlayer volume).
 - [ ] Volume points cannot exceed 100 %; consider a gain stage for preview.
-- [ ] Beats are simple onset detection; add tempo tracking.
 - [ ] Speed ramps show as several parts; group them on the timeline.
 
 - [ ] Text titles: entry/exit animations like iOS (fade, rise, pop with length).

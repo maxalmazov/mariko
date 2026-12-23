@@ -41,6 +41,7 @@ public class UndoRedoTest {
         gestures();
         styleHistory();
         photoHistory();
+        processingHistory();
         System.out.println("UndoRedoTest ok: " + ok);
     }
 
@@ -125,14 +126,42 @@ public class UndoRedoTest {
         check(Project.subMode == TimedText.BURNED && Project.subLang.equals("rus"), "a new project starts with burned-in subtitles");
     }
 
+    static final AudioItem MUSIC = new AudioItem();
+
     static void sound(int vol, int pct, int attack, int release, int preset) {
         Project.origVolPct = vol;
-        Project.duckPct = pct; Project.duckAttackMs = attack; Project.duckReleaseMs = release; Project.duckPreset = preset;
+        MUSIC.duckOn = preset > 0; MUSIC.duckPct = pct; MUSIC.duckAttackMs = attack; MUSIC.duckReleaseMs = release; MUSIC.duckSens = 50 + preset;
+        if (!Project.audios.contains(MUSIC)) Project.audios.add(MUSIC);
     }
 
     static boolean soundIs(int vol, int pct, int attack, int release, int preset) {
-        return Project.origVolPct == vol && Project.duckPct == pct && Project.duckAttackMs == attack
-                && Project.duckReleaseMs == release && Project.duckPreset == preset;
+        return Project.origVolPct == vol && MUSIC.duckPct == pct && MUSIC.duckAttackMs == attack
+                && MUSIC.duckReleaseMs == release && MUSIC.duckOn == preset > 0 && MUSIC.duckSens == 50 + preset;
+    }
+
+    static void processing(int low, int mid, int high, int noise) {
+        AudioItem v = Project.videoSound;
+        v.eqLow = low; v.eqMid = mid; v.eqHigh = high; v.noise = noise;
+    }
+
+    /** Equalizer and noise reduction of the video sound and of a track. */
+    static void processingHistory() {
+        Project.clearAll();
+        AudioItem v = Project.videoSound, t = new AudioItem();
+        Project.audios.add(t);
+        Project.push();
+        processing(-4, 3, 2, 60);
+        t.eqLow = 5; t.noise = 35;
+        check(Project.pop() && v.eqLow == 0 && v.eqMid == 0 && v.eqHigh == 0 && v.noise == 0 && t.eqLow == 0 && t.noise == 0, "processing undone");
+        check(Project.redo() && v.eqLow == -4 && v.eqMid == 3 && v.eqHigh == 2 && v.noise == 60 && t.eqLow == 5 && t.noise == 35, "processing redone");
+        Project.clearUndo();
+        Project.beginGesture();
+        Project.gestureStep(); v.noise = 65;
+        Project.gestureStep(); v.noise = 60;
+        Project.endGesture();
+        check(!Project.canUndo(), "a slider put back adds no step");
+        Project.clearAll();
+        check(v.eqLow == 0 && v.noise == 0, "a new project has no processing");
     }
 
     /** Original video volume and music ducking. */

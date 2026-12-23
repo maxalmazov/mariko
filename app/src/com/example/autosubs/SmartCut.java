@@ -1,9 +1,6 @@
 package com.example.autosubs;
 
-import java.io.DataInputStream;
-import java.io.BufferedInputStream;
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -62,32 +59,14 @@ public final class SmartCut {
      * @param keepUs     сколько тишины оставить с каждой стороны, чтобы речь не звучала обрубленно
      */
     public static List<Range> findPauses(File pcm, long frames, long minPauseUs, long keepUs) throws IOException {
+        if (pcm == null || !pcm.exists() || frames <= 0) return new ArrayList<>();
+        return findPauses(SoundLevels.read(pcm, 0, frames, new Cancel()).db, frames * 1000000L / 44100L, minPauseUs, keepUs);
+    }
+
+    /** То же по готовым уровням (окна по 20 мс); lenUs — длина звука. */
+    static List<Range> findPauses(float[] db, long lenUs, long minPauseUs, long keepUs) {
         List<Range> out = new ArrayList<>();
-        if (pcm == null || !pcm.exists() || frames <= 0) return out;
-        final int win = 882;   // 20 мс
-        int n = (int) Math.min(frames / win, 1_000_000);
-        if (n < 5) return out;
-        float[] db = new float[n];
-        byte[] buf = new byte[win * 4];
-        try (DataInputStream in = new DataInputStream(new BufferedInputStream(new FileInputStream(pcm), 1 << 16))) {
-            for (int i = 0; i < n; i++) {
-                try {
-                    in.readFully(buf);
-                } catch (java.io.EOFException e) {
-                    n = i;
-                    break;
-                }
-                double sum = 0;
-                for (int k = 0; k < win; k++) {
-                    int o = k * 4;
-                    int l = (short) ((buf[o] & 0xFF) | (buf[o + 1] << 8));
-                    int r = (short) ((buf[o + 2] & 0xFF) | (buf[o + 3] << 8));
-                    double m = (l + r) * 0.5 / 32768.0;
-                    sum += m * m;
-                }
-                db[i] = (float) (10 * Math.log10(sum / win + 1e-10));
-            }
-        }
+        int n = db.length;
         if (n < 5) return out;
         float[] sorted = Arrays.copyOf(db, n);
         Arrays.sort(sorted);
@@ -104,7 +83,7 @@ public final class SmartCut {
             if (j - i >= minRun) {
                 long a = i * winUs + keepUs, b = j * winUs - keepUs;
                 if (i == 0) a = 0;                   // тишина в самом начале
-                if (j >= n) b = frames * 1000000L / 44100L;
+                if (j >= n) b = lenUs;
                 if (b - a >= 150000L) out.add(new Range(a, b));
             }
             i = j;

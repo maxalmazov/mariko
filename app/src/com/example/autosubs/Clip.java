@@ -35,7 +35,7 @@ public class Clip {
     public float[] adjMatrix() { return Filters.adjust(adj[0], adj[1], adj[2], adj[3], adj[4]); }
     public int trans = 0;           // переход перед этой частью, см. Trans
     public long transUs = 500000L;  // длина перехода
-    public int fx = 0;              // обработка звука при экспорте, см. AudioFx
+    public int fx = 0;              // обработка звука, см. AudioFx
     public int volPct = 100;        // громкость звука части, 0..100 % от общей громкости видео
     /** Фото вместо видео: uri — файл картинки, скорости и звука нет. См. PhotoMotion. */
     public boolean photo;

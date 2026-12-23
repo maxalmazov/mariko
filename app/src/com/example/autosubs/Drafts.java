@@ -196,7 +196,7 @@ public final class Drafts {
     static final class Snapshot {
         long posUs, savedAt;
         int vol, aspect, quality, fps;
-        int[] duck;
+        int[] eq;   // эквалайзер и шумоподавление звука видео
         long[] vkT; int[] vkV;   // точки громкости звука видео
         int subMode;
         String subLang;
@@ -218,13 +218,43 @@ public final class Drafts {
         return r;
     }
 
+    private static int[] eq(AudioItem a) { return new int[]{a.eqLow, a.eqMid, a.eqHigh, a.noise}; }
+
+    /** В старых черновиках эквалайзера и шумоподавления нет: звук остаётся как был. */
+    private static void readEq(JSONArray q, AudioItem a) {
+        a.eqLow = q == null ? 0 : q.optInt(0);
+        a.eqMid = q == null ? 0 : q.optInt(1);
+        a.eqHigh = q == null ? 0 : q.optInt(2);
+        a.noise = q == null ? 0 : q.optInt(3);
+    }
+
+    /**
+     * Приглушение под речью. До 4.9.20 оно было одно на проект (old) и держалось всю строку субтитра целиком.
+     * Переносим его на каждую музыкальную дорожку с наибольшей чувствительностью: паузы между словами остаются тихими, как раньше.
+     */
+    private static void readDuck(JSONArray q, JSONArray old, AudioItem a) {
+        if (q != null) {
+            a.duckOn = q.optInt(0) == 1;
+            a.duckPct = q.optInt(1, 45);
+            a.duckAttackMs = q.optInt(2, 180);
+            a.duckReleaseMs = q.optInt(3, 450);
+            a.duckSens = q.optInt(4, 50);
+        } else if (old != null && old.optInt(0, 100) < 100 && Ducking.music(a)) {
+            a.duckOn = true;
+            a.duckPct = old.optInt(0, 100);
+            a.duckAttackMs = old.optInt(1, 180);
+            a.duckReleaseMs = old.optInt(2, 450);
+            a.duckSens = 100;
+        }
+    }
+
     static Snapshot snapshot(long posUs) {
         Snapshot sn = new Snapshot();
         sn.posUs = posUs;
         sn.savedAt = System.currentTimeMillis();
         sn.vol = Project.origVolPct;
-        sn.duck = new int[]{Project.duckPct, Project.duckAttackMs, Project.duckReleaseMs, Project.duckPreset};
         sn.vkT = Project.videoSound.kfT.clone(); sn.vkV = Project.videoSound.kfV.clone();
+        sn.eq = eq(Project.videoSound);
         sn.subMode = Project.subMode;
         sn.subLang = Project.subLang;
         sn.aspect = Project.aspectIdx;
@@ -258,8 +288,7 @@ public final class Drafts {
                 .put("subMode", sn.subMode).put("subLang", sn.subLang)
                 .put("aspect", sn.aspect).put("quality", sn.quality).put("fps", sn.fps)
                 .put("saved", sn.savedAt).put("name", sn.name)
-                .put("duck", new JSONArray().put(sn.duck[0]).put(sn.duck[1]).put(sn.duck[2]).put(sn.duck[3]))
-                .put("vkt", longsJson(sn.vkT)).put("vkv", adjJson(sn.vkV));
+                .put("vkt", longsJson(sn.vkT)).put("vkv", adjJson(sn.vkV)).put("veq", adjJson(sn.eq));
         JSONArray cl = new JSONArray();
         for (Object[] c : sn.clips) {
             float[] cr = (float[]) c[10];
@@ -277,7 +306,7 @@ public final class Drafts {
         for (AudioItem a : sn.audios) {
             au.put(new JSONObject().put("uri", String.valueOf(a.uri)).put("id", a.id).put("video", a.video).put("in", a.inUs).put("src", a.srcDurUs).put("spd", a.speed).put("cl", a.cropL).put("ct", a.cropT).put("cr", a.cropR).put("cb", a.cropB).put("flt", a.filter).put("fp", a.filterPct).put("name", a.name).put("voice", a.voice)
                     .put("start", a.startUs).put("dur", a.durUs).put("vol", a.volPct).put("mute", a.muteVideo)
-                    .put("loop", a.loop).put("subs", a.subs).put("fx", a.fx).put("fin", a.fadeInUs).put("fout", a.fadeOutUs).put("kt", longsJson(a.kfT)).put("kv", adjJson(a.kfV)).put("key", new JSONArray().put(a.keyOn ? 1 : 0).put(a.keyColor).put(a.keySim).put(a.keySmooth)).put("feather", a.feather).put("cues", cuesJson(a.cues)));
+                    .put("loop", a.loop).put("subs", a.subs).put("fx", a.fx).put("eq", adjJson(eq(a))).put("dk", adjJson(new int[]{a.duckOn ? 1 : 0, a.duckPct, a.duckAttackMs, a.duckReleaseMs, a.duckSens})).put("fin", a.fadeInUs).put("fout", a.fadeOutUs).put("kt", longsJson(a.kfT)).put("kv", adjJson(a.kfV)).put("key", new JSONArray().put(a.keyOn ? 1 : 0).put(a.keyColor).put(a.keySim).put(a.keySmooth)).put("feather", a.feather).put("cues", cuesJson(a.cues)));
         }
         root.put("audios", au);
         JSONArray st = new JSONArray();
@@ -469,12 +498,9 @@ public final class Drafts {
         Project.cleared = false;
         Project.clips.addAll(clips);
         Project.origVolPct = r.optInt("vol", 100);
-        JSONArray dk = r.optJSONArray("duck");   // старые черновики — без приглушения
-        Project.duckPct = dk != null ? dk.optInt(0, 100) : 100;
-        Project.duckAttackMs = dk != null ? dk.optInt(1, 180) : 180;
-        Project.duckReleaseMs = dk != null ? dk.optInt(2, 450) : 450;
-        Project.duckPreset = dk != null ? dk.optInt(3, 0) : 0;
+        JSONArray dk = r.optJSONArray("duck");   // черновики до 4.9.20: одна настройка на проект
         Project.videoSound.kfT = new long[0]; Project.videoSound.kfV = new int[0];
+        readEq(r.optJSONArray("veq"), Project.videoSound);
         JSONArray vkt = r.optJSONArray("vkt"), vkv = r.optJSONArray("vkv");   // необязательно
         if (vkt != null && vkv != null && vkt.length() == vkv.length()) {
             for (int q = 0; q < vkt.length(); q++) Project.videoSound.setKey(vkt.optLong(q), vkv.optInt(q, 100), -1);
@@ -493,6 +519,7 @@ public final class Drafts {
             a.uri = Uri.parse(o.getString("uri"));
             a.name = o.optString("name", "звук");
             a.voice = o.optBoolean("voice");
+            a.video = o.optBoolean("video");
             a.startUs = o.optLong("start");
             a.durUs = o.optLong("dur");
             a.volPct = o.optInt("vol", 100);
@@ -509,7 +536,8 @@ public final class Drafts {
             a.loop = o.optBoolean("loop");
             a.subs = o.optBoolean("subs");
             a.fx = o.optInt("fx");
-            a.video = o.optBoolean("video");
+            readEq(o.optJSONArray("eq"), a);
+            readDuck(o.optJSONArray("dk"), dk, a);
             a.speed = (float) o.optDouble("spd", 1);
             a.cropL = (float) o.optDouble("cl", 0);
             a.cropT = (float) o.optDouble("ct", 0);

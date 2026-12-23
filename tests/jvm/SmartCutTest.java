@@ -35,7 +35,7 @@ public class SmartCutTest {
     // AudioFx
     File o = File.createTempFile("qqq", ".pcm");
     for (int fx=1; fx<=4; fx++) {
-      AudioFx.apply(f, o, fx);
+      AudioFx.apply(f, o, new SoundFx(fx, 0, 0, 0, 0), new Cancel(), null);
       if (o.length()!=f.length()) throw new RuntimeException("len");
       byte[] bb = java.nio.file.Files.readAllBytes(o.toPath());
       int peak=0; for (int i=0;i<bb.length;i+=2){ int v=(short)((bb[i]&255)|(bb[i+1]<<8)); peak=Math.max(peak,Math.abs(v)); }
@@ -43,7 +43,7 @@ public class SmartCutTest {
       System.out.println("fx"+fx+" peak="+peak);
     }
     // gate: тишина должна стать тише при fx=1
-    AudioFx.apply(f, o, 1);
+    AudioFx.apply(f, o, new SoundFx(1, 0, 0, 0, 0), new Cancel(), null);
     byte[] bb = java.nio.file.Files.readAllBytes(o.toPath()), ob = java.nio.file.Files.readAllBytes(f.toPath());
     int from = (int)(2.5*44100)*4, to=(int)(3.2*44100)*4; double sa=0, sb=0;
     for (int i=from;i<to;i+=4){ double u=(short)((bb[i]&255)|(bb[i+1]<<8)), v=(short)((ob[i]&255)|(ob[i+1]<<8)); sa+=u*u; sb+=v*v; }

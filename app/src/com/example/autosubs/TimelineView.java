@@ -633,7 +633,7 @@ public class TimelineView extends View {
             cv.save();
             cv.clipRect(r);
             if (showWave) drawWave(cv, Waveform.get(a.uri), r, x0, a.inUs, a.speed, a.loop ? a.durUs : 0, 0x66FFFFFF, false);
-            if (showBeats && Ducking.applies(a)) drawBeats(cv, a, r, x0, total);
+            if (showBeats && Ducking.music(a)) drawBeats(cv, a, r, x0, total);
             if (a.fadeInUs > 0 || a.fadeOutUs > 0) {   // появление/затухание — затемнённые клинья по краям
                 p.setColor(0x66000000);
                 fadePath.reset();
@@ -1272,25 +1272,7 @@ public class TimelineView extends View {
 
     /** Перебирает доли дорожки a во времени таймлайна в окне [from, to] (с учётом обрезки, скорости и повтора). */
     private int forBeats(AudioItem a, long total, long from, long to, java.util.function.LongPredicate out) {
-        WaveData wd = Waveform.get(a.uri);
-        if (wd == null || wd.beats.length == 0) return 0;
-        long[] b = wd.beats;
-        long len = a.loop ? a.durUs : a.endUs(total) - a.startUs;
-        if (len <= 0) return 0;
-        long end = a.endUs(total);
-        int n = 0;
-        for (long rep = a.startUs; rep < end && rep <= to; rep += len) {
-            for (long s : b) {
-                long t = rep + (long) ((s - a.inUs) / (double) a.speed);
-                if (t < rep || t >= Math.min(end, rep + len)) continue;
-                if (t < from) continue;
-                if (t > to) break;
-                n++;
-                if (!out.test(t)) return n;
-            }
-            if (!a.loop) break;
-        }
-        return n;
+        return Beats.each(a, BeatStore.get(a.uri), total, from, to, out);
     }
 
     private void drawBeats(Canvas cv, AudioItem a, RectF lane, float x0, long total) {
@@ -1316,7 +1298,7 @@ public class TimelineView extends View {
         if (!showBeats) return;
         long tot = total(), win = (long) (getWidth() / pxPerSec * 1e6f);
         for (AudioItem a : Project.audios) {
-            if (a == self || !Ducking.applies(a)) continue;
+            if (a == self || !Ducking.music(a)) continue;
             forBeats(a, tot, from - win, to + win, t -> {
                 if (tg.n > 20_000) return false;
                 tg.add(t);
