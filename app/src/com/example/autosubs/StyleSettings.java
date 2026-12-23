@@ -22,11 +22,23 @@ public class StyleSettings {
 
     public StyleSettings copy() {
         StyleSettings s = new StyleSettings();
-        s.family = family; s.bold = bold; s.italic = italic; s.sizePct = sizePct; s.posPct = posPct;
-        s.posXPct = posXPct; s.rotDeg = rotDeg; s.maxWidthPct = maxWidthPct; s.textColor = textColor;
-        s.boxColor = boxColor; s.boxOpacity = boxOpacity; s.hlMode = hlMode; s.hlColor = hlColor;
-        s.outline = outline; s.outlineColor = outlineColor;
+        s.set(this);
         return s;
+    }
+
+    /** Берёт все значения из o. Объект остаётся тем же: на него ссылаются редактор, сцена и Project. */
+    public void set(StyleSettings o) {
+        family = o.family; bold = o.bold; italic = o.italic; sizePct = o.sizePct; posPct = o.posPct;
+        posXPct = o.posXPct; rotDeg = o.rotDeg; maxWidthPct = o.maxWidthPct; textColor = o.textColor;
+        boxColor = o.boxColor; boxOpacity = o.boxOpacity; hlMode = o.hlMode; hlColor = o.hlColor;
+        outline = o.outline; outlineColor = o.outlineColor;
+    }
+
+    public boolean same(StyleSettings o) {
+        return java.util.Objects.equals(family, o.family) && bold == o.bold && italic == o.italic && sizePct == o.sizePct
+                && posPct == o.posPct && posXPct == o.posXPct && rotDeg == o.rotDeg && maxWidthPct == o.maxWidthPct
+                && textColor == o.textColor && boxColor == o.boxColor && boxOpacity == o.boxOpacity
+                && hlMode == o.hlMode && hlColor == o.hlColor && outline == o.outline && outlineColor == o.outlineColor;
     }
 
     public org.json.JSONObject toJson() {

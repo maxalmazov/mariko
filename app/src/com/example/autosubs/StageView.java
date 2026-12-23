@@ -22,6 +22,8 @@ public class StageView extends ViewGroup {
         void onSubtitleTap();
         /** Субтитр двигают/масштабируют/вращают пальцами: значения уже записаны в style. */
         void onTransforming();
+        /** Перед первым изменением style в этом жесте. */
+        default void onTransformStart() { }
         void onDragEnd();
         default void onStickerTap(Sticker s) { }
         default void onStickerStart(Sticker s) { }
@@ -462,15 +464,27 @@ public class StageView extends ViewGroup {
             return (float) Math.toDegrees(Math.atan2(e.getY(1) - e.getY(0), e.getX(1) - e.getX(0)));
         }
 
-        private void applyCenter(float cx, float cy) {
+        private boolean styleStarted;   // в этом жесте стиль уже менялся
+
+        /** Записывает новое положение или размер в style; перед первым изменением жеста сообщает редактору. */
+        private void applyStyle(StyleSettings n) {
+            if (n.same(style)) return;
+            if (!styleStarted) {
+                styleStarted = true;
+                if (cb != null) cb.onTransformStart();
+            }
+            style.set(n);
+        }
+
+        private void applyCenter(StyleSettings n, float cx, float cy) {
             float w = Math.max(1, getWidth()), h = Math.max(1, getHeight());
             float px = 100f * cx / w, py = 100f * cy / h;
             snapX = Math.abs(px - 50f) < 2.5f;
             snapY = Math.abs(py - 50f) < 2.5f;
             if (snapX) px = 50f;
             if (snapY) py = 50f;
-            style.posXPct = Math.max(0, Math.min(100, Math.round(px)));
-            style.posPct = Math.max(0, Math.min(100, Math.round(py)));
+            n.posXPct = Math.max(0, Math.min(100, Math.round(px)));
+            n.posPct = Math.max(0, Math.min(100, Math.round(py)));
         }
 
         @Override
@@ -480,6 +494,7 @@ public class StageView extends ViewGroup {
                 case MotionEvent.ACTION_DOWN:
                     dragging = false;
                     pinching = false;
+                    styleStarted = false;
                     downOnText = !rect.isEmpty() && rect.left - hitPad <= e.getX() && e.getX() <= rect.right + hitPad
                             && rect.top - hitPad <= e.getY() && e.getY() <= rect.bottom + hitPad;
                     beginDrag(e.getX(), e.getY());
@@ -502,8 +517,9 @@ public class StageView extends ViewGroup {
                     return true;
                 case MotionEvent.ACTION_MOVE:
                     if (pinching && e.getPointerCount() >= 2) {
-                        float size = startSize * dist(e) / startDist;
-                        style.sizePct = Math.max(2f, Math.min(16f, size));
+                        StyleSettings n = style.copy();
+                        float size = startSize * (dist(e) / startDist);   // без движения множитель ровно 1
+                        n.sizePct = Math.max(2f, Math.min(16f, size));
                         float rot = startRot + (angle(e) - startAngle);
                         while (rot > 180f) rot -= 360f;
                         while (rot < -180f) rot += 360f;
@@ -514,16 +530,19 @@ public class StageView extends ViewGroup {
                                 snapRot = true;
                             }
                         }
-                        style.rotDeg = Math.round(rot);
+                        n.rotDeg = Math.round(rot);
                         float mx = (e.getX(0) + e.getX(1)) / 2f, my = (e.getY(0) + e.getY(1)) / 2f;
-                        applyCenter(startCx + (mx - startMidX), startCy + (my - startMidY));
+                        applyCenter(n, startCx + (mx - startMidX), startCy + (my - startMidY));
+                        applyStyle(n);
                         ver++;
                         invalidate();
                         if (cb != null) cb.onTransforming();
                     } else if (!pinching && downOnText && e.getPointerCount() == 1
                             && (dragging || Math.hypot(e.getX() - downX, e.getY() - downY) > slop)) {
                         dragging = true;
-                        applyCenter(startCx + (e.getX() - downX), startCy + (e.getY() - downY));
+                        StyleSettings n = style.copy();
+                        applyCenter(n, startCx + (e.getX() - downX), startCy + (e.getY() - downY));
+                        applyStyle(n);
                         ver++;
                         invalidate();
                         if (cb != null) cb.onTransforming();

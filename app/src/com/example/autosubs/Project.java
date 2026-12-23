@@ -23,6 +23,8 @@ public final class Project {
     }
     /** Приглушение музыки под речь: уровень % (100 — выкл), скорость опускания и возврата, мс. */
     public static int duckPct = 100, duckAttackMs = 180, duckReleaseMs = 450, duckPreset = 0;
+    /** Живой стиль субтитров — тот же объект, что у редактора и сцены (null, пока редактор не открыт). В черновик не входит. */
+    public static StyleSettings style;
     public static boolean burn = true;
     public static int aspectIdx = 0;     // см. OutputSpec.ASPECT_LABELS
     public static int quality = 1080;
@@ -134,6 +136,7 @@ public final class Project {
         final List<Sticker> stickerRefs = new ArrayList<>();
         long[] vkT; int[] vkV;
         int vol, duckPct, duckAttackMs, duckReleaseMs, duckPreset;
+        StyleSettings style;
     }
 
     private static final ArrayDeque<Snap> undo = new ArrayDeque<>();
@@ -168,6 +171,7 @@ public final class Project {
         sn.vkT = videoSound.kfT.clone(); sn.vkV = videoSound.kfV.clone();
         sn.vol = origVolPct;
         sn.duckPct = duckPct; sn.duckAttackMs = duckAttackMs; sn.duckReleaseMs = duckReleaseMs; sn.duckPreset = duckPreset;
+        sn.style = style == null ? null : style.copy();
         return sn;
     }
 
@@ -213,10 +217,11 @@ public final class Project {
         beginGesture();
     }
 
-    /** Настройки звука проекта те же, что в снимке. */
+    /** Настройки звука и стиль субтитров те же, что в снимке. */
     private static boolean sameSettings(Snap sn) {
         return sn.vol == origVolPct && sn.duckPct == duckPct && sn.duckAttackMs == duckAttackMs
-                && sn.duckReleaseMs == duckReleaseMs && sn.duckPreset == duckPreset;
+                && sn.duckReleaseMs == duckReleaseMs && sn.duckPreset == duckPreset
+                && (style == null || sn.style == null || style.same(sn.style));
     }
 
     private static void apply(Snap sn) {
@@ -236,6 +241,7 @@ public final class Project {
         videoSound.kfT = sn.vkT.clone(); videoSound.kfV = sn.vkV.clone();
         origVolPct = sn.vol;
         duckPct = sn.duckPct; duckAttackMs = sn.duckAttackMs; duckReleaseMs = sn.duckReleaseMs; duckPreset = sn.duckPreset;
+        if (style != null && sn.style != null) style.set(sn.style);
         audios.clear();
         for (int i = 0; i < sn.audioRefs.size(); i++) {
             AudioItem a = sn.audioRefs.get(i);

@@ -348,8 +348,14 @@ public class SettingsActivity extends Activity {
         LinearLayout c4 = card("Оформление субтитров");
         c4.addView(Ui.text(this, "Внешний вид, положение и поворот настраиваются в редакторе: вкладка «Субтитры» → «Оформление» или жестами прямо на видео.", 13, Ui.TEXT2, false));
         actionRow(c4, R.drawable.ic_style, "Сбросить стиль к стандартному", "Шрифт, цвета, позиция субтитров", false, v -> {
-            getSharedPreferences("style", MODE_PRIVATE).edit().clear().apply();
-            Project.styleReset = true;
+            if (Project.style == null) Project.style = StyleSettings.load(this);
+            StyleSettings std = new StyleSettings();
+            if (!Project.style.same(std)) {
+                Project.push();   // сброс можно отменить в редакторе
+                Project.style.set(std);
+                Project.style.save(this);   // только сам стиль: «Мои стили» лежат рядом и остаются
+                Project.styleReset = true;
+            }
             Toast.makeText(this, "Стиль сброшен", Toast.LENGTH_SHORT).show();
         });
 

@@ -174,6 +174,7 @@ public class EditorActivity extends Activity {
         getWindow().setStatusBarColor(Ui.BG);
         getWindow().setNavigationBarColor(Ui.BG);
         style = StyleSettings.load(this);
+        Project.style = style;
         app = AppPrefs.load(this);
         if (!Project.prefsApplied) {
             Project.prefsApplied = true;
@@ -258,8 +259,14 @@ public class EditorActivity extends Activity {
                 timeline.invalidate();
             }
             @Override public void onStickerDragEnd(Sticker st) { timeline.invalidate(); }
+            @Override public void onTransformStart() {   // до первого изменения стиля пальцами
+                Project.beginGesture();
+                Project.gestureStep();
+                updateUndoUi();
+            }
             @Override public void onTransforming() { }
             @Override public void onDragEnd() {
+                endSettingsGesture();
                 style.save(EditorActivity.this);
                 if ("style".equals(panel)) renderStyleTab();
             }
@@ -646,9 +653,10 @@ public class EditorActivity extends Activity {
         app = AppPrefs.load(this);
         if (Project.styleReset) {
             Project.styleReset = false;
-            style = StyleSettings.load(this);
+            style = Project.style;   // сброшен в настройках, там же записан и шаг отмены
             stage.ov.style = style;
             stage.ov.styleChanged();
+            updateUndoUi();
             if ("style".equals(panel)) renderStyleTab();
         }
         if (Project.cleared) {
@@ -1622,10 +1630,12 @@ public class EditorActivity extends Activity {
     private void afterHistory() {
         onClipsChanged();   // здесь же player.setVolumes
         player.refreshDucking();
+        styleChanged();   // стиль мог вернуться: сохраняем его и перерисовываем субтитр
         syncActive(true);
         updateUndoUi();
         // открытая панель показывает значения из проекта — собираем её заново (вкладку «Видео» обновил onClipsChanged)
         if ("text".equals(panel) || "overlay".equals(panel) || "sound".equals(panel)) showPanel(panel);
+        else if ("style".equals(panel)) renderStyleTab();
     }
 
     private void endSettingsGesture() {
@@ -4007,22 +4017,39 @@ public class EditorActivity extends Activity {
         stage.ov.styleChanged();
     }
 
+    /** Меняет стиль одним шагом отмены. Если стиль остался прежним, шага нет. */
+    private void editStyle(java.util.function.Consumer<StyleSettings> change) {
+        StyleSettings n = style.copy();
+        change.accept(n);
+        if (n.same(style)) return;
+        Project.push();
+        style.set(n);
+        updateUndoUi();
+        styleChanged();
+        if ("style".equals(panel)) renderStyleTab();
+    }
+
+    /** Ползунок стиля: одно движение — один шаг отмены. */
+    private View styleSlider(String title, int min, int max, int val, String suffix, java.util.function.ObjIntConsumer<StyleSettings> set) {
+        return Ui.slider(this, title, min, max, val, suffix, Project::beginGesture, this::endSettingsGesture, v -> {
+            StyleSettings n = style.copy();
+            set.accept(n, v);
+            if (n.same(style)) return;
+            Project.gestureStep();
+            style.set(n);
+            updateUndoUi();
+            styleChanged();
+        });
+    }
+
     private void renderStyleTab() {
         if (styleContent == null) return;
         styleContent.removeAllViews();
         switch (styleTab) {
             case 0: {
                 LinearLayout quick = new LinearLayout(this);
-                quick.addView(Ui.chip(this, "Без фона", style.boxOpacity == 0, v -> {
-                    style.boxOpacity = style.boxOpacity == 0 ? 60 : 0;
-                    styleChanged();
-                    renderStyleTab();
-                }));
-                quick.addView(Ui.chip(this, "Обводка", style.outline, v -> {
-                    style.outline = !style.outline;
-                    styleChanged();
-                    renderStyleTab();
-                }), Ui.lp(this, -2, -2, 8, 0, 0, 0));
+                quick.addView(Ui.chip(this, "Без фона", style.boxOpacity == 0, v -> editStyle(s -> s.boxOpacity = s.boxOpacity == 0 ? 60 : 0)));
+                quick.addView(Ui.chip(this, "Обводка", style.outline, v -> editStyle(s -> s.outline = !s.outline)), Ui.lp(this, -2, -2, 8, 0, 0, 0));
                 styleContent.addView(quick, Ui.lp(this, -2, -2, 0, 0, 0, 8));
                 styleContent.addView(Ui.text(this, "Шаблоны: шрифт, цвета и подсветка слов сразу", 12, Ui.TEXT2, false));
                 LinearLayout trow = new LinearLayout(this);
@@ -4033,11 +4060,7 @@ public class EditorActivity extends Activity {
                     card.setGravity(Gravity.CENTER_HORIZONTAL);
                     StyleSettings tp = Presets.makeTemplate(style, i);
                     PresetView pv = new PresetView(this, tp, "Это слово", 1, false);
-                    pv.setOnClickListener(v -> {
-                        Presets.applyFull(style, Presets.makeTemplate(style, ti));
-                        styleChanged();
-                        renderStyleTab();
-                    });
+                    pv.setOnClickListener(v -> editStyle(s -> Presets.applyFull(s, Presets.makeTemplate(s, ti))));
                     card.addView(pv, new LinearLayout.LayoutParams(Ui.dp(this, 104), Ui.dp(this, 64)));
                     card.addView(Ui.text(this, Presets.TEMPLATE_NAMES[i], 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 3, 0, 0));
                     trow.addView(card, Ui.lp(this, -2, -2, 0, 4, 8, 0));
@@ -4047,11 +4070,7 @@ public class EditorActivity extends Activity {
                 LinearLayout mrow = new LinearLayout(this);
                 mrow.addView(Ui.actionChip(this, R.drawable.ic_add, "Сохранить текущий", false, v -> saveMyStyle()), Ui.lp(this, -2, -2, 0, 4, 8, 0));
                 for (final java.util.Map.Entry<String, StyleSettings> e : StyleSettings.mine(this).entrySet()) {
-                    TextView ch = Ui.chip(this, e.getKey(), false, v -> {
-                        Presets.applyFull(style, e.getValue());
-                        styleChanged();
-                        renderStyleTab();
-                    });
+                    TextView ch = Ui.chip(this, e.getKey(), false, v -> editStyle(s -> Presets.applyFull(s, e.getValue())));
                     ch.setOnLongClickListener(v -> {
                         Ui.dialog(this).setTitle("Удалить стиль «" + e.getKey() + "»?")
                                 .setPositiveButton("Удалить", (d, w) -> {
@@ -4073,11 +4092,7 @@ public class EditorActivity extends Activity {
                     card.setOrientation(LinearLayout.VERTICAL);
                     card.setGravity(Gravity.CENTER_HORIZONTAL);
                     PresetView pv = new PresetView(this, Presets.make(style, i));
-                    pv.setOnClickListener(v -> {
-                        Presets.apply(style, pi);
-                        styleChanged();
-                        renderStyleTab();
-                    });
+                    pv.setOnClickListener(v -> editStyle(s -> Presets.apply(s, pi)));
                     card.addView(pv, new LinearLayout.LayoutParams(Ui.dp(this, 104), Ui.dp(this, 64)));
                     card.addView(Ui.text(this, Presets.NAMES[i], 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 3, 0, 0));
                     row.addView(card, Ui.lp(this, -2, -2, 0, 0, 8, 0));
@@ -4096,11 +4111,7 @@ public class EditorActivity extends Activity {
                     StyleSettings demo = style.copy();
                     demo.hlMode = mode;
                     PresetView pv = new PresetView(this, demo, "Это слово", 1, mode == style.hlMode);
-                    pv.setOnClickListener(v -> {
-                        style.hlMode = mode;
-                        styleChanged();
-                        renderStyleTab();
-                    });
+                    pv.setOnClickListener(v -> editStyle(s -> s.hlMode = mode));
                     card.addView(pv, new LinearLayout.LayoutParams(Ui.dp(this, 104), Ui.dp(this, 64)));
                     card.addView(Ui.text(this, HL_NAMES[i], 12, mode == style.hlMode ? Ui.TEXT : Ui.TEXT2, mode == style.hlMode), Ui.lp(this, -2, -2, 0, 3, 0, 0));
                     row.addView(card, Ui.lp(this, -2, -2, 0, 0, 8, 0));
@@ -4108,11 +4119,7 @@ public class EditorActivity extends Activity {
                 styleContent.addView(Ui.hscroll(this, row), Ui.lp(this, -1, -2, 0, 8, 0, 0));
                 if (style.hlMode != 0 && style.hlMode != 5) {
                     styleContent.addView(Ui.text(this, "Цвет подсветки", 13, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 10, 0, 0));
-                    styleContent.addView(Ui.swatches(this, style.hlColor, c -> {
-                        style.hlColor = c;
-                        styleChanged();
-                        renderStyleTab();
-                    }), Ui.lp(this, -1, -2, 0, 6, 0, 0));
+                    styleContent.addView(Ui.swatches(this, style.hlColor, c -> editStyle(s -> s.hlColor = c)), Ui.lp(this, -1, -2, 0, 6, 0, 0));
                 }
                 break;
             }
@@ -4123,11 +4130,7 @@ public class EditorActivity extends Activity {
                 if (files != null) for (File f : files) all.add(new String[]{f.getName(), "file:" + f.getAbsolutePath()});
                 List<View> ft = new ArrayList<>();
                 for (final String[] f : all) {
-                    LinearLayout t = Ui.tile(this, 0, "Аа", f[0], f[1].equals(style.family), v -> {
-                        style.family = f[1];
-                        styleChanged();
-                        renderStyleTab();
-                    });
+                    LinearLayout t = Ui.tile(this, 0, "Аа", f[0], f[1].equals(style.family), v -> editStyle(s -> s.family = f[1]));
                     StyleSettings tmp = new StyleSettings();
                     tmp.family = f[1];
                     tmp.bold = false;
@@ -4140,64 +4143,34 @@ public class EditorActivity extends Activity {
                 }));
                 styleContent.addView(Ui.grid(this, 3, ft));
                 LinearLayout bi = new LinearLayout(this);
-                LinearLayout tb = Ui.tile(this, 0, "Ж", "Жирный", style.bold, v -> {
-                    style.bold = !style.bold;
-                    styleChanged();
-                    renderStyleTab();
-                });
+                LinearLayout tb = Ui.tile(this, 0, "Ж", "Жирный", style.bold, v -> editStyle(s -> s.bold = !s.bold));
                 ((TextView) tb.getChildAt(0)).setTypeface(Typeface.DEFAULT_BOLD);
-                LinearLayout ti = Ui.tile(this, 0, "К", "Курсив", style.italic, v -> {
-                    style.italic = !style.italic;
-                    styleChanged();
-                    renderStyleTab();
-                });
+                LinearLayout ti = Ui.tile(this, 0, "К", "Курсив", style.italic, v -> editStyle(s -> s.italic = !s.italic));
                 ((TextView) ti.getChildAt(0)).setTypeface(Typeface.defaultFromStyle(Typeface.ITALIC));
                 bi.addView(tb, Ui.lp(this, 0, -2, 0, 0, 0, 0, 1f));
                 bi.addView(ti, Ui.lp(this, 0, -2, 6, 0, 0, 0, 1f));
                 styleContent.addView(bi, Ui.lp(this, -1, -2, 0, 8, 0, 0));
-                styleContent.addView(Ui.slider(this, "Размер текста (% высоты кадра)", 2, 16, Math.round(style.sizePct), "%", v -> {
-                    style.sizePct = v;
-                    styleChanged();
-                }), Ui.lp(this, -1, -2, 0, 6, 0, 0));
+                styleContent.addView(styleSlider("Размер текста (% высоты кадра)", 2, 16, Math.round(style.sizePct), "%", (s, v) -> s.sizePct = v), Ui.lp(this, -1, -2, 0, 6, 0, 0));
                 break;
             }
             case 3:
                 styleContent.addView(Ui.text(this, "Цвет текста", 13, Ui.TEXT2, false));
-                styleContent.addView(Ui.swatches(this, style.textColor, c -> {
-                    style.textColor = c;
-                    styleChanged();
-                    renderStyleTab();
-                }), Ui.lp(this, -1, -2, 0, 6, 0, 0));
+                styleContent.addView(Ui.swatches(this, style.textColor, c -> editStyle(s -> s.textColor = c)), Ui.lp(this, -1, -2, 0, 6, 0, 0));
                 break;
             case 4:
                 styleContent.addView(Ui.text(this, "Цвет плашки под текстом (перечёркнутый — без фона)", 13, Ui.TEXT2, false));
-                styleContent.addView(Ui.swatches(this, style.boxOpacity == 0 ? 0 : style.boxColor, true, () -> {
-                    style.boxOpacity = 0;
-                    styleChanged();
-                    renderStyleTab();
-                }, c -> {
-                    style.boxColor = c;
-                    if (style.boxOpacity == 0) style.boxOpacity = 60;
-                    styleChanged();
-                    renderStyleTab();
-                }), Ui.lp(this, -1, -2, 0, 6, 0, 0));
-                styleContent.addView(Ui.slider(this, "Непрозрачность плашки (0 — без фона)", 0, 100, style.boxOpacity, "%", v -> {
-                    style.boxOpacity = v;
-                    styleChanged();
-                }), Ui.lp(this, -1, -2, 0, 8, 0, 0));
+                styleContent.addView(Ui.swatches(this, style.boxOpacity == 0 ? 0 : style.boxColor, true, () -> editStyle(s -> s.boxOpacity = 0), c -> editStyle(s -> {
+                    s.boxColor = c;
+                    if (s.boxOpacity == 0) s.boxOpacity = 60;
+                })), Ui.lp(this, -1, -2, 0, 6, 0, 0));
+                styleContent.addView(styleSlider("Непрозрачность плашки (0 — без фона)", 0, 100, style.boxOpacity, "%", (s, v) -> s.boxOpacity = v), Ui.lp(this, -1, -2, 0, 8, 0, 0));
                 break;
             case 5: {
                 styleContent.addView(Ui.text(this, "Цвет обводки (перечёркнутый — без обводки)", 13, Ui.TEXT2, false));
-                styleContent.addView(Ui.swatches(this, style.outline ? style.outlineColor : 0, true, () -> {
-                    style.outline = false;
-                    styleChanged();
-                    renderStyleTab();
-                }, c -> {
-                    style.outlineColor = c;
-                    style.outline = true;
-                    styleChanged();
-                    renderStyleTab();
-                }), Ui.lp(this, -1, -2, 0, 6, 0, 0));
+                styleContent.addView(Ui.swatches(this, style.outline ? style.outlineColor : 0, true, () -> editStyle(s -> s.outline = false), c -> editStyle(s -> {
+                    s.outlineColor = c;
+                    s.outline = true;
+                })), Ui.lp(this, -1, -2, 0, 6, 0, 0));
                 break;
             }
             default: {
@@ -4209,33 +4182,19 @@ public class EditorActivity extends Activity {
                 for (int i = 0; i < names.length; i++) {
                     final int val = vals[i];
                     boolean sel = val >= 0 && Math.abs(style.posPct - val) < 3 && style.posXPct == 50;
-                    pt.add(Ui.tile(this, icons[i], null, names[i], sel, v -> {
+                    pt.add(Ui.tile(this, icons[i], null, names[i], sel, v -> editStyle(s -> {
                         if (val < 0) {
-                            style.posPct = 80;
-                            style.rotDeg = 0;
-                        } else style.posPct = val;
-                        style.posXPct = 50;
-                        styleChanged();
-                        renderStyleTab();
-                    }));
+                            s.posPct = 80;
+                            s.rotDeg = 0;
+                        } else s.posPct = val;
+                        s.posXPct = 50;
+                    })));
                 }
                 styleContent.addView(Ui.grid(this, 4, pt), Ui.lp(this, -1, -2, 0, 8, 0, 0));
-                styleContent.addView(Ui.slider(this, "По горизонтали", 0, 100, style.posXPct, "%", v -> {
-                    style.posXPct = v;
-                    styleChanged();
-                }), Ui.lp(this, -1, -2, 0, 6, 0, 0));
-                styleContent.addView(Ui.slider(this, "По вертикали", 0, 100, style.posPct, "%", v -> {
-                    style.posPct = v;
-                    styleChanged();
-                }), Ui.lp(this, -1, -2, 0, 4, 0, 0));
-                styleContent.addView(Ui.slider(this, "Поворот", -180, 180, style.rotDeg, "°", v -> {
-                    style.rotDeg = v;
-                    styleChanged();
-                }), Ui.lp(this, -1, -2, 0, 4, 0, 0));
-                styleContent.addView(Ui.slider(this, "Максимальная ширина", 40, 100, style.maxWidthPct, "%", v -> {
-                    style.maxWidthPct = v;
-                    styleChanged();
-                }), Ui.lp(this, -1, -2, 0, 4, 0, 0));
+                styleContent.addView(styleSlider("По горизонтали", 0, 100, style.posXPct, "%", (s, v) -> s.posXPct = v), Ui.lp(this, -1, -2, 0, 6, 0, 0));
+                styleContent.addView(styleSlider("По вертикали", 0, 100, style.posPct, "%", (s, v) -> s.posPct = v), Ui.lp(this, -1, -2, 0, 4, 0, 0));
+                styleContent.addView(styleSlider("Поворот", -180, 180, style.rotDeg, "°", (s, v) -> s.rotDeg = v), Ui.lp(this, -1, -2, 0, 4, 0, 0));
+                styleContent.addView(styleSlider("Максимальная ширина", 40, 100, style.maxWidthPct, "%", (s, v) -> s.maxWidthPct = v), Ui.lp(this, -1, -2, 0, 4, 0, 0));
             }
         }
     }
@@ -4634,8 +4593,8 @@ public class EditorActivity extends Activity {
                 f.delete();
                 throw new Exception("это не шрифт TTF/OTF");
             }
-            style.family = "file:" + f.getAbsolutePath();
-            styleChanged();
+            editStyle(s -> s.family = "file:" + f.getAbsolutePath());
+            styleChanged();   // файл с тем же именем мог замениться: стиль прежний, а вид другой
             if ("style".equals(panel)) renderStyleTab();
         } catch (Throwable t) {
             Toast.makeText(this, "Не удалось добавить шрифт: " + t.getMessage(), Toast.LENGTH_LONG).show();

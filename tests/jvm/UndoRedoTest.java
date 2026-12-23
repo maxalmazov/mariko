@@ -5,7 +5,7 @@ public class UndoRedoTest {
     static int ok;
     static void check(boolean c, String m) { if (!c) throw new AssertionError(m); ok++; }
 
-    public static void main(String[] a) {
+    public static void main(String[] a) throws Exception {
         Project.clearAll();
         Clip c = new Clip();
         c.durationUs = 5_000_000;
@@ -39,6 +39,7 @@ public class UndoRedoTest {
         stickerKeys();
         soundSettings();
         gestures();
+        styleHistory();
         System.out.println("UndoRedoTest ok: " + ok);
     }
 
@@ -139,5 +140,57 @@ public class UndoRedoTest {
         check(Project.pop() && Project.origVolPct == 50 && Project.pop() && Project.origVolPct == 60, "two moves are two steps");
         Project.clearAll();
         Project.origVolPct = 100;
+    }
+
+    /** Changes every instance field, so that a field forgotten in set() or same() is caught. */
+    static void changeAll(StyleSettings s) throws Exception {
+        for (java.lang.reflect.Field f : StyleSettings.class.getFields()) {
+            if (java.lang.reflect.Modifier.isStatic(f.getModifiers())) continue;
+            StyleSettings was = s.copy();
+            if (f.getType() == boolean.class) f.setBoolean(s, !f.getBoolean(s));
+            else if (f.getType() == int.class) f.setInt(s, f.getInt(s) + 1);
+            else if (f.getType() == float.class) f.setFloat(s, f.getFloat(s) + 1);
+            else f.set(s, f.get(s) + "x");
+            check(!s.same(was), "same() sees " + f.getName());
+        }
+    }
+
+    /** Subtitle style: one live object is shared, so undo changes its values and keeps the object. */
+    static void styleHistory() throws Exception {
+        Project.clearAll();
+        StyleSettings live = new StyleSettings();
+        Project.style = live;
+        StyleSettings first = live.copy();
+        Project.push();
+        changeAll(live);
+        StyleSettings second = live.copy();
+        Project.push();
+        live.set(new StyleSettings());
+        live.textColor = 0xFF00FF00;
+        StyleSettings third = live.copy();
+
+        check(Project.pop() && live.same(second), "last style change undone");
+        check(Project.pop() && live.same(first), "all style fields undone");
+        check(Project.redo() && live.same(second), "all style fields redone");
+        check(Project.redo() && live.same(third), "last style change redone");
+        check(Project.style == live, "the shared style object is kept");
+
+        Project.clearUndo();
+        Project.beginGesture();               // moving the subtitle writes several fields many times
+        for (int i = 0; i < 20; i++) { Project.gestureStep(); live.posPct = 30 + i; live.sizePct = 5 + i * 0.1f; }
+        Project.endGesture();
+        check(Project.pop() && live.same(third) && !Project.canUndo(), "one gesture is one step");
+        Project.beginGesture();
+        Project.gestureStep(); live.rotDeg = 10;
+        Project.gestureStep(); live.set(third);
+        Project.endGesture();
+        check(!Project.canUndo() && Project.canRedo(), "a gesture back to the start adds no step");
+
+        Project.clearAll();
+        check(Project.style == live && live.same(third), "clearing the project keeps the style");
+        Project.style = null;                 // history must work before the editor is created
+        Project.push();
+        check(Project.pop() && Project.redo(), "no style yet");
+        Project.clearAll();
     }
 }
