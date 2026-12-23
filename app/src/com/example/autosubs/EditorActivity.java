@@ -1526,15 +1526,7 @@ public class EditorActivity extends Activity {
         }
         // слова-паразиты убираем из текста до резки
         if (pendingFillers != null) {
-            for (Clip c : snap) {
-                List<SmartCut.Hit> hits = SmartCut.findFillers(c.cues, pendingFillers);
-                for (int i = hits.size() - 1; i >= 0; i--) {
-                    SmartCut.Hit h = hits.get(i);
-                    int take = h.word.indexOf(' ') > 0 ? 2 : 1;
-                    SmartCut.removeWord(h.cue, h.wordIdx, take);
-                }
-                for (int i = c.cues.size() - 1; i >= 0; i--) if (c.cues.get(i).text.trim().isEmpty()) c.cues.remove(i);
-            }
+            for (Clip c : snap) SmartCut.removeFillers(c.cues, pendingFillers);
             pendingFillers = null;
         }
         long removed = 0;

@@ -121,9 +121,10 @@ public final class SmartCut {
     public static final class Hit {
         public final Cue cue;
         public final int wordIdx;
+        public final int take;      // сколько слов подряд занимает фраза
         public final String word;
         public final long startUs, endUs;
-        Hit(Cue cue, int wordIdx, String word, long s, long e) { this.cue = cue; this.wordIdx = wordIdx; this.word = word; this.startUs = s; this.endUs = e; }
+        Hit(Cue cue, int wordIdx, int take, String word, long s, long e) { this.cue = cue; this.wordIdx = wordIdx; this.take = take; this.word = word; this.startUs = s; this.endUs = e; }
     }
 
     private static String norm(String w) {
@@ -133,7 +134,7 @@ public final class SmartCut {
         return n;
     }
 
-    /** Ищет слова-паразиты в субтитрах клипа. Двухсловные («как бы») тоже. */
+    /** Ищет слова-паразиты в субтитрах клипа. Фразы из двух и трёх слов («как бы», «на самом деле») тоже. */
     public static List<Hit> findFillers(List<Cue> cues, java.util.Set<String> enabled) {
         List<Hit> hits = new ArrayList<>();
         for (Cue c : cues) {
@@ -158,7 +159,7 @@ public final class SmartCut {
                 StringBuilder joined = new StringBuilder();
                 for (int q = 0; q < take; q++) joined.append(w[i + q]);
                 long e = Math.min(nextStart, s + wordLenUs(joined.toString()));
-                hits.add(new Hit(c, i, name, s, e));
+                hits.add(new Hit(c, i, take, name, s, e));
                 i += take - 1;
             }
         }
@@ -184,6 +185,16 @@ public final class SmartCut {
         c.text = t;
         c.wordStartUs = ns;
         return t.isEmpty();
+    }
+
+    /** Убирает найденные слова-паразиты из текста строк; опустевшие строки удаляет. */
+    public static void removeFillers(List<Cue> cues, java.util.Set<String> enabled) {
+        List<Hit> hits = findFillers(cues, enabled);
+        for (int i = hits.size() - 1; i >= 0; i--) {   // с конца, чтобы номера слов не съезжали
+            Hit h = hits.get(i);
+            removeWord(h.cue, h.wordIdx, h.take);
+        }
+        for (int i = cues.size() - 1; i >= 0; i--) if (cues.get(i).text.trim().isEmpty()) cues.remove(i);
     }
 
     /** Склеивает пересекающиеся диапазоны и выкидывает слишком короткие. Результат отсортирован по возрастанию. */
