@@ -37,6 +37,8 @@ public class UndoRedoTest {
         Project.clearAll();
         check(!Project.canUndo() && !Project.canRedo(), "clear resets history");
         stickerKeys();
+        soundSettings();
+        gestures();
         System.out.println("UndoRedoTest ok: " + ok);
     }
 
@@ -81,5 +83,61 @@ public class UndoRedoTest {
         check(overlay.key.equals("o:7:2"), "overlay shape redone");
         check(Project.stickers.get(0) == title && Project.stickers.get(1) == overlay, "same sticker objects are kept");
         Project.clearAll();
+    }
+
+    static void sound(int vol, int pct, int attack, int release, int preset) {
+        Project.origVolPct = vol;
+        Project.duckPct = pct; Project.duckAttackMs = attack; Project.duckReleaseMs = release; Project.duckPreset = preset;
+    }
+
+    static boolean soundIs(int vol, int pct, int attack, int release, int preset) {
+        return Project.origVolPct == vol && Project.duckPct == pct && Project.duckAttackMs == attack
+                && Project.duckReleaseMs == release && Project.duckPreset == preset;
+    }
+
+    /** Original video volume and music ducking. */
+    static void soundSettings() {
+        Project.clearAll();
+        sound(100, 100, 180, 450, 0);
+        Project.push();
+        Project.origVolPct = 35;
+        Project.push();
+        sound(35, 22, 120, 350, 3);
+        check(Project.pop() && soundIs(35, 100, 180, 450, 0), "ducking undone, volume kept");
+        check(Project.pop() && soundIs(100, 100, 180, 450, 0), "video volume undone");
+        check(Project.redo() && soundIs(35, 100, 180, 450, 0), "video volume redone");
+        check(Project.redo() && soundIs(35, 22, 120, 350, 3), "ducking redone");
+        Project.clearAll();
+        Project.origVolPct = 100;
+    }
+
+    /** One slider move is one step; a move that ends where it began leaves the history alone. */
+    static void gestures() {
+        Project.clearAll();
+        sound(100, 100, 180, 450, 0);
+        Project.beginGesture();
+        for (int v = 99; v >= 60; v--) { Project.gestureStep(); Project.origVolPct = v; }
+        Project.endGesture();
+        Project.beginGesture();
+        Project.endGesture();                 // touched, not moved
+        check(Project.pop() && Project.origVolPct == 100, "the whole move is undone at once");
+        check(!Project.canUndo(), "no extra steps");
+
+        Project.beginGesture();               // away and back while redo is available
+        Project.gestureStep(); Project.origVolPct = 80;
+        Project.gestureStep(); Project.origVolPct = 100;
+        Project.endGesture();
+        check(!Project.canUndo() && Project.canRedo(), "a move back to the start adds no step and keeps redo");
+        check(Project.redo() && Project.origVolPct == 60, "redo still works after it");
+
+        Project.beginGesture();
+        Project.gestureStep(); Project.origVolPct = 50;
+        Project.endGesture();
+        Project.beginGesture();
+        Project.gestureStep(); Project.origVolPct = 40;
+        Project.endGesture();
+        check(Project.pop() && Project.origVolPct == 50 && Project.pop() && Project.origVolPct == 60, "two moves are two steps");
+        Project.clearAll();
+        Project.origVolPct = 100;
     }
 }

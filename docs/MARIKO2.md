@@ -99,7 +99,7 @@ transcript editing, voice-quality analysis, clip duplicate/reverse/freeze.
 - Presets Off/Subtle/Balanced/Voice first (70/45/22 % music), plus advanced sliders.
 - The same `Ducking.gain` is used in export (per ~3 ms) and in preview (per tick).
 - Saved in drafts as `duck`. Tested in `DuckingTest`.
-- Not in undo history: like overall video volume, it is a project setting.
+- Level, attack, release, preset and the overall video volume are part of undo (4.9.17).
 
 ### Beats (4.9.8)
 - Onset detection on the 10 ms envelope. It works best on music with clear hits and is not
@@ -219,7 +219,7 @@ JVM tests for the pure logic, no heavy work on the UI thread, user guide updated
 - [ ] **Custom speed curve.** Draw the curve with points instead of four presets; continuous
   time remap (not baked pieces) in preview, export video timing and variable-rate WSOLA audio;
   show a ramp as one part on the timeline.
-- [ ] Ducking: make preset changes part of undo; detect speech from audio energy when there
+- [ ] Ducking: detect speech from audio energy when there
   are no subtitles.
 
 ### P2 — picture

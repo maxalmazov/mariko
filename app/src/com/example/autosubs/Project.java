@@ -112,6 +112,7 @@ public final class Project {
         cleared = true;
         undo.clear();
         redo.clear();
+        beginGesture();
     }
 
     // ---------- отмена действий
@@ -132,6 +133,7 @@ public final class Project {
         final List<AudioItem> audioRefs = new ArrayList<>();
         final List<Sticker> stickerRefs = new ArrayList<>();
         long[] vkT; int[] vkV;
+        int vol, duckPct, duckAttackMs, duckReleaseMs, duckPreset;
     }
 
     private static final ArrayDeque<Snap> undo = new ArrayDeque<>();
@@ -164,6 +166,8 @@ public final class Project {
         for (AudioItem a : audios) { sn.audioRefs.add(a); sn.audios.add(a.copy()); }
         for (Sticker s : stickers) { sn.stickerRefs.add(s); sn.stickers.add(s.copy()); }
         sn.vkT = videoSound.kfT.clone(); sn.vkV = videoSound.kfV.clone();
+        sn.vol = origVolPct;
+        sn.duckPct = duckPct; sn.duckAttackMs = duckAttackMs; sn.duckReleaseMs = duckReleaseMs; sn.duckPreset = duckPreset;
         return sn;
     }
 
@@ -183,7 +187,40 @@ public final class Project {
         while (undo.size() > max) undo.removeLast();
     }
 
+    // Непрерывное действие (движение ползунка, жест) — не больше одного шага отмены.
+    private static Snap gesture;
+    private static List<Snap> gestureUndo, gestureRedo;
+
+    /** Начало движения: шаг появится только при первом изменении. */
+    public static void beginGesture() { gesture = null; gestureUndo = gestureRedo = null; }
+
+    /** Вызывать перед каждым изменением внутри движения: шаг запоминается один раз. */
+    public static void gestureStep() {
+        if (gesture != null) return;
+        List<Snap> u = new ArrayList<>(undo), r = new ArrayList<>(redo);
+        push();
+        gesture = undo.peek();
+        gestureUndo = u;
+        gestureRedo = r;
+    }
+
+    /** Конец движения: если настройки вернулись к исходным, шаг убирается, а «повторить» остаётся доступным. */
+    public static void endGesture() {
+        if (gesture != null && undo.peek() == gesture && sameSettings(gesture)) {
+            undo.clear(); undo.addAll(gestureUndo);
+            redo.clear(); redo.addAll(gestureRedo);
+        }
+        beginGesture();
+    }
+
+    /** Настройки звука проекта те же, что в снимке. */
+    private static boolean sameSettings(Snap sn) {
+        return sn.vol == origVolPct && sn.duckPct == duckPct && sn.duckAttackMs == duckAttackMs
+                && sn.duckReleaseMs == duckReleaseMs && sn.duckPreset == duckPreset;
+    }
+
     private static void apply(Snap sn) {
+        beginGesture();
         clips.clear();
         for (State st : sn.states) {
             Clip c = st.c;
@@ -197,6 +234,8 @@ public final class Project {
             clips.add(c);
         }
         videoSound.kfT = sn.vkT.clone(); videoSound.kfV = sn.vkV.clone();
+        origVolPct = sn.vol;
+        duckPct = sn.duckPct; duckAttackMs = sn.duckAttackMs; duckReleaseMs = sn.duckReleaseMs; duckPreset = sn.duckPreset;
         audios.clear();
         for (int i = 0; i < sn.audioRefs.size(); i++) {
             AudioItem a = sn.audioRefs.get(i);
@@ -233,7 +272,7 @@ public final class Project {
         return true;
     }
 
-    public static void clearUndo() { undo.clear(); redo.clear(); }
+    public static void clearUndo() { undo.clear(); redo.clear(); beginGesture(); }
 
     private Project() {}
 }
