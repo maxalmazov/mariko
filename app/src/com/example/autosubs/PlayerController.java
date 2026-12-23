@@ -382,7 +382,7 @@ public final class PlayerController {
         if (Math.abs(v / mpSpeed - 1) > 0.02) setSpeed((float) v);
     }
 
-    /** Следующая часть продолжает тот же файл с того же места (куски плавной скорости, разрезанная часть). */
+    /** Следующая часть продолжает тот же файл с того же места (разрезанная часть). */
     static boolean continues(Clip a, Clip b) {
         return !a.photo && !b.photo && a.uri != null && a.uri.equals(b.uri) && Math.abs(b.srcStartUs - (a.srcStartUs + a.srcSpanUs())) < 50_000L;
     }

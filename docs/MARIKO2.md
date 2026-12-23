@@ -160,7 +160,7 @@ transcript editing, voice-quality analysis, clip duplicate/reverse/freeze.
 - Not yet: playing a selection before cutting, selection across clips by long-press.
 - Tested in `TranscriptCutTest`.
 
-### Speed ramps (4.9.14, P1, presets)
+### Speed ramps (4.9.14, P1, presets) — replaced by the speed curve in 4.9.22
 - Video → list → «Плавная скорость»: ramp up (1→3×), ramp down (3→1×), fast middle, slow middle.
   Multiplies the clip's current speed; result clamped to 0.25..4× and rounded to 0.05.
 - Implemented by baking: the clip is split into 4–12 pieces of equal source length, each with a
@@ -172,7 +172,7 @@ transcript editing, voice-quality analysis, clip duplicate/reverse/freeze.
 - Export: a 3 ms gain ramp at every clip edge removes clicks at cuts and between pieces.
 - One undo step. Limits: pieces show as separate parts on the timeline; the curve is stepped,
   not continuous; transitions inside a ramp are not offered.
-- Tested in `SpeedRampTest`.
+- Removed in 4.9.22 with `SpeedRamp`; pieces made by it stay ordinary parts with a constant speed.
 
 ### Text titles (4.9.16, parity with mariko-ios)
 - New «Текст» tab: free text anywhere for any time, separate from subtitles (iOS `TextTitle`).
@@ -308,6 +308,32 @@ for Android; their projects are not migrated.
 - Tests: `ToneTest`, `MaskTest`, `TitleAnimationTest`, `LaneLayoutTest`, `ActionsTest`, `UndoRedoTest`,
   `DraftRoundTripTest`.
 
+### Phase 4B of iOS parity: speed (4.9.22)
+- **One map** (`TimeMap`): place in a part on the timeline <-> place in the file, both ways, with closed formulas
+  (speed is a straight line between points of the file, so time is a logarithm). Used by preview, export, sound,
+  subtitles and word times, pause search, film strip, waveform, freeze frame, splitting, trimming and snapping limits.
+  Transcript, beats and snapping targets work in timeline time, which the map has already placed.
+- **The curve is tied to the file,** not to the part (`Clip.curve`, `curveSrcUs`, `curveSpanUs`). A split or a trim
+  only changes the ends of the part, so what stays keeps its speed exactly, also after pulling an edge back out.
+  iOS resamples the curve to 17 points instead. `Clip.speed` holds the average speed.
+- Points are real speeds, 0.25-4x, and a curve replaces the constant speed. On iOS they multiply it.
+- **Preview** (`PlayerController.pace`): twelve times a second at most the player gets the speed of the next stretch
+  of the curve plus a gentle correction towards the clock. On a fake player, also when its reported position swings
+  by 15 ms, the picture stays within 10 ms of the clock for all presets. The timeline follows the picture, the prepared sound follows the timeline.
+- **Sound:** `SoundStore` prepares parts with a curve like processed ones, so preview plays the samples of the export.
+  Until then MediaPlayer's own sound is heard. `TimeStretch` takes any time map and reads files in pieces; for constant
+  speeds its output is bit-identical to 4.9.21. A ten-minute part no longer needs hundreds of megabytes.
+- **8x and 10x:** Android sizes MediaPlayer's sound for at most 8x (`kMaxRequiredSpeed` in `MediaPlayerService.cpp`),
+  and 10x of a 30 fps video means decoding 300 frames a second. Above 4x the preview therefore does not play the
+  video: a clock runs, frames are fetched by seeking as fast as the phone can, and our prepared sound plays. The panel
+  says that frames are skipped. The export decodes every frame and takes those it needs.
+- **Pitch** (`Project.keepPitch`): off means resampling with a windowed sinc in the export and `pitch = speed` in
+  MediaPlayer. It also applies to windows with a speed.
+- **Recognition** now listens at normal speed and places the words with the map; before, it heard stretched speech.
+- Windows keep 0.25-4x: their sound is played by an ordinary player.
+- Tests: `TimeMapTest`, `PreviewPlaybackTest`, `PreviewSoundTest`, `SoundStoreTest`, `UndoRedoTest`,
+  `DraftRoundTripTest`. `SpeedRampTest` left with the feature it tested.
+
 ## 4. Acceptance status
 
 | Increment | Builds | JVM tests | Undo/redo | Saved/restored | Device-tested |
@@ -323,7 +349,9 @@ for Android; their projects are not migrated.
 | Volume keyframes (+drag, video sound) | yes | yes | yes | yes | **no** |
 | Chroma key / soft mask | yes | yes | yes | yes | **no** |
 | Transcript editing | yes | yes | yes | yes (cuts) | **no** |
-| Speed ramps (presets) | yes | yes | yes | yes (parts) | **no** |
+| Speed curve | yes | yes (map, playback on a fake player, sound) | yes | yes | **no** |
+| 8x, 10x | yes | yes (fake player) | yes | yes | **no** |
+| Voice pitch switch | yes | yes | yes | yes | **no** |
 | Text titles | yes | yes | yes | yes | **no** |
 | Copies, track trimming, part volume, merging | yes | yes | yes | yes | **no** |
 | Snapping while trimming | yes | yes | yes | n/a | **no** |
@@ -354,9 +382,6 @@ JVM tests for the pure logic, no heavy work on the UI thread, user guide updated
 ### P1 — audio and timing
 - [ ] **Voice enhancement:** spectral noise reduction learned from a quiet stretch, and a de-esser.
   Today noise reduction is a gate.
-- [ ] **Custom speed curve.** Draw the curve with points instead of four presets; continuous
-  time remap (not baked pieces) in preview, export video timing and variable-rate WSOLA audio;
-  show a ramp as one part on the timeline.
 - [ ] Ducking: detect speech from audio energy when there
   are no subtitles.
 
@@ -380,11 +405,11 @@ JVM tests for the pure logic, no heavy work on the UI thread, user guide updated
 - [ ] Timeline has three fixed sizes; continuous height by dragging the grip.
 - [ ] Preview fades and volume points are stepped every ~33 ms (MediaPlayer volume).
 - [ ] Volume points cannot exceed 100 %; consider a gain stage for preview.
-- [ ] Speed ramps show as several parts; group them on the timeline.
+- [ ] Slow motion repeats no frames and blends none: a 0.25x part of a 30 fps video shows 7.5 pictures a second.
 
 ### Release and quality
 - [ ] **Device testing.** Nothing has been run on a phone or emulator. First check: chroma key
-  and masks in export on a real GPU (the shaders were compiled only in Chrome), seamless preview across ramp pieces,
+  and masks in export on a real GPU (the shaders were compiled only in Chrome), preview of speed curves on real players,
   dragging volume points, transcript cuts with real word timings.
 - [x] Rotate the signing key (new key since 4.9.18, together with the new application id).
 - [ ] **Move export to a foreground service** (`mediaProcessing` type) for target SDK 35 /
