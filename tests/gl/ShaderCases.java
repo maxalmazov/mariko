@@ -199,6 +199,18 @@ public class ShaderCases {
         }
     }
 
+    /** StyleShot: rows come out upside down, because glReadPixels gives the lowest one first. */
+    static void windowStyle() {
+        LookUniforms u = new LookUniforms(0);
+        int[] src = picture(S, 60), p = src.clone(), want = new int[p.length];
+        int[] adj = {10, 20, 30, -20, 15, 60, 50};
+        Tone.apply(p, 8, 80, adj);
+        for (int y = 0; y < 60; y++) System.arraycopy(p, y * S, want, (59 - y) * S, S);
+        u.set(8, 80, adj, S, 60);
+        u.mask(new Mask(), null);
+        emit("window style", "photo", true, src, S, 60, S, 60, StyleShot.corner(1, 1), Filters.stillTex(0, 0, 1, 1), want);
+    }
+
     static void photo() {
         LookUniforms u = new LookUniforms(0);
         int[] src = picture(S, 60);
@@ -282,6 +294,7 @@ public class ShaderCases {
                 + "],\"window\":[" + js(VideoExporter.PIP_VERT) + "," + js(VideoExporter.PIP_FRAG) + "]},\n\"cases\":[");
         video();
         moving();
+        windowStyle();
         photo();
         window();
         out.print("]}\n");
