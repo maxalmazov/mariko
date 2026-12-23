@@ -81,6 +81,12 @@ final class SpeedPanel {
         col.addView(len, Ui.lp(e, -2, -2, 0, 8, 0, 0));
         col.addView(Ui.text(e, "Тяните точку вверх, чтобы ускорить, вниз — чтобы замедлить. Часть остаётся одна, её длина меняется. Звук под кривую готовится пару секунд, до этого он звучит приблизительно.", 12, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 4, 0, 0));
 
+        col.addView(Ui.switchRow(e, "Сохранять высоту голоса", "Для всего проекта. Если выключить, быстрый голос станет тонким, медленный — низким", Project.keepPitch, on -> {
+            Project.push();
+            Project.keepPitch = on;
+            e.onClipsChanged();
+            e.showPanel("speed");
+        }), Ui.lp(e, -1, -2, 0, 10, 0, 0));
         return col;
     }
 

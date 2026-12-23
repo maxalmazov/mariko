@@ -182,8 +182,8 @@ public class TimeMapTest {
         final TimeMap m = c.map();
         TimeStretch.Warp w = o -> m.sourceAt(o * 1e6 / 44100) * 0.0441;
         int M = (int) SoundStore.frame(c.durationUs);
-        for (boolean keep : new boolean[]{true}) {
-            short[] y = TimeStretch.run(clicks, L, M, w, null);
+        for (boolean keep : new boolean[]{true, false}) {
+            short[] y = TimeStretch.run(clicks, L, M, w, keep, null);
             check(y.length == M * 2, "exact length");
             for (int k = 1; k < 8; k++) {
                 int want = (int) (m.localAt(k * S) * 0.0441), best = 0, at = 0;
@@ -191,7 +191,7 @@ public class TimeMapTest {
                 if (best > 1000) check(Math.abs(at - want) < 1300, "click " + k + " within 30 ms, pitch " + keep + ": " + (at - want));
                 else check(keep, "a tape loses no clicks");   // at high speed the pitch-keeping way skips some places
             }
-            short[] t = TimeStretch.run(tone, L, M, w, null);
+            short[] t = TimeStretch.run(tone, L, M, w, keep, null);
             double start = hz(t, 8000, 30000), end = hz(t, M - 12000, M - 3000);
             check(Math.abs(start - 440) < 20, "normal speed at the start: " + start);
             check(keep ? Math.abs(end - 440) < 40 : end > 1150 && end < 1330, "pitch " + (keep ? "kept" : "follows the speed") + ": " + end);
@@ -199,8 +199,15 @@ public class TimeMapTest {
         for (float sp : new float[]{0.25f, 0.5f, 2, 4, 8, 10}) {
             final double r = sp;
             int n = (int) (L / sp);
-            check(Math.abs(hz(TimeStretch.run(tone, L, n, o -> o * r, null), n / 4, n / 4 * 3) - 440) < 45, "pitch kept at " + sp);
+            check(Math.abs(hz(TimeStretch.run(tone, L, n, o -> o * r, false, null), n / 4, n / 4 * 3) - 440 * sp) < 440 * sp * 0.02 + 5, "tape at " + sp);
+            check(Math.abs(hz(TimeStretch.run(tone, L, n, o -> o * r, true, null), n / 4, n / 4 * 3) - 440) < 45, "pitch kept at " + sp);
         }
+        // no aliasing: a high tone that does not fit any more disappears
+        for (int i = 0; i < L; i++) tone[i * 2] = tone[i * 2 + 1] = (short) (12000 * Math.sin(2 * Math.PI * 9000 * i / 44100));
+        short[] q = TimeStretch.run(tone, L, L / 4, o -> o * 4, false, null);
+        int peak = 0;
+        for (int i = 2000; i < q.length - 2000; i++) peak = Math.max(peak, Math.abs(q[i]));
+        check(peak < 200, "9 kHz four times faster is above hearing, not a whistle: " + peak);
     }
 
     public static void main(String[] x) throws Exception {

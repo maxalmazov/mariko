@@ -62,6 +62,7 @@ final class SoundStore {
         /** Кривая скорости части или null. */
         TimeMap curve;
         String curveKey = "";
+        boolean pitch = true;
         Group g;
     }
 
@@ -116,6 +117,7 @@ final class SoundStore {
         u.dur = dur;
         u.speed = need == Need.RAW ? 1f : speed;
         u.src = src;
+        u.pitch = Project.keepPitch;
         if (need != Need.RAW && clip != null && clip.curve != null) {
             u.curve = clip.map();
             u.curveKey = java.util.Arrays.toString(clip.curve) + clip.curveSrcUs + "+" + clip.curveSpanUs;
@@ -150,7 +152,7 @@ final class SoundStore {
     /** Описание недостающей работы: одинаковое описание — та же работа. */
     String key(List<Clip> clips, List<AudioItem> audios) {
         StringBuilder b = new StringBuilder();
-        for (Use u : uses(clips, audios, Need.PROCESSED)) b.append(u.g.key()).append(u.g.from).append('-').append(u.g.to).append(fast(u) ? "|" + u.from + "|" + u.dur + "|" + u.speed + u.curveKey : "").append('\n');
+        for (Use u : uses(clips, audios, Need.PROCESSED)) b.append(u.g.key()).append(u.g.from).append('-').append(u.g.to).append(fast(u) ? "|" + u.from + "|" + u.dur + "|" + u.speed + "|" + u.pitch + u.curveKey : "").append('\n');
         return b.toString();
     }
 
@@ -167,7 +169,7 @@ final class SoundStore {
     }
 
     /** Растянутый звук делается из готового отрезка: сначала обработка, потом скорость. */
-    private static String stretchKey(Use u, File f) { return "speed|" + f.getName() + "|" + u.from + "|" + u.dur + "|" + (u.curve != null ? u.curveKey : Math.round(u.speed * 1000)); }
+    private static String stretchKey(Use u, File f) { return "speed|" + f.getName() + "|" + u.from + "|" + u.dur + "|" + (u.curve != null ? u.curveKey : Math.round(u.speed * 1000)) + (u.pitch ? "" : "|tape"); }
 
     private static TimeStretch.Warp warp(Use u, long in, long out) {
         if (u.curve == null) {
@@ -201,7 +203,7 @@ final class SoundStore {
                     try {
                         long off = frame(u.from) - frame(PcmCache.fromMs(f) * 1000);
                         long in = frame(u.to) - frame(u.from), out = frame(u.dur);
-                        TimeStretch.run(f, off, in, t, out, warp(u, in, out), cancel);
+                        TimeStretch.run(f, off, in, t, out, warp(u, in, out), u.pitch, cancel);
                         s = cache.done(t, cache.file(key, 0, 0));
                     } finally {
                         t.delete();

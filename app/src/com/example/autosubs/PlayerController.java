@@ -356,7 +356,7 @@ public final class PlayerController {
         try {
             PlaybackParams pp = new PlaybackParams();
             pp.setSpeed(sp);
-            pp.setPitch(1f);
+            pp.setPitch(Project.keepPitch ? 1f : sp);
             mp.setPlaybackParams(pp);
             mpSpeed = sp;
         } catch (Exception ignored) { }
@@ -638,7 +638,7 @@ public final class PlayerController {
                     ap.mp.setLooping(it.loop && !ownLoop);
                     ap.mp.start();
                     if (it.video && Math.abs(it.speed - 1f) > 0.005f) {
-                        try { ap.mp.setPlaybackParams(ap.mp.getPlaybackParams().setSpeed(it.speed)); } catch (Throwable ignored) { }
+                        try { ap.mp.setPlaybackParams(ap.mp.getPlaybackParams().setSpeed(it.speed).setPitch(Project.keepPitch ? 1f : it.speed)); } catch (Throwable ignored) { }
                     }
                     ap.playing = true;
                 } else if (!active && ap.playing) {

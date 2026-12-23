@@ -196,6 +196,7 @@ public final class Drafts {
     static final class Snapshot {
         long posUs, savedAt;
         int vol, aspect, quality, fps;
+        boolean keepPitch;
         int[] eq;   // эквалайзер и шумоподавление звука видео
         long[] vkT; int[] vkV;   // точки громкости звука видео
         int subMode;
@@ -289,6 +290,7 @@ public final class Drafts {
         sn.posUs = posUs;
         sn.savedAt = System.currentTimeMillis();
         sn.vol = Project.origVolPct;
+        sn.keepPitch = Project.keepPitch;
         sn.vkT = Project.videoSound.kfT.clone(); sn.vkV = Project.videoSound.kfV.clone();
         sn.eq = eq(Project.videoSound);
         sn.subMode = Project.subMode;
@@ -321,7 +323,7 @@ public final class Drafts {
     @SuppressWarnings("unchecked")
     static String toJson(Snapshot sn) throws Exception {
         JSONObject root = new JSONObject();
-        root.put("v", 1).put("pos", sn.posUs).put("vol", sn.vol).put("burn", TimedText.burns(sn.subMode))
+        root.put("v", 1).put("pos", sn.posUs).put("vol", sn.vol).put("pitch", sn.keepPitch).put("burn", TimedText.burns(sn.subMode))
                 .put("subMode", sn.subMode).put("subLang", sn.subLang)
                 .put("aspect", sn.aspect).put("quality", sn.quality).put("fps", sn.fps)
                 .put("saved", sn.savedAt).put("name", sn.name)
@@ -546,6 +548,7 @@ public final class Drafts {
         Project.cleared = false;
         Project.clips.addAll(clips);
         Project.origVolPct = r.optInt("vol", 100);
+        Project.keepPitch = r.optBoolean("pitch", true);   // до 4.9.22 высота голоса всегда сохранялась
         JSONArray dk = r.optJSONArray("duck");   // черновики до 4.9.20: одна настройка на проект
         Project.videoSound.kfT = new long[0]; Project.videoSound.kfV = new int[0];
         readEq(r.optJSONArray("veq"), Project.videoSound);

@@ -8,7 +8,8 @@ import java.io.OutputStream;
 import java.io.RandomAccessFile;
 
 /**
- * Скорость звука. Вход и выход: 44.1 кГц стерео s16le. Высота голоса прежняя (WSOLA). Скорость может меняться по ходу: место во входе для каждого кадра выхода даёт Warp.
+ * Скорость звука. Вход и выход: 44.1 кГц стерео s16le. stretch — высота голоса прежняя (WSOLA), resample — высота идёт
+ * за скоростью, как у магнитофона. Скорость может меняться по ходу: место во входе для каждого кадра выхода даёт Warp.
  * Файлы читаются по кускам: длина записи памяти не требует.
  */
 public final class TimeStretch {
@@ -25,26 +26,27 @@ public final class TimeStretch {
     /** То же для отрезка файла: srcFrames кадров, начиная с кадра from. */
     static void stretch(File in, long from, long srcFrames, File out, long outFrames, Cancel cancel) throws IOException {
         final double ratio = srcFrames / (double) outFrames;
-        run(in, from, srcFrames, out, outFrames, o -> o * ratio, cancel);
+        run(in, from, srcFrames, out, outFrames, o -> o * ratio, true, cancel);
     }
 
-    static void run(File in, long from, long srcFrames, File out, long outFrames, Warp w, Cancel cancel) throws IOException {
+    static void run(File in, long from, long srcFrames, File out, long outFrames, Warp w, boolean keepPitch, Cancel cancel) throws IOException {
         try (RandomAccessFile r = new RandomAccessFile(in, "r"); BufferedOutputStream os = new BufferedOutputStream(new FileOutputStream(out), 1 << 16)) {
             Input x = new Input(r, from, srcFrames);
-            wsola(x, srcFrames, outFrames, w, os, cancel);
+            if (keepPitch) wsola(x, srcFrames, outFrames, w, os, cancel);
+            else resample(x, srcFrames, outFrames, w, os, cancel);
         }
     }
 
     /** Чистая функция для тестов: x — стерео чередованием, L кадров на входе, M на выходе. */
     public static short[] stretch(short[] x, int L, int M, Cancel cancel) throws IOException {
         final double ratio = L / (double) M;
-        return run(x, L, M, o -> o * ratio, cancel);
+        return run(x, L, M, o -> o * ratio, true, cancel);
     }
 
-    static short[] run(short[] x, int L, int M, Warp w, Cancel cancel) throws IOException {
+    static short[] run(short[] x, int L, int M, Warp w, boolean keepPitch, Cancel cancel) throws IOException {
         java.io.ByteArrayOutputStream os = new java.io.ByteArrayOutputStream(M * 4);
         Input in = new Input(x, L);
-        wsola(in, L, M, w, os, cancel);
+        if (keepPitch) wsola(in, L, M, w, os, cancel); else resample(in, L, M, w, os, cancel);
         byte[] b = os.toByteArray();
         short[] y = new short[M * 2];
         for (int i = 0; i < y.length; i++) y[i] = (short) ((b[i * 2] & 0xFF) | (b[i * 2 + 1] << 8));
@@ -146,6 +148,42 @@ public final class TimeStretch {
             os.write(ob, 0, ready * 4);
             System.arraycopy(acc, HS * 2, acc, 0, HS * 2);
             java.util.Arrays.fill(acc, HS * 2, N * 2, 0f);
+        }
+    }
+
+    private static final int WING = 16, FINE = 512;
+
+    /** Передискретизация фильтром sinc; при ускорении срезает частоты, которым не хватит места. */
+    private static void resample(Input x, long L, long M, Warp w, OutputStream os, Cancel cancel) throws IOException {
+        float[] sinc = new float[WING * FINE + 2];
+        for (int i = 0; i < sinc.length; i++) {
+            double u = i / (double) FINE;
+            sinc[i] = u >= WING ? 0 : (float) ((i == 0 ? 1 : Math.sin(Math.PI * u) / (Math.PI * u)) * (0.5 + 0.5 * Math.cos(Math.PI * u / WING)));
+        }
+        final int B = 64;   // место во входе считается раз в B кадров, между ними — по прямой
+        byte[] ob = new byte[B * 4];
+        double p = w.at(0);
+        for (long o = 0; o < M; o += B) {
+            if ((o & 65535) == 0 && cancel != null) cancel.check();
+            double q = w.at(o + B), v = Math.max(1e-6, (q - p) / B), cut = 0.95 / Math.max(1, v);
+            int half = (int) Math.ceil(WING / cut), n = (int) Math.min(B, M - o);
+            long a = Math.max(0, (long) Math.floor(p) - half), b = Math.min(L, (long) Math.ceil(q) + half + 2);
+            if (b > a) x.need(a, b);
+            for (int i = 0; i < n; i++) {
+                double at = p + (q - p) * i / B;
+                long c0 = Math.max(a, (long) Math.ceil(at - half)), c1 = Math.min(b - 1, (long) Math.floor(at + half));
+                float l = 0, r = 0;
+                for (long c = c0; c <= c1; c++) {
+                    float g = sinc[Math.min(sinc.length - 1, (int) (Math.abs(c - at) * cut * FINE + 0.5))];
+                    int k = (int) (c - x.base) * 2;
+                    l += x.buf[k] * g;
+                    r += x.buf[k + 1] * g;
+                }
+                put(os, (float) (l * cut), ob, i * 4);
+                put(os, (float) (r * cut), ob, i * 4 + 2);
+            }
+            os.write(ob, 0, n * 4);
+            p = q;
         }
     }
 }

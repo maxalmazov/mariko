@@ -107,6 +107,7 @@ public class DraftRoundTripTest {
         touch(c, CLIP_SKIP);
         c.volPct = 37;
         c.curve = new float[]{0.5f, 0.3f, 4, 1, 1.8f}; c.curveSrcUs = 5_000; c.curveSpanUs = 40_000_000;
+        Project.keepPitch = false;
         c.adj = new int[]{1, -2, 3, -4, 5, 60, -70};
         c.mask = Mask.of(new double[]{2, 0.25, 0.75, 0.5, 1.25, -45, 0.125, 1});
         c.cues.add(new Cue(0, 1_000_000, "раз \"два\"\nтри"));
@@ -135,6 +136,7 @@ public class DraftRoundTripTest {
         check(Project.subMode == TimedText.BOTH && Project.subLang.equals("deu"), "subtitle mode and language");
         AudioItem vs = Project.videoSound;
         check(vs.eqLow == -4 && vs.eqMid == 3 && vs.eqHigh == 2 && vs.noise == 45, "processing of the video sound");
+        check(!Project.keepPitch, "voice pitch");
         check(saved.optBoolean("burn", false), "older versions still see the subtitles");
         photos();
 
@@ -146,7 +148,7 @@ public class DraftRoundTripTest {
         Clip oc = Project.clips.get(0);
         check(Project.subMode == TimedText.BURNED && Project.subLang.equals("rus"), "old draft: burned in");
         check(!oc.photo, "old parts are videos");
-        check(oc.curve == null, "no curve");
+        check(oc.curve == null && Project.keepPitch, "no curve, the pitch is kept");
         check(oc.volPct == 100, "old parts play at full volume");
         check(oc.srcStartUs == 1_000_000 && oc.durationUs == 4_000_000 && oc.speed == 2f && !oc.hasAdj(), "old clip unchanged");
         check(oc.adj.length == Tone.SIZE && !Project.audios.get(0).hasAdj() && !oc.mask.on() && !Project.audios.get(0).mask.on(), "old drafts have no highlights, shadows or window correction");

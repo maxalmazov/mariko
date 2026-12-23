@@ -10,6 +10,8 @@ public final class Project {
     public static final List<AudioItem> audios = new ArrayList<>();
     public static final List<Sticker> stickers = new ArrayList<>();
     public static int origVolPct = 100;
+    /** При другой скорости голос остаётся на своей высоте; иначе высота идёт за скоростью, как у магнитофона. */
+    public static boolean keepPitch = true;
     /**
      * Точки громкости собственного звука видео. Держатель того же вида, что у дорожек:
      * время от начала ролика, звучит весь ролик (loop), поэтому подходят те же функции и панель.
@@ -118,6 +120,7 @@ public final class Project {
         subMode = TimedText.BURNED; subLang = TimedText.LANGS[0];
         videoSound.kfT = new long[0]; videoSound.kfV = new int[0];
         videoSound.eqLow = videoSound.eqMid = videoSound.eqHigh = videoSound.noise = 0;
+        keepPitch = true;
         clips.clear();
         audios.clear();
         stickers.clear();
@@ -152,6 +155,7 @@ public final class Project {
         long[] vkT; int[] vkV;
         int[] sound;
         int vol;
+        boolean keepPitch;
         StyleSettings style;
         int subMode; String subLang;
     }
@@ -194,6 +198,7 @@ public final class Project {
         sn.vkT = videoSound.kfT.clone(); sn.vkV = videoSound.kfV.clone();
         sn.sound = soundSet();
         sn.vol = origVolPct;
+        sn.keepPitch = keepPitch;
         sn.subMode = subMode; sn.subLang = subLang;
         sn.style = style == null ? null : style.copy();
         return sn;
@@ -243,7 +248,7 @@ public final class Project {
 
     /** Состояние проекта в точности то же, что в снимке: действие ничего не изменило. */
     private static boolean same(Snap x, Snap y) {
-        if (x.vol != y.vol) return false;
+        if (x.vol != y.vol || x.keepPitch != y.keepPitch) return false;
         if (x.subMode != y.subMode || !x.subLang.equals(y.subLang)) return false;
         if ((x.style == null) != (y.style == null) || (x.style != null && !x.style.same(y.style))) return false;
         if (!Arrays.equals(x.sound, y.sound)) return false;
@@ -282,6 +287,7 @@ public final class Project {
         videoSound.kfT = sn.vkT.clone(); videoSound.kfV = sn.vkV.clone();
         videoSound.eqLow = sn.sound[0]; videoSound.eqMid = sn.sound[1]; videoSound.eqHigh = sn.sound[2]; videoSound.noise = sn.sound[3];
         origVolPct = sn.vol;
+        keepPitch = sn.keepPitch;
         subMode = sn.subMode; subLang = sn.subLang;
         if (style != null && sn.style != null) style.set(sn.style);
         audios.clear();

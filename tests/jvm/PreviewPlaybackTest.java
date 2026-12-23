@@ -176,6 +176,18 @@ public class PreviewPlaybackTest {
         check(pl.positionUs() > 3_100_000 && pl.positionUs() < 3_400_000, "jump on the move: " + pl.positionUs());
     }
 
+    static void pitch() {
+        for (boolean keep : new boolean[]{true, false}) {
+            open(video("a", 0, 1_000_000, 2), curved("a", 5_000_000, 4_000_000, SpeedCurve.PRESETS[5]));
+            Project.keepPitch = keep;
+            pl.play();
+            for (int i = 0; i < 10; i++) tick();
+            check(mp().speed == 2f && mp().pitch == (keep ? 1f : 2f), "pitch of a constant speed, keep " + keep);
+            for (int i = 0; i < 90; i++) tick();
+            check(mp().pitch == (keep ? 1f : mp().speed), "pitch on a curve");
+        }
+    }
+
     public static void main(String[] a) {
         // only photos: no video player at all, exact length
         open(photo(2_000_000), photo(500_000), photo(1_000_000));
@@ -236,6 +248,7 @@ public class PreviewPlaybackTest {
         check(mp().uri.equals("content://a") && mpPlaying() && pl.positionUs() < 1_200_000, "back to the first video");
         curves();
         skipping();
+        pitch();
         Project.clearAll();
         System.out.println("PreviewPlaybackTest ok: " + ok);
     }
