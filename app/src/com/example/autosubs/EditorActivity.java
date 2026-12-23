@@ -1269,10 +1269,11 @@ public class EditorActivity extends Activity {
         col.addView(Ui.text(this, info, 13, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 0, 0, 0));
 
         col.addView(tiles(bigAction(R.drawable.ic_cut, "Разрезать", false, v -> splitClip()),
-                bigAction(R.drawable.ic_delete, "Удалить часть", true, v -> deleteClipAtPos()),
-                bigAction(R.drawable.ic_add, "Добавить видео", false, v -> pickVideo())), Ui.lp(this, -1, -2, 0, 10, 0, 0));
-        col.addView(tiles(bigAction(R.drawable.ic_speed, "Скорость " + spd(cl.speed), false, v -> showSpeedSheet(cl.speed, k -> setSpeed(SPEEDS[k]))),
-                bigAction(R.drawable.ic_text, "Слова-паразиты", false, v -> smartFillers()),
+                bigAction(R.drawable.ic_overlay, "Копия", false, v -> duplicateClip()),
+                bigAction(R.drawable.ic_delete, "Удалить часть", true, v -> deleteClipAtPos())), Ui.lp(this, -1, -2, 0, 10, 0, 0));
+        col.addView(tiles(bigAction(R.drawable.ic_add, "Добавить видео", false, v -> pickVideo()),
+                bigAction(R.drawable.ic_speed, "Скорость " + spd(cl.speed), false, v -> showSpeedSheet(cl.speed, k -> setSpeed(SPEEDS[k])))), Ui.lp(this, -1, -2, 0, 8, 0, 0));
+        col.addView(tiles(bigAction(R.drawable.ic_text, "Слова-паразиты", false, v -> smartFillers()),
                 bigAction(R.drawable.ic_cut, "Монтаж по тексту", false, v -> showTranscriptEditor())), Ui.lp(this, -1, -2, 0, 8, 0, 0));
         col.addView(Ui.actionChip(this, R.drawable.ic_list, "Кадр, переходы, вырезать паузы…", false, v -> showVideoMore(cl, idx)), Ui.lp(this, -1, -2, 0, 10, 0, 0));
         hint("hintSplit", "Края выделенной части на таймлайне можно тянуть пальцем — так обрезаются начало и конец.");
@@ -1684,6 +1685,54 @@ public class EditorActivity extends Activity {
         Toast.makeText(this, "Разрезано на две части", Toast.LENGTH_SHORT).show();
     }
 
+    /** Копия части под линией сразу после неё. */
+    private void duplicateClip() {
+        Clip c = clipAt(posUs);
+        if (c == null) return;
+        player.pause();
+        Project.push();
+        Clip n = c.duplicate();
+        Project.clips.add(Project.clips.indexOf(c) + 1, n);
+        posUs = offsetOf(n) + 1000;
+        onClipsChanged();
+        Toast.makeText(this, "Копия добавлена следом", Toast.LENGTH_SHORT).show();
+    }
+
+    private void duplicateTrack(AudioItem a) {
+        player.pause();
+        Project.push();
+        AudioItem n = Duplicates.track(a, total());
+        Project.audios.add(n);
+        selAudio = n;
+        onClipsChanged();
+        showPanel("sound");
+    }
+
+    private void duplicateOverlay(AudioItem a) {
+        Sticker st = overlaySticker(a);
+        if (st == null) return;
+        player.pause();
+        Project.push();
+        AudioItem n = Duplicates.window(a, total());
+        Sticker ns = Duplicates.windowSticker(st, n);
+        Project.audios.add(n);
+        Project.stickers.add(ns);
+        selAudio = n;
+        selSticker = ns;
+        onClipsChanged();
+        showPanel("overlay");
+    }
+
+    private void duplicateSticker(Sticker st) {
+        Project.push();
+        Sticker n = Duplicates.sticker(st);
+        Project.stickers.add(n);
+        selSticker = n;
+        timeline.setSelection(null, n);
+        afterStickerEdit();
+        scheduleAutosave();
+    }
+
     private void deleteClipAtPos() {
         int i = clipIndexAtPos();
         if (i < 0) return;
@@ -1917,7 +1966,7 @@ public class EditorActivity extends Activity {
             updateUndoUi();
             timeline.invalidate();
             showPanel("sound");
-        }), bigAction(R.drawable.ic_delete, "Удалить дорожку", true, v -> {
+        }), bigAction(R.drawable.ic_overlay, "Копия", false, v -> duplicateTrack(a)), bigAction(R.drawable.ic_delete, "Удалить дорожку", true, v -> {
             Project.push();
             Project.audios.remove(a);
             selAudio = null;
@@ -2559,7 +2608,7 @@ public class EditorActivity extends Activity {
             Project.push();
             st.endUs = posUs;
             afterStickerEdit();
-        }), bigAction(R.drawable.ic_delete, "Удалить", true, v -> {
+        }), bigAction(R.drawable.ic_overlay, "Копия", false, v -> duplicateSticker(st)), bigAction(R.drawable.ic_delete, "Удалить", true, v -> {
             Project.push();
             Project.stickers.remove(st);
             if (StickerStore.isOverlay(st.key)) {
@@ -2802,7 +2851,8 @@ public class EditorActivity extends Activity {
                     a.startUs = Math.min(posUs, Math.max(0, total() - 200000));
                     afterStickerEdit();
                     timeline.refreshLanes();
-                }), bigAction(R.drawable.ic_delete, "Удалить", true, v -> deleteOverlay(a))));
+                }), bigAction(R.drawable.ic_overlay, "Копия", false, v -> duplicateOverlay(a)),
+                bigAction(R.drawable.ic_delete, "Удалить", true, v -> deleteOverlay(a))));
 
         col.addView(section("Вид"));
         if (StickerStore.isOverlay(st.key)) {

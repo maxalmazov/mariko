@@ -62,17 +62,32 @@ public class Clip {
         }
     }
 
-    /** Разрезает отрезок: этот клип становится первой частью, возвращается вторая. */
-    public Clip splitAt(long localUs) {
+    /** Новая часть из того же отрезка с тем же видом; без перехода, субтитров и готового звука (файл звука у каждой части свой). */
+    private Clip twin() {
         Clip n = new Clip();
         n.uri = uri;
         n.name = name;
+        n.srcStartUs = srcStartUs;
+        n.durationUs = durationUs;
         n.srcDurUs = srcDurUs;
         n.rawW = rawW; n.rawH = rawH; n.rot = rot;
         n.hasAudio = hasAudio;
         n.thumb = thumb;
         n.setCrop(cropL, cropT, cropR, cropB);
         n.speed = speed; n.filter = filter; n.filterPct = filterPct; n.adj = adj.clone(); n.fx = fx; n.transUs = transUs;
+        return n;
+    }
+
+    /** Копия части вместе с субтитрами, без перехода. */
+    public Clip duplicate() {
+        Clip n = twin();
+        for (Cue q : cues) n.cues.add(q.copy());
+        return n;
+    }
+
+    /** Разрезает отрезок: этот клип становится первой частью, возвращается вторая. */
+    public Clip splitAt(long localUs) {
+        Clip n = twin();
         n.srcStartUs = srcStartUs + Math.round(localUs * (double) speed);
         n.durationUs = durationUs - localUs;
         List<Cue> head = new ArrayList<>(), tail = new ArrayList<>();
