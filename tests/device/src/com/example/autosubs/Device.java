@@ -226,6 +226,37 @@ abstract class Device extends Instrumentation {
         send(t, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, x + dx, y + dy);
     }
 
+    /** Two fingers on a level line around x, y; the distance between them goes from a to b. */
+    void pinch(float x, float y, float a, float b, int steps) {
+        long t = SystemClock.uptimeMillis();
+        two(t, MotionEvent.ACTION_DOWN, 1, x, y, a);
+        two(t, MotionEvent.ACTION_POINTER_DOWN | 1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT, 2, x, y, a);
+        for (int i = 1; i <= steps; i++) {
+            rest(16);
+            two(t, MotionEvent.ACTION_MOVE, 2, x, y, a + (b - a) * i / steps);
+        }
+        rest(40);
+        two(t, MotionEvent.ACTION_POINTER_UP | 1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT, 2, x, y, b);
+        two(t, MotionEvent.ACTION_UP, 1, x, y, b);
+    }
+
+    private void two(long down, int act, int n, float x, float y, float d) {
+        MotionEvent.PointerProperties[] id = new MotionEvent.PointerProperties[n];
+        MotionEvent.PointerCoords[] at = new MotionEvent.PointerCoords[n];
+        for (int i = 0; i < n; i++) {
+            id[i] = new MotionEvent.PointerProperties();
+            id[i].id = i;
+            id[i].toolType = MotionEvent.TOOL_TYPE_FINGER;
+            at[i] = new MotionEvent.PointerCoords();
+            at[i].x = x + (i == 0 ? -d : d) / 2;
+            at[i].y = y;
+            at[i].pressure = at[i].size = 1;
+        }
+        MotionEvent m = MotionEvent.obtain(down, SystemClock.uptimeMillis(), act, n, id, at, 0, 0, 1, 1, 0, 0, android.view.InputDevice.SOURCE_TOUCHSCREEN, 0);
+        if (!getUiAutomation().injectInputEvent(m, true)) say("      a touch with two fingers was not accepted");
+        m.recycle();
+    }
+
     private void send(long down, long now, int act, float x, float y) {
         MotionEvent m = MotionEvent.obtain(down, now, act, x, y, 0);
         m.setSource(android.view.InputDevice.SOURCE_TOUCHSCREEN);

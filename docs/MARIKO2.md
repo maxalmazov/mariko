@@ -337,7 +337,7 @@ for Android; their projects are not migrated.
 ### Phase 5 of iOS parity: moving frame, stabilization, auto reframe (4.9.23)
 
 - **`MovingFrame`** answers which rectangle of the upright frame is visible at a source time: crop, then
-  stabilization, then reframe. A manual zoom would be one more step at the end of `at()`. `null` means the part does
+  stabilization, then reframe. Zoom is the last step of `at()` since 4.9.26. `null` means the part does
   not move and is drawn exactly as before. Source time comes from `TimeMap`, so speed, curves, split and trim need
   nothing special.
 - **Data:** `Framing` in `Clip`. What was measured (`Shake`, `FaceTrack`) is immutable, shared by the pieces of a split
@@ -407,6 +407,25 @@ for Android; their projects are not migrated.
   Open question: on Android 11 the preview at normal speed runs at 0.6-0.8 of real time on some emulators (picture and line agree),
   while the bare player reaches 0.98. 4.9.24 does the same, in 3 of 4 runs against 2 of 4. The cause is not known.
 - Visual problems found on the way are listed in `docs/design-notes.md` and were left as they are.
+
+### Zoom, auto zoom, picked chroma colour (4.9.26)
+
+- **Points:** `ZoomKey` is immutable; `Clip.zoomKeys` is an array that is replaced, never changed, so undo, copies and split pieces
+  share it. Times are source times. `ZoomWindow` holds the formulas shared with iOS (edges move, not the centre), `ZoomPoints` the edits.
+- **Picture:** the last step of `MovingFrame.at()`. `MovingFrame.of()` returns `null` when no point is closer than 1, so such parts are
+  drawn as before. A change of the points alone reuses the measured paths of stabilization and reframe. `MovingFrame.w` and `h` do not
+  depend on zoom. The preview and the export both use `at()`; the exporter takes the enlargement from the rectangle (`enlarged`).
+- **Gestures:** `ZoomView` lies over the stage only while the panel is open. Every move is computed from the points before the gesture.
+  The preview shader starts when the panel opens, not in the middle of the first pinch.
+- **Timeline:** points are rhombs in the lower half of the part. The upper half still belongs to the trim handles.
+- **`AutoZoom`** follows `docs/keywords-and-zoom.md` of mariko-ios. All 14 cases of `tests/jvm/cases/zoom.json` pass unchanged. The work runs
+  on copies of the parts; the result is dropped if one of them was edited meanwhile.
+- **Chroma key:** `ColorPickView` shows the frame before every effect (`OverlayFrames.plain`), `ColorPick` averages 7 x 7 pixels.
+  `AudioItem.keySpill` replaces the constant 0.8 in `Keying` and in the shader (`uSpill`).
+- Differences from iOS: stabilization is still taken inside the crop here (see above); the system face detector sees frontal
+  faces only, so more phrases use the default centre (0.5, 0.45); "Свой" still opens the palette for the chroma key.
+- Tests: `ZoomTest`, `AutoZoomTest`, `DraftRoundTripTest`, `ActionsTest`; `tests/gl` draws zoom alone, in a crop and in the reframe window.
+  Emulator scenarios `t25_zoom`, `t26_auto_zoom`, `t27_pick_colour`.
 
 ## 4. Acceptance status
 

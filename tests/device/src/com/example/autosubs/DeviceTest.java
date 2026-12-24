@@ -1786,6 +1786,175 @@ public class DeviceTest extends Device {
         }
     }
 
+    /** The middle of the finished picture against the preview at the same place. */
+    private void sameAs(Uri u, long us, String what) throws Exception {
+        at(us);
+        Gray p = gray(preview(), 320), q = gray(frame(u, us, 1280), 320);
+        double d = diff(p, q);
+        check(d < 9, what + ": the preview and the finished video differ by " + String.format("%.1f", d) + " of 255");
+    }
+
+    void t25_zoom() throws Exception {
+        open();
+        add("face.mp4");
+        Clip c = Project.clips.get(0);
+        at(1_000_000);
+        Gray whole = gray(preview(), 320);
+        tab("Видео");
+        act(Act.ZOOM);
+        shot("zoom");
+        final View z = e.stage.zoom;
+        int[] o = new int[2];
+        ui(() -> z.getLocationOnScreen(o));
+        float x = o[0] + z.getWidth() * z.getScaleX() / 2, y = o[1] + z.getHeight() * z.getScaleY() / 2, w = z.getWidth() * z.getScaleX();
+        int steps = Project.undoSteps();
+        pinch(x, y, w * 0.25f, w * 0.4f, 12);
+        rest(900);
+        check(c.zoomKeys.length == 1 && c.zoomKeys[0].zoom > 1.4 && c.zoomKeys[0].zoom < 1.8 && Project.undoSteps() == steps + 1, "a pinch is one point and one step: " + java.util.Arrays.toString(c.zoomKeys));
+        check(diff(whole, gray(preview(), 320)) > 3, "the preview is closer");
+        shot("zoom_pinched");
+        double cx = c.zoomKeys[0].cx;
+        touch(x, y, w * 0.15f, 0, 10);
+        rest(900);
+        check(c.zoomKeys.length == 1 && c.zoomKeys[0].cx < cx - 0.02 && Project.undoSteps() == steps + 2, "the picture follows the finger");
+        tapDesc("Отменить");
+        check(Math.abs(c.zoomKeys[0].cx - cx) < 1e-6, "one step back");
+        at(3_000_000);
+        rest(500);
+        slide("Приближение у линии", 0);
+        rest(500);
+        check(c.zoomKeys.length == 2 && c.zoomKeys[1].zoom == 1, "the slider sets a second point: " + java.util.Arrays.toString(c.zoomKeys));
+        shot("zoom_points");
+        tap("+0,1 с");
+        rest(500);
+        check(Math.abs(ZoomPoints.shown(c).get(1).local - 3_100_000) < 60_000, "the point is moved by a button");
+        // the point on the timeline
+        at(3_100_000);
+        int[] t = new int[2];
+        ui(() -> e.timeline.getLocationOnScreen(t));
+        float ty = get(() -> (float) call(e.timeline, "zoomY"));
+        steps = Project.undoSteps();
+        touch(t[0] + e.timeline.getWidth() / 2f, t[1] + ty, 90, 0, 12);
+        rest(700);
+        check(ZoomPoints.shown(c).get(1).local > 3_200_000 && Project.undoSteps() == steps + 1, "the point is dragged on the timeline: " + ZoomPoints.shown(c).get(1).local);
+        shot("zoom_timeline");
+        Uri u = export("zoom");
+        sameAs(u, 1_000_000, "zoomed");
+        sameAs(u, 2_000_000, "on the way");
+        sameAs(u, 5_500_000, "after it");
+        // with a crop and 9:16 that follows the face
+        ui(() -> {
+            c.setCrop(0.05f, 0, 0.95f, 1);
+            List<Reframe.Sample> l = new ArrayList<>();
+            for (int i = 0; i < 21; i++) l.add(new Reframe.Sample(i * 333_333L, java.util.Collections.singletonList(new double[]{faceX(i / 3.0) - 0.08, 0.3, 0.16, 0.35})));
+            c.framing.faces = FaceTrack.of(l);
+            c.framing.follow = true;
+            Project.aspectIdx = 1;
+            e.onClipsChanged();
+        });
+        rest(900);
+        shot("zoom_vertical");
+        u = export("zoom_vertical");
+        sameAs(u, 1_000_000, "zoomed, 9:16");
+        sameAs(u, 2_000_000, "on the way, 9:16");
+        // split and freeze frame
+        tab("Видео");
+        at(2_000_000);
+        ZoomWindow before = ZoomPoints.at(c, 2_000_000);
+        act(Act.SPLIT);
+        check(Project.clips.size() == 2 && ZoomPoints.at(Project.clips.get(1), 0).matches(before), "the zoom goes on after the cut");
+        shot("zoom_split");
+        tab("Видео");
+        act(Act.ZOOM);
+        tap("Убрать все точки");
+        rest(500);
+        check(Project.clips.get(e.clipIndexAtPos()).zoomKeys.length == 0, "all points are removed");
+        back();
+    }
+
+    void t26_auto_zoom() throws Exception {
+        open();
+        add("face.mp4");
+        Clip c = Project.clips.get(0);
+        at(500_000);
+        tab("Видео");
+        act(Act.ZOOM);
+        check(seen("Для автозума нужны субтитры") && seen("Создать субтитры по речи"), "without subtitles it offers to create them");
+        ui(() -> {
+            for (long s : new long[]{0, 2_000_000, 4_000_000}) {
+                Cue q = new Cue(s, s + 1_200_000, "раз два");
+                q.wordStartUs = new long[]{s, s + 400_000};
+                c.cues.add(q);
+            }
+            e.onClipsChanged();
+        });
+        rest(600);
+        tap("Часто");
+        tap("Сразу");
+        int steps = Project.undoSteps();
+        shot("auto");
+        tap("Сделать автозум");
+        idle(120_000, "auto zoom");
+        rest(800);
+        check(c.zoomKeys.length == 3 && !c.zoomKeys[0].closer() && c.zoomKeys[1].closer() && !c.zoomKeys[2].closer() && Project.undoSteps() == steps + 1, "every second phrase is closer, one step: " + java.util.Arrays.toString(c.zoomKeys));
+        double want = Math.max(0.5 / 1.2, faceX(2));
+        say("      the centre " + c.zoomKeys[1].cx + ", the face is at " + want);
+        check(Math.abs(c.zoomKeys[1].cx - want) < 0.12, "it looks at the face");
+        ZoomKey[] had = c.zoomKeys;
+        tap("Сделать автозум");
+        idle(120_000, "auto zoom again");
+        check(c.zoomKeys == had && Project.undoSteps() == steps + 1, "the second run changes nothing");
+        at(2_500_000);
+        shot("auto_closer");
+        Uri u = export("auto_zoom");
+        sameAs(u, 1_000_000, "the usual size");
+        sameAs(u, 2_700_000, "closer");
+        tapDesc("Отменить");
+        check(c.zoomKeys.length == 0, "one step back");
+    }
+
+    void t27_pick_colour() throws Exception {
+        open();
+        add("speech.mp4");
+        at(500_000);
+        pick(EditorActivity.REQ_OVERLAY, media("green.mp4"));
+        must(20_000, "the window", () -> e.selAudio != null && e.selAudio.video);
+        rest(1500);
+        AudioItem a = e.selAudio;
+        Sticker s = e.overlaySticker(a);
+        act(Act.CHROMA);
+        tap("Убрать фон");
+        rest(1200);
+        int steps = Project.undoSteps();
+        tap("Выбрать цвет на видео");
+        rest(3500);
+        shot("picking");
+        final View p = e.stage.pick;
+        MaskEdit m = new MaskEdit();
+        check(get(() -> e.stage.ov.windowPlace(StickerStore.overlayKey(a.id, 0), m)), "the window is on the screen");
+        int[] o = new int[2];
+        ui(() -> p.getLocationOnScreen(o));
+        touch(o[0] + m.px * p.getScaleX(), o[1] + m.py * p.getScaleY(), -m.pw * 0.42f * p.getScaleX(), 0, 10);
+        rest(1200);
+        int k = a.keyColor;
+        check(Math.abs(Color.red(k) - 20) < 40 && Math.abs(Color.green(k) - 200) < 40 && Math.abs(Color.blue(k) - 40) < 40 && Project.undoSteps() == steps + 1, "the background under the finger: " + Integer.toHexString(k));
+        check(p.getVisibility() == View.GONE, "picking is over");
+        shot("picked");
+        slide("Убрать отсвет с краёв", 30);
+        check(a.keySpill < 60, "the strength of the tint: " + a.keySpill);
+        Uri u = export("picked");
+        Bitmap f = frame(u, 2_000_000, 1280);
+        int half = Math.round(s.scale * f.getWidth() / 2), edge = f.getPixel(Math.round(s.cx * f.getWidth()) - half + half / 8, Math.round(s.cy * f.getHeight()));
+        check(!(Color.green(edge) > 150 && Color.red(edge) < 90 && Color.blue(edge) < 90), "the background is gone in the finished video: " + Integer.toHexString(edge));
+        tapDesc("Отменить");
+        tapDesc("Отменить");
+        check(a.keyColor == 0x00B140 && a.keySpill == 80, "undone");
+        tap("Выбрать цвет на видео");
+        rest(400);
+        tap("Не выбирать");
+        check(p.getVisibility() == View.GONE && a.keyColor == 0x00B140, "nothing is picked");
+    }
+
     void t20_projects() throws Exception {
         open();
         add("speech.mp4");

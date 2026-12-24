@@ -13,6 +13,7 @@ Everything runs on the phone, no internet needed.
 - Sound processing heard in preview: presets, three-band equalizer, noise reduction, sound check
 - Speech tools: review pauses and fillers one by one, edit by transcript
 - Stabilization, and a vertical 9:16 frame that follows a face
+- Zoom of the video with fingers and points, and auto zoom on phrases
 - Picture-in-picture video overlays with chroma key
 - Colour correction with highlights and shadows, and masks, for parts, photos and overlays
 - Titles with their own appearance and disappearance
