@@ -33,9 +33,9 @@ jobs:
       fail-fast: false
       matrix:
         api: ${{ fromJSON(inputs.api || '[30, 34]') }}
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: [1, 2, 3, 4]
     env:
-      SHARD: ${{ matrix.shard }}/8
+      SHARD: ${{ matrix.shard }}/4
       API: ${{ matrix.api }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -83,7 +83,6 @@ jobs:
           export MARIKO_KEYSTORE="$RUNNER_TEMP/release.keystore"
           trap 'rm -f "$MARIKO_KEYSTORE"' EXIT
           printf '%s' "$KS_B64" | base64 -d > "$MARIKO_KEYSTORE"
-          if [ "${{ matrix.shard }}" -gt 4 ]; then git fetch -q origin main; rm -rf app/src tests/device/src; git checkout FETCH_HEAD -- app tests/device/src; git log -1 --oneline FETCH_HEAD; fi   # TEMPORARY A/B
           python3 tests/device/patch-ffmpeg.py libs/ffmpeg/x/jni/arm64-v8a/libffmpegkit.so
           MARIKO_EXTRA_ABI=x86_64 ./build.sh "$(sed -n 's/^versionCode=//p' VERSION)" "$(sed -n 's/^versionName=//p' VERSION)"
           tests/device/build.sh "$RUNNER_TEMP/media"

@@ -246,6 +246,15 @@ public class PreviewPlaybackTest {
         check(Math.abs(at - mp().getCurrentPosition() * 1000L) <= 2_000, "and stays on the paused frame");
     }
 
+    /** A pause was cut out: the same file is rewound while it plays, not opened again and not stopped. */
+    static void jump() {
+        open(video("a", 0, 1_000_000, 1), video("a", 3_000_000, 1_000_000, 1), video("a", 6_000_000, 1_000_000, 2));
+        long stall = playThrough(true);
+        check(MediaPlayer.opened == 0, "the file is not opened again: " + MediaPlayer.opened);
+        check(stall <= 6 * TICK, "two cuts cost little: " + stall);
+        check(mp().speed == 2f, "the speed of the last part is set");
+    }
+
     /** The file is open, but the window stays empty (Android 14 now and then): the frame is asked for again. */
     static void emptyWindow() {
         open(video("a", 0, 3_000_000, 1));
@@ -266,6 +275,7 @@ public class PreviewPlaybackTest {
 
     public static void main(String[] a) {
         emptyWindow();
+        jump();
         // only photos: no video player at all, exact length
         open(photo(2_000_000), photo(500_000), photo(1_000_000));
         long t0 = MediaPlayer.nowUs;

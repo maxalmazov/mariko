@@ -281,12 +281,20 @@ public class DeviceTest extends Device {
     /** Plays for a while: does the line move at the right pace, and does the picture follow it? */
     /**
      * How fast this emulator plays the same pieces of the same file from the same place with nothing but its own MediaPlayer,
-     * rewinding at every cut. 1 when that cannot be compared (speeds, photos, several files).
+     * rewinding at every cut and changing the speed where the project does. 1 when that cannot be compared (photos, several files).
      */
     private double bare(long from) {
+        Clip only = null;   // a part with a speed is compared alone
+        long off = 0;
+        for (Clip c : Project.clips) {
+            if (from < off + c.durationUs && (c.speed != 1 || c.curve != null)) { only = c; break; }
+            off += c.durationUs;
+        }
+        final TimeMap map = only == null ? null : only.map();
         List<long[]> parts = new ArrayList<>();   // begin and end in the file, ms; parts that continue each other are one
         long at = 0;
-        for (Clip c : Project.clips) {
+        if (only != null) parts.add(new long[]{(long) map.sourceAt(from - off) / 1000, (long) map.sourceAt(only.durationUs) / 1000});
+        else for (Clip c : Project.clips) {
             if (c.photo || c.speed != 1 || c.curve != null || !c.uri.equals(Project.clips.get(0).uri)) return 1;
             long a = (c.srcStartUs + Math.max(0, from - at)) / 1000, z = (c.srcStartUs + c.durationUs) / 1000;
             at += c.durationUs;
@@ -301,7 +309,7 @@ public class DeviceTest extends Device {
         h.start();
         in.setOnImageAvailableListener(x -> { android.media.Image i = x.acquireLatestImage(); if (i != null) i.close(); }, new android.os.Handler(h.getLooper()));
         try {
-            mp.setDataSource(ctx, Project.clips.get(0).uri);
+            mp.setDataSource(ctx, (only == null ? Project.clips.get(0) : only).uri);
             mp.setSurface(in.getSurface());
             mp.prepare();
             mp.seekTo(parts.get(0)[0], android.media.MediaPlayer.SEEK_CLOSEST);
@@ -310,8 +318,13 @@ public class DeviceTest extends Device {
             rest(400);
             long p0 = mp.getCurrentPosition(), done = 0, t0 = SystemClock.elapsedRealtime(), t;
             int k = 0;
+            double rate = 1;
             while ((t = SystemClock.elapsedRealtime() - t0) < 3500) {
                 long p = mp.getCurrentPosition();
+                if (map != null && Math.abs(map.speed(p * 1000) / rate - 1) > 0.02) {
+                    rate = map.speed(p * 1000);
+                    mp.setPlaybackParams(new android.media.PlaybackParams().setSpeed((float) rate).setPitch(1));
+                }
                 if (p >= parts.get(k)[1] - 30) {
                     if (k + 1 == parts.size()) break;
                     done += parts.get(k)[1] - p0;
@@ -320,9 +333,10 @@ public class DeviceTest extends Device {
                     long s = SystemClock.elapsedRealtime();   // until it really goes on
                     while (mp.getCurrentPosition() <= p0 && SystemClock.elapsedRealtime() - s < 3000) rest(10);
                 }
-                rest(20);
+                previewNumber();   // the same load as in the test: reading the screen is slow without a graphics card
+                rest(60);
             }
-            done += mp.getCurrentPosition() - p0;
+            done = map == null ? done + mp.getCurrentPosition() - p0 : Math.round(map.localAt(mp.getCurrentPosition() * 1000.0) - map.localAt(p0 * 1000.0)) / 1000;
             say("      the system player alone: " + done + " ms in " + t + " ms, rewinds: " + k);
             return t < 1500 ? 1 : done / (double) t;
         } catch (Exception x) {
