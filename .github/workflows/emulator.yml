@@ -9,10 +9,10 @@ on:
         description: 'Scenarios to run, parts of names separated by spaces (empty: all)'
         default: ''
   push:
-    branches: ['emulator-*']
+    branches: ['emulator-tests']
 
 permissions:
-  contents: read
+  contents: write      # only for the branch emulator-results-*
 
 concurrency:
   group: emulator-${{ github.ref }}
@@ -85,17 +85,19 @@ jobs:
           SM="$ANDROID_HOME/cmdline-tools/latest/bin"
           IMG="system-images;android-$API;google_apis;x86_64"
           (yes || true) | "$SM/sdkmanager" --licenses >/dev/null || true
-          "$SM/sdkmanager" --install emulator platform-tools "$IMG" | tail -2
+          "$SM/sdkmanager" --install emulator platform-tools "$IMG" > /dev/null
+          df -h / | tail -1; ls -l /dev/kvm
           echo no | "$SM/avdmanager" create avd -n t -k "$IMG" -d pixel_4 --force
           C="$HOME/.android/avd/t.avd/config.ini"
           [ -f "$C" ] || C=$(find "$HOME" -path '*t.avd/config.ini' | head -1)
           printf 'hw.ramSize=4096\nvm.heapSize=512\ndisk.dataPartition.size=6G\nhw.lcd.width=1080\nhw.lcd.height=2280\nhw.audioInput=yes\nhw.keyboard=yes\n' >> "$C"
           nohup "$ANDROID_HOME/emulator/emulator" -avd t -no-window -no-snapshot -no-boot-anim -gpu swiftshader_indirect -cores 4 -memory 4096 > "$RUNNER_TEMP/emulator.log" 2>&1 &
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
-          timeout 600 adb wait-for-device
+          timeout 300 adb wait-for-device || { cat "$RUNNER_TEMP/emulator.log"; cat "$C"; exit 1; }
           for i in $(seq 150); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 4; done
           adb shell getprop ro.product.cpu.abilist
           sleep 15
+          tail -20 "$RUNNER_TEMP/emulator.log"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
 
       - name: Run
@@ -114,3 +116,18 @@ jobs:
             ${{ runner.temp }}/result
             ${{ runner.temp }}/emulator.log
           retention-days: 14
+
+      - name: Put logs and screenshots into a branch
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          D="$RUNNER_TEMP/b"; mkdir -p "$D" "$RUNNER_TEMP/result"
+          find "$RUNNER_TEMP/result" -type f ! -name '*.mp4' -size -3M -exec cp {} "$D" \;
+          cp "$RUNNER_TEMP/emulator.log" "$D" 2>/dev/null || true
+          cd "$D"
+          git init -q -b r
+          git add -A
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "Results of $GITHUB_SHA, Android API $API"
+          git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" "r:emulator-results-$API"
