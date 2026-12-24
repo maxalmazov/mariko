@@ -1,0 +1,121 @@
+      the first frame: 964 ms after the import, asked again 0 times
+ok    the first frame is seen without a tap: 0
+ok    a gallery video opens: 1280x720, 18266 ms
+FAIL  standing at 1000 ms: frame 28, expected 30
+FAIL  standing at 4500 ms: frame 133, expected 135
+FAIL  standing at 2200 ms: frame 64, expected 66
+ok    standing at 0 ms: frame 0, expected 0
+ok    playback: the line runs at 0.99 of real time
+ok    playback: picture and line agree in 25 of 27 looks, worst 6 source frames, 24 different pictures
+ok    dragging the ruler moves the line to 10199 ms
+FAIL  and the picture is of that place
+DONE t02_play: 6 ok, 4 bad
+ok    the keyboard is open
+ok    ordinary, a new subtitle: the whole field is above the keyboard: 1032–1135, visible 103 of 103, the keyboard from 1463
+ok    ordinary: TimelineView steps aside
+ok    ordinary: LinearLayout steps aside
+ok    ordinary: the preview stays, 145 dp
+ok    ordinary: there is «Готово»
+ok    adding is one step
+ok    typing replaces the sample: one
+ok    the cursor stays at the end while typing
+ok    the field has grown: 2 lines
+ok    ordinary, several lines: the whole field is above the keyboard: 1032–1187, visible 155 of 155, the keyboard from 1463
+ok    typing is one step more: 2
+ok    the keyboard is closed
+ok    the lanes are back, the line is where it was
+ok    the panel and the selected subtitle are still there
+ok    the keyboard is open
+ok    ordinary, a tap on the field: the whole field is above the keyboard: 1032–1187, visible 155 of 155, the keyboard from 1463
+ok    the keyboard is closed
+ok    Back closes the keyboard only
+ok    and then the panel
+ok    the keyboard is open
+ok    ordinary, a title: the whole field is above the keyboard: 1058–1183, visible 125 of 125, the keyboard from 1463
+ok    a rebuilt panel keeps the cursor: 3
+ok    without a step
+ok    ordinary, a rebuilt panel: the whole field is above the keyboard: 1850–1975, visible 125 of 125, the keyboard from 2148
+ok    the keyboard is closed
+ok    the keyboard is open
+ok    all the text: the whole field is above the keyboard: 313–1292, visible 979 of 979, the keyboard from 1463
+ok    all the text: «Сохранить» is above the keyboard
+ok    the keyboard is open
+ok    the name of a style: the whole field is above the keyboard: 692–816, visible 124 of 124, the keyboard from 1463
+ok    the name of a style: «Сохранить» is above the keyboard
+ok    the keyboard is open
+ok    the code of a colour: the whole field is above the keyboard: 715–839, visible 124 of 124, the keyboard from 1463
+ok    the code of a colour: «Применить» is above the keyboard
+ok    the keyboard is open
+ok    the name of a project: the whole field is above the keyboard: 675–799, visible 124 of 124, the keyboard from 1463
+ok    the name of a project: «Сохранить» is above the keyboard
+ok    the keyboard is open
+ok    the address in the settings: the whole field is above the keyboard: 735–840, visible 105 of 105, the keyboard from 1463
+ok    the address in the settings: «Сохранить» is above the keyboard
+DONE t22_keyboard: 41 ok, 0 bad
+ok    the keyboard is open
+ok    360x640, a new subtitle: the whole field is above the keyboard: 512–636, visible 124 of 124, the keyboard from 686
+ok    360x640: TimelineView steps aside
+ok    360x640: LinearLayout steps aside
+ok    360x640: the preview stays, 110 dp
+ok    360x640: there is «Готово»
+ok    adding is one step
+ok    typing replaces the sample: one
+ok    the cursor stays at the end while typing
+ok    the field has grown: 2 lines
+ok    360x640, several lines: the whole field is above the keyboard: 512–636, visible 124 of 124, the keyboard from 686
+ok    typing is one step more: 2
+ok    the keyboard is closed
+ok    the lanes are back, the line is where it was
+ok    the panel and the selected subtitle are still there
+ok    the keyboard is open
+ok    360x640, a tap on the field: the whole field is above the keyboard: 512–636, visible 124 of 124, the keyboard from 686
+ok    the keyboard is closed
+ok    Back closes the keyboard only
+ok    and then the panel
+ok    the keyboard is open
+ok    360x640, a title: the whole field is above the keyboard: 565–662, visible 97 of 97, the keyboard from 686
+ok    a rebuilt panel keeps the cursor: 3
+ok    without a step
+ok    360x640, a rebuilt panel: the whole field is above the keyboard: 565–662, visible 97 of 97, the keyboard from 686
+ok    the keyboard is closed
+DONE t23_keyboard_small: 26 ok, 0 bad
+ok    mode 0: the key word has its colour, 7248
+ok    mode 0: the block does not jump, heights [443], widths [635]
+ok    mode 1: the key word has its colour, 7248
+ok    mode 1: the block does not jump, heights [443], widths [635]
+ok    mode 2: the key word has its colour, 7248
+ok    mode 2: the block does not jump, heights [443], widths [635]
+ok    mode 3: the key word has its colour, 7248
+ok    mode 3: the block does not jump, heights [464], widths [635, 645, 673, 678]
+ok    mode 4: the key word has its colour, 7248
+ok    mode 4: the block does not jump, heights [443], widths [635]
+ok    mode 5: the key word has its colour, 7248
+ok    mode 5: the block does not jump, heights [443], widths [635]
+ok    mode 6: the key word has its colour, 7248
+ok    mode 6: the block does not jump, heights [443], widths [635]
+ok    mode 7: the key word has its colour, 7248
+ok    the colour of speech wins while the key word is spoken
+ok    the emoji is drawn in colour without the outline: 6809 warm pixels, 0 depend on the outline
+ok    a line without key words does not depend on their style
+      emoji of the list this phone draws: 91 of 92
+ok    most emoji can be drawn
+ok    a tap marks the word, one step
+ok    the emoji is chosen
+ok    the keyboard is open
+ok    the emoji field: the whole field is above the keyboard: 1191–1323, visible 132 of 132, the keyboard from 1463
+ok    letters do not stay in the emoji field
+ok    any emoji from the keyboard
+ok    the keyboard is closed
+ok    a line marked by hand is left alone
+ok    the rest is found: [2*]
+ok    the search is one step
+ok    a second search adds none
+FAIL  stopped: java.lang.AssertionError: not on the screen: the result screen
+	at com.example.autosubs.Device.wait(Device.java:186)
+	at com.example.autosubs.DeviceTest.export(DeviceTest.java:207)
+	at com.example.autosubs.DeviceTest.t24_keywords(DeviceTest.java:1665)
+	at java.lang.reflect.Method.invoke(Native Method)
+	at com.example.autosubs.Device.onStart(Device.java:59)
+	at com.example.autosubs.DeviceTest.onStart(DeviceTest.java:22)
+	at android.app.Instrumentation$InstrumentationThread.run(Instrumentation.java:2074)
+DONE t24_keywords: 30 ok, 1 bad
