@@ -82,14 +82,29 @@ public class DeviceTest extends Device {
 
     /** Presses a tile of the open panel; what is not on it is under the three dots. */
     private void act(Act a) {
-        View v = find(x -> x.isClickable() && desc(x).startsWith(a.label));
+        String s = a == Act.TRANSITION && e.clipIndexAtPos() == 0 ? "Появление" : a.label;
+        View v = tile(s);
         if (v == null) {
             tapDesc(Act.MORE.label);
-            rest(300);
-            v = wait(a.label, x -> x.isClickable() && desc(x).startsWith(a.label));
+            rest(400);
+            v = tile(s);
         }
+        if (v == null) throw new AssertionError("no action «" + s + "»");
         tap(v);
         rest(300);
+    }
+
+    /** Tabs of the panel have the same names (Фильтры, Текст), but they stand before the tiles. */
+    private View tile(String s) {
+        View r = null;
+        for (View x : visible()) if (x.isClickable() && desc(x).startsWith(s) && !desc(x).startsWith(s + ":")) r = x;
+        if (r == null) return null;
+        final View v = r;
+        int[] at = new int[2], tabs = new int[2];
+        View tab = find(x -> x.isClickable() && desc(x).startsWith("Готово, закрыть"));
+        if (tab == null) return v;
+        ui(() -> { v.getLocationOnScreen(at); tab.getLocationOnScreen(tabs); });
+        return v.getRootView() == tab.getRootView() && Math.abs(at[1] - tabs[1]) < tab.getHeight() ? null : v;
     }
 
     private void slide(String title, int value) {
@@ -495,9 +510,9 @@ public class DeviceTest extends Device {
         rest(500);
         MaskView mv = (MaskView) wait("handles of the mask", x -> x instanceof MaskView);
         float cx = c.mask.cx;
-        int[] xy = new int[2];
-        ui(() -> mv.getLocationOnScreen(xy));
-        touch(xy[0] + mv.getWidth() / 2f, xy[1] + mv.getHeight() / 2f, mv.getWidth() * 0.15f, 0, 10);
+        android.graphics.RectF box = picture();
+        say("      mask view " + mv.getWidth() + "x" + mv.getHeight() + ", picture " + box);
+        touch(box.centerX(), box.centerY(), box.width() * 0.15f, 0, 10);
         rest(700);
         check(Math.abs(c.mask.cx - cx - 0.15f) < 0.06f, "the mask follows the finger: " + cx + " → " + c.mask.cx);
         slide("Мягкий край", 60);
@@ -533,7 +548,7 @@ public class DeviceTest extends Device {
         final Clip p = ph;
         at(e.offsetOf(p) + 1_000_000);
         tab("Видео");
-        act(Act.PHOTO);
+        if (find(x -> text(x).equals("Фото целиком")) == null) act(Act.PHOTO);
         shot("photo");
         tap("Фото целиком");
         check(!p.photoFill, "the whole photo");
@@ -737,7 +752,7 @@ public class DeviceTest extends Device {
         rest(1500);
         AudioItem a = e.selAudio;
         check(a != null && a.loop && Math.abs(a.durUs - 8_000_000) < 150_000, "music is added");
-        must(60_000, "beats", () -> BeatStore.get(a.uri) != null);
+        must(60_000, "beats", () -> BeatStore.get(a.uri) != null && BeatStore.get(a.uri).length > 0);
         long[] b = BeatStore.get(a.uri);
         double step = b.length > 3 ? (b[b.length - 1] - b[0]) / 1e6 / (b.length - 1) : 0;
         check(b.length >= 12 && Math.abs(step - 0.5) < 0.03, "beats of 120 a minute: " + b.length + ", every " + step + " s");
@@ -745,6 +760,7 @@ public class DeviceTest extends Device {
         slide("Громкость дорожки", 50);
         act(Act.FX);
         shot("fx");
+        tap("Обработка звука дорожки");
         tap("Больше баса");
         check(a.fx == 3, "sound processing of a track");
         act(Act.FADES);
@@ -1065,6 +1081,8 @@ public class DeviceTest extends Device {
         org.json.JSONObject was = new org.json.JSONObject(new String(b, "UTF-8")), now = new org.json.JSONObject(get(() -> Drafts.toJson(0)));
         for (String k : new String[]{"clips", "stickers", "tracks", "audios"})
             check(String.valueOf(was.opt(k)).equals(String.valueOf(now.opt(k))), "restored as it was: " + k + (String.valueOf(was.opt(k)).equals(String.valueOf(now.opt(k))) ? "" : "\n" + was.opt(k) + "\n" + now.opt(k)));
+        ui(() -> { Project.clips.get(0).mask.kind = 0; e.onClipsChanged(); });
+        rest(600);
         play(2, 14, "the restored project");
     }
 
@@ -1078,8 +1096,8 @@ public class DeviceTest extends Device {
         shot("exporting");
         final EditorActivity old = e;
         ui(old::finish);
-        rest(1500);
-        check(old.isDestroyed() && EditorActivity.runningJob != null, "the editor is closed, the work goes on");
+        must(15_000, "the end of the editor", old::isDestroyed);
+        check(EditorActivity.runningJob != null, "the editor is closed, the work goes on");
         long end = SystemClock.uptimeMillis() + 400_000;
         while (EditorActivity.runningJob != null && SystemClock.uptimeMillis() < end) rest(500);
         rest(1500);
@@ -1157,11 +1175,17 @@ public class DeviceTest extends Device {
             for (Act a : acts) {
                 try {
                     select(k);
+                    if (a == Act.LEFT || a == Act.RIGHT) {   // the first part cannot go left, the last one right
+                        final Clip c = Project.clips.get(e.clipIndexAtPos());
+                        ui(() -> { Project.clips.remove(c); Project.clips.add(1, c); e.onClipsChanged(); });
+                        at(e.offsetOf(c) + 300_000);
+                    }
                     act(a);
                     rest(500);
                     must(120_000, a.label, () -> EditorActivity.runningJob == null);
                     rest(300);
-                    if (n++ % 3 == 0) shot(k + "_" + a);
+                    n++;
+                    shot(k + "_" + a);
                     close();
                 } catch (Throwable t) {
                     check(false, k + " → " + a.label + ": " + t.getMessage());

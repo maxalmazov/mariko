@@ -16,11 +16,18 @@ adb uninstall $APP >/dev/null 2>&1; adb uninstall $APP.test >/dev/null 2>&1
 # FFmpeg exists only for ARM: those scenarios (their names end with _arm) run the ARM libraries through the emulator's
 # translator. The rest uses x86_64, because the translator does not know all instructions of the speech library.
 have=
+# Not "pm clear": the gallery would forget, some time later, that the app may read the test videos.
+fresh() {
+  adb shell am force-stop $APP
+  adb shell "cd /data/data/$APP && rm -rf files shared_prefs cache databases code_cache/*"
+  adb shell "rm -rf /sdcard/Android/data/$APP/files/out"
+}
 put() {
   [ "$have" = "$1" ] && return
   adb uninstall $APP >/dev/null 2>&1; adb uninstall $APP.test >/dev/null 2>&1
   adb install --abi "$1" -r "$APK" && adb install -r "$ROOT/out/device-test.apk" || exit 1
   have="$1"
+  sleep 20
 }
 fail=0
 n=0
@@ -30,7 +37,7 @@ for t in "${ALL[@]}"; do
   [ -z "${SHARD:-}" ] || [ $((n % ${SHARD#*/})) = $((${SHARD%/*} % ${SHARD#*/})) ] || continue
   if [ $# -gt 0 ]; then ok=0; for w in "$@"; do [[ "$t" == *"$w"* ]] && ok=1; done; [ $ok = 1 ] || continue; fi
   [[ "$t" == *_arm ]] && put arm64-v8a || put x86_64
-  [[ "$t" == *b_* ]] && adb shell am force-stop $APP || adb shell pm clear $APP >/dev/null
+  [[ "$t" == *b_* ]] && adb shell am force-stop $APP || fresh
   adb shell pm grant $APP android.permission.RECORD_AUDIO
   adb shell pm grant $APP android.permission.POST_NOTIFICATIONS 2>/dev/null
   adb logcat -c
