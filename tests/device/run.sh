@@ -7,18 +7,29 @@ APK="$1"; R="$2"; shift 2
 APP=com.maxalmazov.mariko
 mkdir -p "$R"
 SRC="$ROOT/tests/device/src/com/example/autosubs/DeviceTest.java"
-mapfile -t ALL < <(grep -oE 'void t[0-9]+[ab]?_[a-z]+\(' "$SRC" | sed 's/void //; s/(//')
+mapfile -t ALL < <(grep -oE 'void t[0-9]+[ab]?_[a-z_]+\(' "$SRC" | sed 's/void //; s/(//')
 adb root >/dev/null; adb wait-for-device
 adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell settings put secure immersive_mode_confirmations confirmed
 adb uninstall $APP >/dev/null 2>&1; adb uninstall $APP.test >/dev/null 2>&1
-adb install -r "$APK" || exit 1
-adb install -r "$ROOT/out/device-test.apk" || exit 1
-adb shell dumpsys package $APP | grep -m2 -E 'primaryCpuAbi|versionName' | tee "$R/app.txt"
+# FFmpeg exists only for ARM: those scenarios (their names end with _arm) run the ARM libraries through the emulator's
+# translator. The rest uses x86_64, because the translator does not know all instructions of the speech library.
+have=
+put() {
+  [ "$have" = "$1" ] && return
+  adb uninstall $APP >/dev/null 2>&1; adb uninstall $APP.test >/dev/null 2>&1
+  adb install --abi "$1" -r "$APK" && adb install -r "$ROOT/out/device-test.apk" || exit 1
+  have="$1"
+}
 fail=0
+n=0
 for t in "${ALL[@]}"; do
+  # SHARD=k/m runs every m-th scenario; t14a and t14b belong together
+  [[ "$t" == *b_* ]] || n=$((n + 1))
+  [ -z "${SHARD:-}" ] || [ $((n % ${SHARD#*/})) = $((${SHARD%/*} % ${SHARD#*/})) ] || continue
   if [ $# -gt 0 ]; then ok=0; for w in "$@"; do [[ "$t" == *"$w"* ]] && ok=1; done; [ $ok = 1 ] || continue; fi
+  [[ "$t" == *_arm ]] && put arm64-v8a || put x86_64
   [[ "$t" == *b_* ]] && adb shell am force-stop $APP || adb shell pm clear $APP >/dev/null
   adb shell pm grant $APP android.permission.RECORD_AUDIO
   adb shell pm grant $APP android.permission.POST_NOTIFICATIONS 2>/dev/null

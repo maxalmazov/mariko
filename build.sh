@@ -28,6 +28,8 @@ TARGET_SDK=34
 JARS=(libs/vosk/classes.jar libs/jna/classes.jar libs/sherpa/classes.jar
       libs/kotlin/kotlin-stdlib-1.9.24.jar libs/ffmpeg/x/classes.jar)
 ABIS=(arm64-v8a armeabi-v7a)
+# Emulator tests add x86_64 (tests/device); releases never set this.
+[ -z "${MARIKO_EXTRA_ABI:-}" ] || ABIS+=("$MARIKO_EXTRA_ABI")
 
 KS="${MARIKO_KEYSTORE:-}"
 ALIAS="${MARIKO_KEY_ALIAS:-}"

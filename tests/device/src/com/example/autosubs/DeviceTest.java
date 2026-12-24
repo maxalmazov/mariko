@@ -25,7 +25,7 @@ public class DeviceTest extends Device {
     // ================================================================ tools
     /** Opens the editor without hints; 720p keeps the exports short. */
     private void open() {
-        ctx.getSharedPreferences("app", 0).edit().putBoolean("hints", false).putInt("quality", 720).putBoolean("notifAsked", true).apply();
+        ctx.getSharedPreferences("app", 0).edit().putBoolean("hints", false).putBoolean("autoRecognize", false).putInt("quality", 720).putBoolean("notifAsked", true).apply();
         ctx.getSharedPreferences("speech", 0).edit().putBoolean("skip_offer", true).commit();
         launch();
     }
@@ -1088,13 +1088,15 @@ public class DeviceTest extends Device {
         sameTimes(u, "the video saved in the background");
     }
 
-    void t16_convert() throws Exception {
+    void t16_convert_arm() throws Exception {
         open();
         pick(EditorActivity.REQ_VIDEO, media("prores.mov"));
         must(40_000, "an answer", () -> EditorActivity.runningJob == null && !visibleNow().isEmpty());
         rest(1500);
         shot("prores");
+        say("      libraries: " + ctx.getApplicationInfo().nativeLibraryDir);
         if (!Convert.available()) {
+            try { com.arthenica.ffmpegkit.FFmpegKitConfig.setLogLevel(com.arthenica.ffmpegkit.Level.AV_LOG_INFO); } catch (Throwable t) { say("      " + android.util.Log.getStackTraceString(t)); }
             check(seen("Не открылось"), "without FFmpeg the app explains that it cannot open ProRes");
             return;
         }
@@ -1105,6 +1107,15 @@ public class DeviceTest extends Device {
         check(Math.abs(Project.total() - 3_000_000) < 200_000, "ProRes is converted by the built-in FFmpeg: " + Project.total() / 1000 + " ms");
         at(1_000_000);
         check(Math.abs(previewNumber() - 30) <= 1, "and shows the right frame: " + previewNumber());
+    }
+
+    void t21_track_arm() throws Exception {
+        open();
+        add("speech.mp4");
+        if (!check(Convert.available(), "FFmpeg is here")) return;
+        ui(() -> { Project.clips.get(0).cues.add(new Cue(500_000, 2_500_000, "Дорожка субтитров")); Project.subMode = TimedText.TRACK; e.onClipsChanged(); });
+        String f = facts(export("track"));
+        check(f.contains("text") || f.contains("3gpp-tt"), "the finished video has a subtitle track: " + f);
     }
 
     void t17_hevc() throws Exception {
