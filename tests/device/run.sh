@@ -32,9 +32,10 @@ put() {
 fail=0
 n=0
 for t in "${ALL[@]}"; do
-  # SHARD=k/m runs every m-th scenario; t14a and t14b belong together
+  # SHARD=k/m runs every m-th scenario; t14a and t14b belong together. With a filter every shard runs all the chosen
+  # ones: the repeats show what fails only now and then.
   [[ "$t" == *b_* ]] || n=$((n + 1))
-  [ -z "${SHARD:-}" ] || [ $((n % ${SHARD#*/})) = $((${SHARD%/*} % ${SHARD#*/})) ] || continue
+  [ -z "${SHARD:-}" ] || [ $# -gt 0 ] || [ $((n % ${SHARD#*/})) = $((${SHARD%/*} % ${SHARD#*/})) ] || continue
   if [ $# -gt 0 ]; then ok=0; for w in "$@"; do [[ "$t" == *"$w"* ]] && ok=1; done; [ $ok = 1 ] || continue; fi
   [[ "$t" == *_arm ]] && put arm64-v8a || put x86_64
   [[ "$t" == *b_* ]] && adb shell am force-stop $APP || fresh

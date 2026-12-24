@@ -121,6 +121,7 @@ public final class VideoExporter {
     private MediaMuxer vmux;
     private int vTrack = -1;
     private boolean vStarted = false;
+    private StallGuard guard;
 
     // frame wait
     private final Object frameLock = new Object();
@@ -214,7 +215,14 @@ public final class VideoExporter {
         H = wh[1];
 
         File vtmp = new File(work, "v.mp4");
-        renderVideo(vtmp, p);
+        try {
+            renderVideo(vtmp, p);
+        } catch (StallGuard.Stalled t) {   // кодер встал посреди записи: одна новая попытка с начала
+            android.util.Log.w("Mariko", "encoder stalled, writing again");
+            PerfMon.event("Экспорт: " + t.getMessage() + ", пишу заново");
+            vtmp.delete();
+            renderVideo(vtmp, p);
+        }
 
         File atmp = null;
         if (mix != null) {
@@ -241,6 +249,7 @@ public final class VideoExporter {
 
         venc = null;
         vmux = null;
+        stkTex.clear();   // текстуры прошлой попытки остались в её контексте
         Surface encSurface = null;
         boolean encStarted = false;
         try {
@@ -271,6 +280,8 @@ public final class VideoExporter {
 
             initEgl(encSurface);
             initPrograms();
+            final MediaCodec enc = venc;
+            guard = new StallGuard(STALL_MS, 100, cancel, () -> drainVideo(false), enc::release);
 
             long lastPts = -1;
             for (int i = 0; i < clips.size(); i++) {
@@ -281,6 +292,11 @@ public final class VideoExporter {
             venc.signalEndOfInputStream();
             drainVideo(true);
         } finally {
+            if (guard != null) {
+                guard.close();
+                if (guard.relieved > 0) android.util.Log.w("Mariko", "encoder relieved while a frame waited: " + guard.relieved);
+            }
+            guard = null;
             // очистка не должна подменять исходную ошибку: каждый шаг отдельно и с проверкой на null
             if (venc != null) {
                 if (encStarted) try { venc.stop(); } catch (Throwable ignored) { }
@@ -402,7 +418,7 @@ public final class VideoExporter {
                         }
                         drawFrame(forVideo, tex[0], mvp, texM, place, clip, index, local, global);
                         EGLExt.eglPresentationTimeANDROID(dpy, eglSurf, global * 1000L);
-                        EGL14.eglSwapBuffers(dpy, eglSurf);
+                        sendFrame();
                         lastPts = global;
                         drainVideo(false);
                         p.update("Кадры: клип " + (index + 1) + "/" + clips.size(),
@@ -471,7 +487,7 @@ public final class VideoExporter {
                 scH = Math.min(H - 2 * scY, Math.round(at[PhotoMotion.DB] - at[PhotoMotion.DT]));
                 drawFrame(forPhoto, tex[0], Filters.stillMvp(at[4], at[5], at[6], at[7], W, H), Filters.stillTex(at[0], at[1], at[2], at[3]), Mask.photo(clip, at, W, H), clip, index, local, global);
                 EGLExt.eglPresentationTimeANDROID(dpy, eglSurf, global * 1000L);
-                EGL14.eglSwapBuffers(dpy, eglSurf);
+                sendFrame();
                 lastPts = global;
                 drainVideo(false);
                 p.update("Кадры: часть " + (index + 1) + "/" + clips.size(), Math.min(1f, global / (totalFrames * 1000000f / RATE)) * 0.8f);
@@ -937,7 +953,14 @@ public final class VideoExporter {
 
     private final FloatBuffer quadTex2 = buf(new float[]{0, 0, 1, 0, 0, 1, 1, 1});   // верх-лево .. низ-право (изображение сверху вниз)
 
-    private void drainVideo(boolean end) throws IOException {
+    /** Отдаёт кадр кодеру. Вызов ждёт свободного места без срока, поэтому идёт под присмотром. */
+    private void sendFrame() throws Exception {
+        guard.call(() -> EGL14.eglSwapBuffers(dpy, eglSurf));
+    }
+
+    /** Забирает готовое у кодера. true — что-то было. */
+    private boolean drainVideo(boolean end) throws IOException {
+        boolean any = false;
         MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
         int idle = 0;
         while (true) {
@@ -949,14 +972,16 @@ public final class VideoExporter {
                 throw e;
             }
             if (idx == MediaCodec.INFO_TRY_AGAIN_LATER) {
-                if (!end) return;
-                if (++idle > 3000) throw new IOException("Кодер видео завис");
+                if (!end) return any;
+                cancel.check();
+                if (++idle > 3000) throw new StallGuard.Stalled("Кодер видео завис");
             } else if (idx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                 vTrack = vmux.addTrack(venc.getOutputFormat());
                 vmux.start();
                 vStarted = true;
             } else if (idx >= 0) {
                 idle = 0;
+                any = true;
                 ByteBuffer b = venc.getOutputBuffer(idx);
                 if ((info.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0) info.size = 0;
                 if (info.size > 0 && vStarted) {
@@ -965,7 +990,7 @@ public final class VideoExporter {
                     vmux.writeSampleData(vTrack, b, info);
                 }
                 venc.releaseOutputBuffer(idx, false);
-                if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) return;
+                if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) return true;
             }
         }
     }
