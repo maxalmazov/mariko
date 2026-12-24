@@ -461,7 +461,7 @@ public final class PlayerController {
                 arm(0);
                 applyVol();
                 if (prepared && !seeking) startMp();   // иначе запустится само, когда откроется
-            } else if ((skipping(n) || skipping(held)) && mp != null && prepared && holds(n)) {   // тот же файл: не открываем заново
+            } else if (mp != null && prepared && holds(n)) {   // тот же файл (вырезана пауза, другая скорость): перематываем, не открывая заново
                 quiet();
                 held = idx = n;
                 arm(0);
