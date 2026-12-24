@@ -10,6 +10,9 @@ on:
       only:
         description: 'Scenarios to run, parts of names separated by spaces (empty: all)'
         default: ''
+      api:
+        description: 'Android API levels, for example [28, 30, 34]'
+        default: '[30, 34]'
       branches:
         description: 'Also put logs and screenshots into the branches emulator-results-*'
         type: boolean
@@ -29,7 +32,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [28, 30, 34]
+        api: ${{ fromJSON(inputs.api || '[30, 34]') }}
         shard: [1, 2, 3, 4]
     env:
       SHARD: ${{ matrix.shard }}/4

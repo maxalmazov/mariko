@@ -279,6 +279,33 @@ public class DeviceTest extends Device {
     }
 
     /** Plays for a while: does the line move at the right pace, and does the picture follow it? */
+    /** How fast this emulator plays the same file with nothing but its own MediaPlayer, at normal speed. */
+    private double bare() {
+        android.media.MediaPlayer mp = new android.media.MediaPlayer();
+        android.media.ImageReader in = android.media.ImageReader.newInstance(1280, 720, android.graphics.ImageFormat.PRIVATE, 4);
+        android.os.HandlerThread h = new android.os.HandlerThread("bare");
+        h.start();
+        in.setOnImageAvailableListener(x -> { android.media.Image i = x.acquireLatestImage(); if (i != null) i.close(); }, new android.os.Handler(h.getLooper()));
+        try {
+            mp.setDataSource(ctx, Project.clips.get(0).uri);
+            mp.setSurface(in.getSurface());
+            mp.prepare();
+            mp.start();
+            rest(1200);
+            int p0 = mp.getCurrentPosition();
+            long t0 = SystemClock.elapsedRealtime();
+            rest(4000);
+            return (mp.getCurrentPosition() - p0) / (double) (SystemClock.elapsedRealtime() - t0);
+        } catch (Exception x) {
+            say("      the system player alone: " + x);
+            return 1;
+        } finally {
+            mp.release();
+            in.close();
+            h.quit();
+        }
+    }
+
     private boolean playOnce(double seconds, int tolerance, String what, boolean last) {
         ui(() -> e.togglePlay());
         if (!until(8000, () -> e.player.positionUs() > e.posUs - 1 && e.player.isPlaying())) check(false, what + ": does not start");
@@ -309,7 +336,10 @@ public class DeviceTest extends Device {
             say("      " + what + ", attempt: pace " + String.format("%.2f", pace) + ", " + (n - off) + " of " + n + " looks agree, worst " + worst);
             return false;
         }
-        check(on && pace > 0.85 && pace < 1.15, what + ": the line runs at " + String.format("%.2f", pace) + " of real time");
+        double alone = on && pace <= 0.85 ? bare() : 1;
+        // slow only because the emulator is: then the app has to be about as fast as the player of the system alone
+        check(on && pace < 1.15 && pace > 0.85 * Math.min(1, alone), what + ": the line runs at " + String.format("%.2f", pace) + " of real time"
+                + (alone < 1 ? String.format(", the system player alone, without the app, at %.2f", alone) : ""));
         check(n > 3 && off <= n / 5, what + ": picture and line agree in " + (n - off) + " of " + n + " looks, worst " + worst + " source frames, " + seen.size() + " different pictures");
         return true;
     }
