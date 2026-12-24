@@ -25,43 +25,29 @@ final class SpeedPanel {
     View build() {
         LinearLayout col = new LinearLayout(e);
         col.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout hd = new LinearLayout(e);
-        hd.setGravity(Gravity.CENTER_VERTICAL);
-        hd.addView(Ui.iconButton(e, R.drawable.ic_back, Ui.TEXT, v -> e.showPanel("video")));
-        hd.addView(Ui.text(e, "Скорость части", 17, Ui.TEXT, true), new LinearLayout.LayoutParams(0, -2, 1));
-        col.addView(hd);
         graph = null;
         final Clip c = shown = e.clipAt(e.posUs);
         if (c == null || c.photo) {
-            col.addView(Ui.text(e, c == null ? "Сначала добавьте видео." : "У фото нет скорости. Поставьте линию на видео.", 14, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 6, 0, 8));
+            col.addView(Ui.text(e, c == null ? "Сначала добавьте видео." : "У фото нет скорости. Поставьте линию на видео.", Kit.BODY, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 6, 0, 8));
             return col;
         }
-        List<View> t = new ArrayList<>();
-        for (final float v : SPEEDS) {
-            boolean on = c.curve == null && Math.abs(c.speed - v) < 0.01f;
-            View b = Ui.miniTile(e, name(v), null, on, x -> { if (!on) set(k -> k.changeSpeed(v)); });
-            b.setMinimumHeight(Ui.dp(e, 48));
-            b.setContentDescription("Скорость " + name(v) + (on ? ", выбрана" : ""));
-            t.add(b);
+        String[] names = new String[SPEEDS.length];
+        int on = -1;
+        for (int i = 0; i < SPEEDS.length; i++) {
+            names[i] = name(SPEEDS[i]);
+            if (c.curve == null && Math.abs(c.speed - SPEEDS[i]) < 0.01f) on = i;
         }
-        col.addView(Ui.grid(e, 5, t));
+        final int was = on;
+        col.addView(Kit.choice(e, "Скорость", names, on, i -> { if (i != was) set(k -> k.changeSpeed(SPEEDS[i])); }));
         if (c.curve == null && (c.speed > PlayerController.MAX_SMOOTH || c.tooFast))
-            col.addView(Ui.text(e, "При такой скорости просмотр показывает не все кадры, движение выглядит рывками. В готовом видео всё будет плавно и точно.", 12, Ui.ACCENT, false), Ui.lp(e, -2, -2, 0, 8, 0, 0));
+            col.addView(Ui.text(e, "При такой скорости просмотр показывает не все кадры, движение выглядит рывками. В готовом видео всё будет плавно и точно.", Kit.SMALL, Ui.ACCENT, false), Ui.lp(e, -2, -2, 0, 8, 0, 0));
 
-        col.addView(e.section("Кривая скорости"));
-        List<View> ps = new ArrayList<>();
+        col.addView(Kit.section(e, "Кривая скорости"));
         final int now = SpeedCurve.preset(SpeedCurve.nodes(c));
-        for (int i = 0; i < SpeedCurve.NAMES.length; i++) {
-            final int k = i;
-            boolean on = c.curve != null && now == i;
-            View b = Ui.miniTile(e, SpeedCurve.NAMES[i], null, on, x -> { if (!on) set(q -> q.changeCurve(SpeedCurve.PRESETS[k])); });
-            b.setMinimumHeight(Ui.dp(e, 48));
-            b.setContentDescription("Кривая «" + SpeedCurve.NAMES[i] + "»" + (on ? ", выбрана" : ""));
-            ps.add(b);
-        }
-        col.addView(Ui.grid(e, 3, ps));
+        final int curve = c.curve == null ? -1 : now;
+        col.addView(Kit.choice(e, "Кривая", SpeedCurve.NAMES, curve, i -> { if (i != curve) set(q -> q.changeCurve(SpeedCurve.PRESETS[i])); }));
         final long span = c.srcSpanUs();
-        final TextView len = Ui.text(e, length(c.durationUs), 12, Ui.TEXT2, false);
+        final TextView len = Ui.text(e, length(c.durationUs), Kit.SMALL, Ui.TEXT2, false);
         final float[] v = SpeedCurve.nodes(c);
         graph = new CurveView(e, v, new CurveView.Listener() {
             @Override public void onMove(float[] n) { len.setText(length(SpeedCurve.lengthUs(n, span))); }
@@ -69,21 +55,19 @@ final class SpeedPanel {
         });
         tick();
         col.addView(graph, Ui.lp(e, -1, Ui.dp(e, 170), 0, 10, 0, 0));
-        LinearLayout row = new LinearLayout(e);
+        View[] row = new View[v.length];
         for (int i = 0; i < v.length; i++) {
             final int k = i;
-            View b = Ui.miniTile(e, name(v[i]), null, false, x -> pick(k, v));
-            b.setMinimumHeight(Ui.dp(e, 48));
-            b.setContentDescription("Точка " + (i + 1) + ": " + name(v[i]) + ". Выбрать значение");
-            row.addView(b, Ui.lp(e, 0, -2, i == 0 ? 0 : 6, 0, 0, 0, 1f));
+            row[i] = Kit.chip(e, name(v[i]), false, x -> pick(k, v));
+            row[i].setContentDescription("Точка " + (i + 1) + ": " + name(v[i]) + ". Выбрать значение");
         }
-        col.addView(row, Ui.lp(e, -1, -2, 0, 6, 0, 0));
+        col.addView(Kit.flow(e, row), Ui.lp(e, -1, -2, 0, 6, 0, 0));
         col.addView(len, Ui.lp(e, -2, -2, 0, 8, 0, 0));
-        col.addView(Ui.text(e, "Тяните точку вверх, чтобы ускорить, вниз — чтобы замедлить. Часть остаётся одна, её длина меняется. Звук под кривую готовится пару секунд, до этого он звучит приблизительно.", 12, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 4, 0, 0));
+        col.addView(Ui.text(e, "Тяните точку вверх, чтобы ускорить, вниз — чтобы замедлить. Часть остаётся одна, её длина меняется. Звук под кривую готовится пару секунд, до этого он звучит приблизительно.", Kit.SMALL, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 4, 0, 0));
 
-        col.addView(Ui.switchRow(e, "Сохранять высоту голоса", "Для всего проекта. Если выключить, быстрый голос станет тонким, медленный — низким", Project.keepPitch, on -> {
+        col.addView(Ui.switchRow(e, "Сохранять высоту голоса", "Для всего проекта. Если выключить, быстрый голос станет тонким, медленный — низким", Project.keepPitch, yes -> {
             Project.push();
-            Project.keepPitch = on;
+            Project.keepPitch = yes;
             e.onClipsChanged();
             e.showPanel("speed");
         }), Ui.lp(e, -1, -2, 0, 10, 0, 0));

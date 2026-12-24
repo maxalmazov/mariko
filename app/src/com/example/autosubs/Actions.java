@@ -117,7 +117,4 @@ final class Actions {
         }
         return g;
     }
-
-    /** Сколько плиток в ряду: до пяти — один ряд, дальше — два. */
-    static int columns(int n) { return n <= 5 ? n : (n + 1) / 2; }
 }

@@ -8,33 +8,26 @@ import android.widget.EditText;
 import android.widget.ScrollView;
 
 /**
- * Содержимое панели с прокруткой. Не выше 40% экрана и уступает место просмотру: он не бывает уже полоски.
+ * Содержимое панели с прокруткой. Высота у всех вкладок одна (см. PanelRoom), поэтому видео не прыгает.
  * Пока открыта клавиатура, делит с просмотром то, что осталось над ней, и держит поле на виду.
  */
 final class PanelScroll extends ScrollView {
     private final TypingMode typing;
-    private final View screen;
+    private final java.util.function.IntSupplier size;
     private final View[] others;
     private int seenTop = -1, seenBottom, seenHeight;
 
-    /** screen — всё место редактора, others — что ещё стоит по высоте, кроме просмотра. */
-    PanelScroll(EditorActivity e, TypingMode typing, View screen, View... others) {
+    /** size — размер таймлайна (от него зависит доля панели), others — что ещё стоит по высоте, кроме просмотра. */
+    PanelScroll(EditorActivity e, TypingMode typing, java.util.function.IntSupplier size, View... others) {
         super(e);
         this.typing = typing;
-        this.screen = screen;
+        this.size = size;
         this.others = others;
         setVerticalScrollBarEnabled(false);
         setOverScrollMode(OVER_SCROLL_NEVER);
     }
 
     static int margin(Context c) { return Ui.dp(c, 8); }
-
-    /** Высота панели: full — весь экран, room — место редактора, used — остальные части, head — шапка панели. */
-    static int limit(int full, int room, int used, int head) {
-        int max = Math.round(full * 0.40f);
-        if (room <= 0) return max;   // ещё не измерено
-        return Math.max(Math.round(full * 0.22f), Math.min(max, room - used - head - Math.round(full * 0.22f)));
-    }
 
     /** Убрана с экрана сама или вместе с тем, в чём лежит. */
     private static boolean gone(View v) {
@@ -49,14 +42,16 @@ final class PanelScroll extends ScrollView {
 
     @Override protected void onMeasure(int w, int h) {
         int used = 0;
-        for (View v : others) if (v != null && !gone(v)) used += v.getMeasuredHeight();
+        for (View v : others) if (v != null && !gone(v)) used += v.getLayoutParams().height > 0 ? v.getLayoutParams().height : v.getMeasuredHeight();
         if (!typing.on()) {
-            int max = limit(getResources().getDisplayMetrics().heightPixels, screen.getHeight(), used, Ui.dp(getContext(), 88));
-            super.onMeasure(w, MeasureSpec.makeMeasureSpec(max, MeasureSpec.AT_MOST));
+            Context c = getContext();
+            int head = Ui.dp(c, PanelHost.HEAD);
+            int tall = PanelRoom.content(getResources().getDisplayMetrics().heightPixels, typing.room(), used + head + Ui.dp(c, 6), head, size.getAsInt(), Ui.dp(c, PanelRoom.VIDEO), Ui.dp(c, PanelRoom.CONTENT));
+            super.onMeasure(w, MeasureSpec.makeMeasureSpec(tall, MeasureSpec.EXACTLY));
             return;
         }
         // над панелью строка «Готово», вокруг — отступы панели и просмотра
-        used += Ui.dp(getContext(), 48 + 16 + 6);
+        used += Ui.dp(getContext(), 48 + 6);
         EditText f = typing.field();
         super.onMeasure(w, MeasureSpec.makeMeasureSpec(typing.limit(used, f), MeasureSpec.AT_MOST));
         int max = typing.limit(used, f);   // поле могло вырасти на строку

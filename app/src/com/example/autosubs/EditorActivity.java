@@ -38,7 +38,6 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import org.vosk.Model;
 
@@ -57,23 +56,8 @@ import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-public class EditorActivity extends Activity {
+public class EditorActivity extends Activity implements Message.Host {
     static final int REQ_VIDEO = 1, REQ_MUSIC = 2, REQ_SAVE_VIDEO = 3, REQ_SAVE_SRT = 4, REQ_FONT = 5, REQ_MODEL = 6, REQ_STICKER = 7, REQ_PERM = 8, REQ_IMPORT_SRT = 10, REQ_OVERLAY = 13, REQ_PHOTO = 14;
-    static final String[][] FONTS = {
-            {"Montserrat", "asset:fonts/Montserrat-ExtraBold.ttf"}, {"Inter", "asset:fonts/Inter-ExtraBold.ttf"},
-            {"Manrope", "asset:fonts/Manrope-ExtraBold.ttf"}, {"Golos", "asset:fonts/GolosText-ExtraBold.ttf"},
-            {"Nunito", "asset:fonts/Nunito-Black.ttf"}, {"Roboto Cond.", "asset:fonts/RobotoCondensed-ExtraBold.ttf"},
-            {"Exo 2", "asset:fonts/Exo2-ExtraBold.ttf"}, {"Playfair", "asset:fonts/PlayfairDisplay-ExtraBold.ttf"},
-            {"Lobster", "asset:fonts/Lobster-Regular.ttf"}, {"Marck Script", "asset:fonts/MarckScript-Regular.ttf"},
-            {"Rubik Mono", "asset:fonts/RubikMonoOne-Regular.ttf"}, {"Пиксели", "asset:fonts/PressStart2P-Regular.ttf"},
-            {"Unbounded", "asset:fonts/Unbounded-Bold.ttf"},
-            {"Rubik", "asset:fonts/Rubik-ExtraBold.ttf"}, {"Oswald", "asset:fonts/Oswald-Bold.ttf"},
-            {"Russo One", "asset:fonts/RussoOne-Regular.ttf"}, {"Caveat", "asset:fonts/Caveat-Bold.ttf"},
-            {"Pacifico", "asset:fonts/Pacifico-Regular.ttf"}, {"Onest", "asset:fonts/Onest-ExtraBold.ttf"},
-            {"Обычный", "sans-serif"}, {"Тонкий", "sans-serif-light"}, {"Средний", "sans-serif-medium"},
-            {"Узкий", "sans-serif-condensed"}, {"С засечками", "serif"}, {"Моно", "monospace"},
-            {"Рукописный", "casual"}, {"Курсив", "cursive"}};
-    private static final String[] HL_NAMES = {"Нет", "Цвет", "Плашка", "Поп", "Накопление", "Фокус", "Линия", "По слову"};
     private static final String[] ASPECT_DESC = {"Авто (как первое видео)", "9:16 (Reels, TikTok, Shorts)",
             "16:9 (YouTube, горизонтальное)", "1:1 (квадрат)", "4:5 (Instagram-пост)"};
 
@@ -96,10 +80,8 @@ public class EditorActivity extends Activity {
 
     StageView stage;
     TimelineView timeline;
-    private FrameLayout bottomHost;
     private View emptyState;
-    private ImageView playBtn;
-    TextView timeLabel, aspectChip;
+    ControlsBar controls;
     PlayerController player;
     /** Обработанный звук для просмотра. */
     SoundPrep soundPrep;
@@ -117,7 +99,7 @@ public class EditorActivity extends Activity {
     private TextView soundNote;
     StyleSettings style;
     AppPrefs app;
-    private ImageView undoBtn;
+    private final StylePanel stylePanel = new StylePanel(this);
     final StageLook stageLook = new StageLook(this);
     AudioItem selAudio;
     Sticker selSticker;
@@ -133,12 +115,10 @@ public class EditorActivity extends Activity {
     long posUs;
     Cue activeCue;
     String panel;          // null — главная панель инструментов
-    private int styleTab = 0;
     Project.Ctx activeCtx;
     private final int[] noop = new int[0];
 
-    private final CaptionPanel captionPanel = new CaptionPanel(this, new KeywordPanel(this));
-    private LinearLayout styleContent;
+    final CaptionPanel captionPanel = new CaptionPanel(this, new KeywordPanel(this));
 
     // прогресс
     private WorkDialog workDlg;
@@ -199,7 +179,7 @@ public class EditorActivity extends Activity {
                     updatePlayUi();
                 });
             }
-            @Override public void onError(String m) { ui.post(() -> Toast.makeText(EditorActivity.this, m, Toast.LENGTH_LONG).show()); }
+            @Override public void onError(String m) { ui.post(() -> Message.tell(EditorActivity.this, "Просмотр остановился", m)); }
             @Override public void onVideoReady() { ui.post(hidePhoto); }
             @Override public void onTooFast() {
                 ui.post(() -> {
@@ -215,43 +195,14 @@ public class EditorActivity extends Activity {
         root.setBackgroundColor(Ui.BG);
         setContentView(root);
 
-        // --- верхняя панель
-        LinearLayout top = new LinearLayout(this);
-        topBar = top;
-        top.setGravity(Gravity.CENTER_VERTICAL);
-        top.setPadding(Ui.dp(this, 14), Ui.dp(this, 4), Ui.dp(this, 8), Ui.dp(this, 4));
-        ImageView logo = new ImageView(this);
-        logo.setImageResource(R.drawable.ic_launcher);
-        top.addView(logo, Ui.lp(this, Ui.dp(this, 30), Ui.dp(this, 30), 0, 0, 8, 0));
-        brand = Ui.text(this, Drafts.title(this) + " ▾", 17, Ui.TEXT, true);
-        brand.setTypeface(Ui.brandFont());
-        brand.setSingleLine();
-        brand.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        brand.setPadding(0, Ui.dp(this, 10), Ui.dp(this, 8), Ui.dp(this, 10));
-        brand.setOnClickListener(v -> showProjects());
-        top.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
-        undoBtn = Ui.iconButton(this, R.drawable.ic_undo, Ui.TEXT, v -> undo());
-        top.addView(undoBtn);
-        redoBtn = Ui.iconButton(this, R.drawable.ic_redo, Ui.TEXT, v -> redo());
-        top.addView(redoBtn);
-        top.addView(Ui.iconButton(this, R.drawable.ic_video, Ui.ACCENT, v -> checkResult()));
-        top.addView(Ui.iconButton(this, R.drawable.ic_settings, Ui.TEXT, v -> startActivity(new Intent(this, SettingsActivity.class))));
-        // Экспорт — значок «скачать» розового (акцентного) цвета, такого же размера, как настройки
-        ImageView exp = Ui.iconButton(this, R.drawable.ic_download, Ui.ACCENT, v -> startExport());
-        exp.setContentDescription("Экспорт видео");
-        top.addView(exp);
-        // в верхней панели значки уже: иначе на узком экране не остаётся места для названия проекта
-        for (int i = 0; i < top.getChildCount(); i++) {
-            View ch = top.getChildAt(i);
-            if (ch instanceof ImageView && ch != logo) ch.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 48)));
-        }
-        root.addView(top, new LinearLayout.LayoutParams(-1, Ui.dp(this, 56)));
+        topBar = new TopBar(this);
+        root.addView(topBar, new LinearLayout.LayoutParams(-1, Ui.dp(this, TopBar.HEIGHT)));
+        updateProjectTitle();
 
         // --- предпросмотр
         FrameLayout stageFrame = new FrameLayout(this);
         stageFrameV = stageFrame;
-        stageFrame.setBackground(Ui.round(this, 0xFF000000, 26));
-        stageFrame.setClipToOutline(true);
+        Kit.video(stageFrame);
         stage = new StageView(this);
         stage.ov.style = style;
         stage.setCallback(new StageView.Callback() {
@@ -284,14 +235,12 @@ public class EditorActivity extends Activity {
             @Override public void onDragEnd() {
                 endSettingsGesture();
                 style.save(EditorActivity.this);
-                if ("style".equals(panel)) renderStyleTab();
+                if ("style".equals(panel)) stylePanel.render();
             }
         });
         stage.tv.setSurfaceTextureListener(stageLook);
         stageFrame.addView(stage, new FrameLayout.LayoutParams(-1, -1));
-        soundNote = Ui.text(this, "", 12, 0xFFFFFFFF, true);
-        soundNote.setBackground(Ui.round(this, 0x99000000, 12));
-        soundNote.setPadding(Ui.dp(this, 10), Ui.dp(this, 5), Ui.dp(this, 10), Ui.dp(this, 5));
+        soundNote = Kit.overVideo(this);
         soundNote.setVisibility(View.GONE);
         soundNote.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         FrameLayout.LayoutParams np = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
@@ -302,23 +251,8 @@ public class EditorActivity extends Activity {
         root.addView(stageFrame, Ui.lp(this, -1, 0, 10, 0, 10, 6));
         ((LinearLayout.LayoutParams) stageFrame.getLayoutParams()).weight = 1;
 
-        // --- строка управления
-        LinearLayout controls = new LinearLayout(this);
-        controlsV = controls;
-        controls.setGravity(Gravity.CENTER_VERTICAL);
-        controls.setPadding(Ui.dp(this, 14), 0, Ui.dp(this, 10), 0);
-        timeLabel = Ui.text(this, "0:00 / 0:00", 13, Ui.TEXT2, false);
-        controls.addView(timeLabel, new LinearLayout.LayoutParams(0, -2, 1));
-        playBtn = Ui.iconButton(this, R.drawable.ic_play, Ui.TEXT, v -> togglePlay());
-        controls.addView(playBtn);
-        LinearLayout right = new LinearLayout(this);
-        right.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-        aspectChip = Ui.chip(this, "Формат: Авто", false, v -> chooseAspect());
-        aspectChip.setTextSize(13);
-        aspectChip.setMinHeight(Ui.dp(this, 32));
-        right.addView(aspectChip);
-        controls.addView(right, new LinearLayout.LayoutParams(0, -2, 1));
-        root.addView(controls, new LinearLayout.LayoutParams(-1, Ui.dp(this, 46)));
+        controls = new ControlsBar(this);
+        root.addView(controls, new LinearLayout.LayoutParams(-1, Ui.dp(this, ControlsBar.HEIGHT)));
 
         // --- таймлайн
         timeline = new TimelineView(this);
@@ -366,7 +300,7 @@ public class EditorActivity extends Activity {
                 c.trimTo(ns, nd);
                 if (c.photo) stage.ph.show(c, left ? 0 : nd);
                 stage.setCanvasAspect(Project.aspect());
-                timeLabel.setText(Ui.fmtHund(offsetOf(c) + (left ? 0 : nd)) + " / " + Ui.fmtClock(total()));
+                controls.at(offsetOf(c) + (left ? 0 : nd), total());
                 player.seekGlobal(offsetOf(c) + (left ? 1000 : Math.max(1000, nd - 100000)));
             }
             @Override public void onReorder(int from, int to) {
@@ -374,7 +308,7 @@ public class EditorActivity extends Activity {
                 Project.clips.add(to, c);
                 posUs = offsetOf(c) + 1000;
                 onClipsChanged();
-                Toast.makeText(EditorActivity.this, "Часть перемещена", Toast.LENGTH_SHORT).show();
+                Message.show(EditorActivity.this, "Часть перемещена");
             }
             @Override public void onItemDragStart() {
                 player.pause();
@@ -411,7 +345,7 @@ public class EditorActivity extends Activity {
             }
             @Override public void onOverlayTrim(AudioItem a, long newIn, long newStart, long newDur) {
                 boolean left = newStart != a.startUs;
-                timeLabel.setText(Ui.fmtHund(left ? newStart : newStart + newDur) + " / " + Ui.fmtClock(total()));
+                controls.at(left ? newStart : newStart + newDur, total());
                 a.inUs = newIn;
                 a.startUs = newStart;
                 a.durUs = newDur;
@@ -428,7 +362,7 @@ public class EditorActivity extends Activity {
                 if ("overlay".equals(panel)) showPanel("overlay");
             }
             @Override public void onAudioTrim(AudioItem a, boolean left) {
-                timeLabel.setText(Ui.fmtHund(left ? a.startUs : a.startUs + a.durUs) + " / " + Ui.fmtClock(total()));
+                controls.at(left ? a.startUs : a.startUs + a.durUs, total());
                 syncActive(true);
             }
             @Override public void onAudioTrimEnd(AudioItem a) {
@@ -437,7 +371,8 @@ public class EditorActivity extends Activity {
                 scheduleAutosave();
                 if ("sound".equals(panel)) showPanel("sound");
             }
-            @Override public void onUnfold(int mask) { setFolded(mask); }
+            @Override public void onUnfold(int group) { timelineView.unfold(group); }
+            @Override public void onEmptySoundTap() { switchTo("sound"); }
             @Override public void onStickerSelect(Sticker st) { selectSticker(st); }
             @Override public void onStickerMoved(Sticker st) { updateStageStickers(); }
             @Override public boolean videoKeysEditable() { return "sound".equals(panel); }
@@ -458,21 +393,27 @@ public class EditorActivity extends Activity {
                 if ("video".equals(panel) || partTool(panel)) showPanel(panel);
             }
         });
-        root.addView(buildTimelineGrip(), new LinearLayout.LayoutParams(-1, Ui.dp(this, 20)));
-        FrameLayout tlWrap = new FrameLayout(this);
-        tlWrap.addView(timeline, new FrameLayout.LayoutParams(-1, -2));
-        root.addView(tlWrap, new LinearLayout.LayoutParams(-1, -2));
-        applyTimelineSize(getSharedPreferences("ui", MODE_PRIVATE).getInt("tlSize", 1), false);
-        loadTimelineOptions();
-        typing = new TypingMode(this, root, controls, (View) gripView.getParent(), tlWrap);
+        View grip = timelineView.grip();
+        root.addView(grip, new LinearLayout.LayoutParams(-1, Ui.dp(this, 20)));
+        FrameLayout lanes = new FrameLayout(this);
+        lanes.addView(timeline, new FrameLayout.LayoutParams(-1, -2));
+        root.addView(lanes, new LinearLayout.LayoutParams(-1, -2));
+        timelineView.apply(getSharedPreferences("ui", MODE_PRIVATE).getInt("tlSize", 1), false);
+        timelineView.load();
 
-        // --- нижняя область: инструменты / панели
-        bottomHost = new FrameLayout(this);
-        bottomHost.setBackground(topRounded(Ui.SURFACE, 28));
-        root.addView(bottomHost, new LinearLayout.LayoutParams(-1, -2));
+        // --- нижняя область: панель и вкладки
+        LinearLayout bottom = new LinearLayout(this);
+        bottom.setOrientation(LinearLayout.VERTICAL);
+        bottom.setBackground(Kit.sheet(this));
+        tabs = new ToolTabs(this, this::pickTab);
+        host = new PanelHost(this, topBar, controls, grip, timeline, tabs);
+        bottom.addView(host, new LinearLayout.LayoutParams(-1, -2));
+        bottom.addView(tabs, new LinearLayout.LayoutParams(-1, Ui.dp(this, ToolTabs.HEIGHT)));
+        root.addView(bottom, new LinearLayout.LayoutParams(-1, -2));
+        typing = new TypingMode(this, root, controls, grip, lanes, tabs);
         // дорожек стало больше или меньше: панель под ними меряется заново
         timeline.addOnLayoutChangeListener((v, l, t, r, bot, ol, ot, or, ob) -> {
-            if (bot - t != ob - ot) ui.post(() -> { if (curScroll != null) curScroll.requestLayout(); });
+            if (bot - t != ob - ot) ui.post(host::relayout);
         });
 
         showToolbar();
@@ -483,14 +424,6 @@ public class EditorActivity extends Activity {
         ui.post(this::offerRestore);
     }
 
-    private android.graphics.drawable.Drawable topRounded(int color, float r) {
-        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
-        g.setColor(color);
-        float rr = Ui.dp(this, r);
-        g.setCornerRadii(new float[]{rr, rr, rr, rr, 0, 0, 0, 0});
-        return g;
-    }
-
     private View buildEmptyState() {
         LinearLayout l = new LinearLayout(this);
         l.setOrientation(LinearLayout.VERTICAL);
@@ -498,178 +431,38 @@ public class EditorActivity extends Activity {
         l.setBackgroundColor(Ui.BG);
         ImageView logo = new ImageView(this);
         logo.setImageResource(R.drawable.ic_launcher);
-        l.addView(logo, new LinearLayout.LayoutParams(Ui.dp(this, 96), Ui.dp(this, 96)));
-        TextView brand = Ui.text(this, "Mariko", 28, Ui.TEXT, true);
+        android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+        boolean small = dm.heightPixels / dm.density < PanelRoom.SHORT;   // место нужно кнопкам, а знак есть и в верхней панели
+        if (!small || getResources().getConfiguration().fontScale < 1.15f) l.addView(logo, new LinearLayout.LayoutParams(Ui.dp(this, small ? 40 : 96), Ui.dp(this, small ? 40 : 96)));
+        TextView brand = Ui.text(this, "Mariko", Kit.LOGO, Ui.TEXT, true);
         brand.setTypeface(Ui.brandFont());
         l.addView(brand, Ui.lp(this, -2, -2, 0, 10, 0, 0));
-        TextView sub = Ui.text(this, "Субтитры по голосу, монтаж и музыка.\nВсё на телефоне, без интернета.", 14, Ui.TEXT2, false);
+        TextView sub = Ui.text(this, "Субтитры по голосу, монтаж и музыка.\nВсё на телефоне, без интернета.", Kit.BODY, Ui.TEXT2, false);
         sub.setGravity(Gravity.CENTER);
         l.addView(sub, Ui.lp(this, -2, -2, 24, 8, 24, 0));
-        l.addView(Ui.primaryButton(this, "Выбрать видео из галереи", v -> pickVideo()), Ui.lp(this, -2, Ui.dp(this, 50), 0, 22, 0, 0));
-        l.addView(Ui.actionChip(this, R.drawable.ic_photo, "Собрать из фото", false, v -> pickPhotos()), Ui.lp(this, -2, -2, 0, 10, 0, 0));
+        l.addView(Kit.primary(this, "Выбрать видео из галереи", v -> pickVideo()), Ui.lp(this, -2, -2, 0, small ? 8 : 22, 0, 0));
+        l.addView(Kit.secondary(this, R.drawable.ic_photo, "Собрать из фото", v -> pickPhotos()), Ui.lp(this, -2, -2, 0, small ? 2 : 10, 0, 0));
         return l;
     }
 
     // ====================================================================================
     // Время, позиция, воспроизведение
     // ====================================================================================
-    private View topBar, stageFrameV, controlsV;
+    private TopBar topBar;
+    private View stageFrameV;
+    private ToolTabs tabs;
+    private PanelHost host;
+    final TimelineOptions timelineView = new TimelineOptions(this);
     private TourOverlay tour;
 
-    // ---- размер таймлайна: компактный / обычный / крупный
-    private static final float[] TL_SCALES = {0.72f, 1f, 1.4f};
-    private static final String[] TL_NAMES = {"Компактный таймлайн", "Обычный таймлайн", "Крупный таймлайн"};
-    private int tlSize = 1;
-    private android.animation.ValueAnimator tlAnim;
-
-    /** Плавно меняет высоту дорожек; превью при этом плавно подстраивается (StageView). */
-    private void applyTimelineSize(int size, boolean animate) {
-        tlSize = Math.max(0, Math.min(2, size));
-        getSharedPreferences("ui", MODE_PRIVATE).edit().putInt("tlSize", tlSize).apply();
-        final float to = TL_SCALES[tlSize];
-        if (tlAnim != null) tlAnim.cancel();
-        if (!animate) {
-            timeline.setTrackScale(to);
-            return;
-        }
-        final float from = timeline.trackScale();
-        tlAnim = android.animation.ValueAnimator.ofFloat(0f, 1f);
-        tlAnim.setDuration(220);
-        tlAnim.setInterpolator(new android.view.animation.DecelerateInterpolator(1.5f));
-        tlAnim.addUpdateListener(va -> timeline.setTrackScale(from + (to - from) * (float) va.getAnimatedValue()));
-        tlAnim.start();
-        if (gripView != null) gripView.setContentDescription(TL_NAMES[tlSize] + ". Потяните вверх или вниз, чтобы изменить");
-    }
-
-    private View gripView;
-
-    private void loadTimelineOptions() {
-        android.content.SharedPreferences sp = getSharedPreferences("ui", MODE_PRIVATE);
-        timeline.showWave = sp.getBoolean("tlWave", true);
-        timeline.showSpeech = sp.getBoolean("tlSpeech", true);
-        timeline.snapOn = sp.getBoolean("tlSnap", true);
-        timeline.showBeats = sp.getBoolean("tlBeats", true);
-        timeline.setFolded(sp.getInt("tlFold", 0));
-    }
-
-    /** Свёрнутые дорожки — настройка приложения, а не проекта. */
-    private void setFolded(int mask) {
-        getSharedPreferences("ui", MODE_PRIVATE).edit().putInt("tlFold", mask).apply();
-        timeline.setFolded(mask);
-    }
-
-    private void showFoldOptions() {
-        final int mask = getSharedPreferences("ui", MODE_PRIVATE).getInt("tlFold", 0);
-        int n = LaneLayout.COUNT;
-        String[] subs = new String[n];
-        for (int g = 0; g < n; g++) subs[g] = (mask >> g & 1) != 0 ? "Свёрнуто в тонкую строку" : "Развёрнуто";
-        int[] icons = {R.drawable.ic_overlay, R.drawable.ic_sticker, R.drawable.ic_title, R.drawable.ic_music};
-        Ui.sheet(this, "Свернуть дорожки", icons, LaneLayout.NAMES, subs, null, -1, g -> {
-            setFolded(LaneLayout.toggle(mask, g));
-            showFoldOptions();
-        });
-    }
-
-    /** Переключатели видимости: волна звука, разметка речи, прилипание. */
-    private void showTimelineOptions() {
-        final String[] keys = {"tlWave", "tlSpeech", "tlSnap", "tlBeats"};
-        final boolean[] on = {timeline.showWave, timeline.showSpeech, timeline.snapOn, timeline.showBeats};
-        String[] names = {"Волна звука", "Паузы и слова-паразиты", "Прилипание к краям", "Доли музыки", "Свернуть дорожки"};
-        String[] subs = new String[5];
-        subs[4] = LaneLayout.describe(getSharedPreferences("ui", MODE_PRIVATE).getInt("tlFold", 0));
-        String[] hints = {"на частях видео и дорожках", "красным — паузы от 0,7 с, оранжевым — «э-э», «типа»…", "к стыкам частей, линии и другим элементам", "жёлтые точки на музыке, к ним тоже прилипает"};
-        for (int i = 0; i < 4; i++) subs[i] = (on[i] ? "Включено · " : "Выключено · ") + hints[i];
-        int[] icons = {R.drawable.ic_music, R.drawable.ic_text, R.drawable.ic_cut, R.drawable.ic_speed, R.drawable.ic_list};
-        Ui.sheet(this, "Таймлайн", icons, names, subs, null, -1, k -> {
-            if (k == 4) {
-                showFoldOptions();
-                return;
-            }
-            getSharedPreferences("ui", MODE_PRIVATE).edit().putBoolean(keys[k], !on[k]).apply();
-            loadTimelineOptions();
-            timeline.invalidate();
-            showTimelineOptions();   // остаёмся в шторке, видно новое состояние
-        });
-    }
-
-    /**
-     * Ручка над таймлайном: потянуть вверх — дорожки крупнее (меньше превью), вниз — компактнее,
-     * нажатие переключает по кругу. Позиция и выбор при этом не меняются.
-     */
-    private View buildTimelineGrip() {
-        final FrameLayout g = new FrameLayout(this);
-        View pill = new View(this);
-        pill.setBackground(Ui.round(this, 0x55FFFFFF, 3));
-        g.addView(pill, new FrameLayout.LayoutParams(Ui.dp(this, 36), Ui.dp(this, 4), Gravity.CENTER));
-        final float[] y0 = {0};
-        final boolean[] moved = {false};
-        g.setOnTouchListener((v, e) -> {
-            switch (e.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN:
-                    y0[0] = e.getRawY();
-                    moved[0] = false;
-                    pill.animate().scaleX(1.4f).setDuration(120).start();
-                    return true;
-                case MotionEvent.ACTION_MOVE: {
-                    float d = e.getRawY() - y0[0];
-                    int step = Ui.dp(this, 28);
-                    if (Math.abs(d) > step) {
-                        int ns = tlSize + (d < 0 ? 1 : -1);
-                        if (ns >= 0 && ns <= 2 && ns != tlSize) {
-                            applyTimelineSize(ns, true);
-                            g.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
-                        }
-                        y0[0] = e.getRawY();
-                        moved[0] = true;
-                    }
-                    return true;
-                }
-                case MotionEvent.ACTION_UP:
-                    pill.animate().scaleX(1f).setDuration(120).start();
-                    if (!moved[0]) {
-                        applyTimelineSize((tlSize + 1) % 3, true);
-                        Toast.makeText(this, TL_NAMES[tlSize], Toast.LENGTH_SHORT).show();
-                    }
-                    return true;
-                default:
-                    pill.animate().scaleX(1f).setDuration(120).start();
-                    return true;
-            }
-        });
-        g.setContentDescription(TL_NAMES[tlSize] + ". Потяните вверх или вниз, чтобы изменить");
-        gripView = g;
-        // справа — что показывать на таймлайне
-        FrameLayout wrap = new FrameLayout(this);
-        wrap.addView(g, new FrameLayout.LayoutParams(-1, -1));
-        ImageView opt = Ui.iconButton(this, R.drawable.ic_settings, Ui.TEXT2, v -> showTimelineOptions());
-        opt.setContentDescription("Что показывать на таймлайне");
-        int pp = Ui.dp(this, 3);
-        opt.setPadding(pp, pp, pp, pp);
-        wrap.addView(opt, new FrameLayout.LayoutParams(Ui.dp(this, 36), Ui.dp(this, 20), Gravity.END | Gravity.CENTER_VERTICAL));
-        return wrap;
-    }
+    @Override public View messageAnchor() { return stageFrameV; }
 
     /** Интерактивный тур по редактору. */
     private void startTour() {
         if (tour != null && tour.getParent() != null) return;
         player.pause();
         updatePlayUi();
-        List<TourOverlay.Step> st = new ArrayList<>();
-        st.add(new TourOverlay.Step("Добро пожаловать в Mariko", "Это короткий тур по редактору. Он займёт пару минут: я подсвечу каждую часть экрана и объясню, что она делает. Можно в любой момент нажать «Пропустить».", null, () -> showToolbar()));
-        st.add(new TourOverlay.Step("Предпросмотр", "Здесь видно результат: субтитры, стикеры, фильтры и окошки «Наложение» уже наложены. Касание — пуск и пауза. Субтитр и стикеры можно двигать пальцем, а двумя пальцами менять размер и поворот.", () -> stageFrameV, null));
-        st.add(new TourOverlay.Step("Управление", "Слева время с сотыми долями секунды и общая длина. Справа пуск и пауза, а также выбор формата кадра (Reels, квадрат и другие).", () -> controlsV, null));
-        st.add(new TourOverlay.Step("Таймлайн", "Тяните линию времени для перемотки. Края части видео тяните пальцем, чтобы обрезать начало и конец. Удерживайте часть и тяните, чтобы поменять порядок. Ниже идут дорожки субтитров, звука, стикеров и окон «Наложение»: нажмите на элемент, чтобы выбрать его, удерживайте и тяните, чтобы сдвинуть.", () -> timeline, null));
-        st.add(new TourOverlay.Step("Инструменты", "Внизу семь вкладок: Видео, Субтитры, Звук, Наложение, Текст, Стикеры, Фильтры. Сейчас пройдёмся по каждой.", () -> bottomHost, () -> showToolbar()));
-        st.add(new TourOverlay.Step("Видео", "Плитки действуют на часть под линией: разрезать, скорость, громкость, кадр, фильтры, копия, удалить. Три точки открывают остальное: коррекцию и маску, вырезание пауз, слова-паразиты, «Монтаж по тексту», стоп-кадр и переходы.", () -> bottomHost, () -> showPanel("video")));
-        st.add(new TourOverlay.Step("Субтитры", "Субтитры создаются по голосу без интернета. Добавить, разбить и удалить субтитр можно крупными кнопками. Выберите субтитр на таймлайне: появятся точные время и кнопки сдвига, а края можно тянуть пальцем. Кнопка со значком списка: список всех субтитров, правка всего текста, .srt, сдвиг подсветки слов. Вторая вкладка «Оформление» задаёт шаблоны, подсветку слов, шрифт, цвет, фон, обводку и позицию.", () -> bottomHost, () -> showPanel("captions")));
-        st.add(new TourOverlay.Step("Звук", "Добавьте музыку из файла или запишите голос с микрофоном (с паузой). Дорожки идут списком, выбранная подсвечена. Вверху её плитки, а под тремя точками — обработка звука, появление и затухание, «Тише под речью» и повтор. Дорожку можно двигать по таймлайну.", () -> bottomHost, () -> showPanel("sound")));
-        st.add(new TourOverlay.Step("Наложение", "Второе видео маленьким окошком поверх основного: реакция, лицо в углу, вставка. Двигайте его по кадру, меняйте форму и размер, обрезайте и разрезайте на таймлайне. Под тремя точками: фильтры, коррекция, маска, хромакей, скорость и движение.", () -> bottomHost, () -> showPanel("overlay")));
-        st.add(new TourOverlay.Step("Текст", "Надписи отдельно от субтитров: «Добавить текст», напишите что угодно, выберите шрифт, цвет, обводку, фон и то, как надпись появляется. В кадре текст двигается пальцем, двумя пальцами — размер и поворот.", () -> bottomHost, () -> showPanel("text")));
-        st.add(new TourOverlay.Step("Стикеры", "Библиотека: наборы по темам и анимированные стикеры, они двигаются сами. Свои картинки и GIF добавляются во вкладке «Мои / GIF». После выбора открывается «Настройка»: время показа, анимация, размер, прозрачность, а под тремя точками — движение по ключевым точкам.", () -> bottomHost, () -> showPanel("stickers")));
-        st.add(new TourOverlay.Step("Фильтры", "Цветовые фильтры и «Стилизация» (комикс, эскиз, неон и другие). Ползунок регулирует силу. Переключатель «Для всех частей» применяет фильтр ко всему видео.", () -> bottomHost, () -> showPanel("filters")));
-        st.add(new TourOverlay.Step("Верхняя панель", "Название проекта открывает список проектов: можно вести несколько, создавать новые и сохранять черновики. Стрелки отменяют и повторяют действия. Кнопка с видео делает «Проверку»: быстрый черновик в низком качестве. Шестерёнка — настройки и это руководство. Розовая стрелка вниз — экспорт: сохраняет готовое видео.", () -> topBar, () -> showToolbar()));
-        st.add(new TourOverlay.Step("Готово!", "Руководство всегда доступно в «Настройки → О приложении → Как пользоваться»: там то же самое подробнее, а тур можно пройти снова. Приятного монтажа!", null, () -> showToolbar()));
-        tour = new TourOverlay(this, st, () -> showToolbar());
+        tour = EditorTour.make(this, new View[]{stageFrameV, controls, timeline, (View) host.getParent(), topBar});
         ((ViewGroup) findViewById(android.R.id.content)).addView(tour, new FrameLayout.LayoutParams(-1, -1));
     }
 
@@ -693,7 +486,7 @@ public class EditorActivity extends Activity {
             stage.ov.style = style;
             stage.ov.styleChanged();
             updateUndoUi();
-            if ("style".equals(panel)) renderStyleTab();
+            if ("style".equals(panel)) stylePanel.render();
         }
         if (Project.cleared) {
             Project.cleared = false;
@@ -708,10 +501,9 @@ public class EditorActivity extends Activity {
         ui.post(tick);
     }
 
-    private TextView brand;
 
     private void updateProjectTitle() {
-        if (brand != null) brand.setText(Drafts.title(this) + " ▾");
+        topBar.title(Drafts.title(this));
     }
 
     /** Сохраняет текущий проект и открывает пустой. */
@@ -731,7 +523,7 @@ public class EditorActivity extends Activity {
         showToolbar();
         updateProjectTitle();
         updateUndoUi();
-        Toast.makeText(this, "Новый проект. Прошлый сохранён в списке", Toast.LENGTH_SHORT).show();
+        Message.show(this, "Новый проект. Прошлый сохранён в списке");
     }
 
     private void openProject(String id) {
@@ -745,7 +537,7 @@ public class EditorActivity extends Activity {
         restoreDraft();
     }
 
-    private void showProjects() {
+    void showProjects() {
         player.pause();
         updatePlayUi();
         Drafts.save(this, posUs);
@@ -757,19 +549,19 @@ public class EditorActivity extends Activity {
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
         top.setPadding(Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 14), Ui.dp(this, 4));
-        top.addView(Ui.iconButton(this, R.drawable.ic_close, Ui.TEXT, v -> dlg.dismiss()));
-        top.addView(Ui.text(this, "Проекты", 20, Ui.TEXT, true), new LinearLayout.LayoutParams(0, -2, 1));
+        top.addView(Kit.icon(this, R.drawable.ic_close, Ui.TEXT, "Закрыть", v -> dlg.dismiss()));
+        top.addView(Ui.text(this, "Проекты", Kit.TITLE, Ui.TEXT, true), new LinearLayout.LayoutParams(0, -2, 1));
         root.addView(top, new LinearLayout.LayoutParams(-1, Ui.dp(this, 56)));
         LinearLayout btns = new LinearLayout(this);
         btns.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 16), Ui.dp(this, 8));
-        btns.addView(Ui.primaryButton(this, "Новый проект", v -> {
+        btns.addView(Kit.primary(this, "Новый проект", v -> {
             dlg.dismiss();
             newProject();
         }), new LinearLayout.LayoutParams(0, -2, 1));
-        btns.addView(Ui.actionChip(this, R.drawable.ic_save, "Сохранить", false, v -> {
+        btns.addView(Kit.secondary(this, R.drawable.ic_save, "Сохранить", v -> {
             Drafts.save(this, posUs);
             updateProjectTitle();
-            Toast.makeText(this, Project.clips.isEmpty() ? "Нечего сохранять: проект пуст" : "Проект сохранён", Toast.LENGTH_SHORT).show();
+            Message.show(this, Project.clips.isEmpty() ? "Нечего сохранять: проект пуст" : "Проект сохранён");
             refreshHolder[0].run();
         }), Ui.lp(this, -2, -2, 8, 0, 0, 0));
         root.addView(btns);
@@ -785,35 +577,24 @@ public class EditorActivity extends Activity {
             final String cur = Drafts.curId(this);
             List<Drafts.Info> all = Drafts.list(this);
             if (all.isEmpty()) {
-                list.addView(Ui.text(this, "Сохранённых проектов пока нет. Проект сохраняется сам, как только вы добавите видео.", 13, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 12, 0, 0));
+                list.addView(Ui.text(this, "Сохранённых проектов пока нет. Проект сохраняется сам, как только вы добавите видео.", Kit.SMALL, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 12, 0, 0));
             }
             java.text.DateFormat df = new java.text.SimpleDateFormat("d MMM, HH:mm", new java.util.Locale("ru"));
             for (final Drafts.Info i : all) {
-                LinearLayout card = new LinearLayout(this);
-                card.setGravity(Gravity.CENTER_VERTICAL);
                 boolean isCur = i.id.equals(cur);
-                card.setBackground(Ui.ripple(this, isCur ? Ui.SURFACE2 : Ui.SURFACE, 18));
-                card.setPadding(Ui.dp(this, 10), Ui.dp(this, 10), Ui.dp(this, 4), Ui.dp(this, 10));
                 ImageView th = new ImageView(this);
                 th.setScaleType(ImageView.ScaleType.CENTER_CROP);
-                th.setBackground(Ui.round(this, Ui.BG, 12));
-                th.setClipToOutline(true);
+                th.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 84), Ui.dp(this, 56)));
+                Kit.thumb(th, false);
                 File tf = Drafts.thumbOf(this, i.id);
                 if (tf.isFile()) th.setImageBitmap(android.graphics.BitmapFactory.decodeFile(tf.getPath()));
-                card.addView(th, Ui.lp(this, Ui.dp(this, 84), Ui.dp(this, 56), 0, 0, 12, 0));
-                LinearLayout tx = new LinearLayout(this);
-                tx.setOrientation(LinearLayout.VERTICAL);
-                TextView nm = Ui.text(this, i.name, 15, Ui.TEXT, true);
-                nm.setSingleLine();
-                nm.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                tx.addView(nm);
-                tx.addView(Ui.text(this, (isCur ? "Открыт · " : "") + i.clips + " " + (i.clips == 1 ? "часть" : "части") + " · " + Ui.fmtClock(i.total) + " · " + df.format(new java.util.Date(i.saved)), 12, isCur ? Ui.ACCENT : Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 2, 0, 0));
-                card.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
-                card.addView(Ui.iconButton(this, R.drawable.ic_text, Ui.TEXT2, v -> {
-                    final EditText et = new EditText(this);
+                Kit.Row card = Kit.row(this, th, i.name, (isCur ? "Открыт · " : "") + i.clips + " " + (i.clips == 1 ? "часть" : "части") + " · " + Ui.fmtClock(i.total) + " · " + df.format(new java.util.Date(i.saved)), isCur).single();
+                card.end(Kit.icon(this, R.drawable.ic_text, Ui.TEXT2, "Переименовать", v -> {
+                    final EditText et = Kit.field(this, "Название");
+                    et.setSingleLine();
                     et.setText(i.name);
                     et.setSelectAllOnFocus(true);
-                    TypingMode.lift(Ui.dialog(this).setTitle("Название проекта").setView(et)
+                    TypingMode.lift(Ui.dialog(this).setTitle("Название проекта").setView(Kit.inWindow(this, et))
                             .setPositiveButton("Сохранить", (d, w) -> {
                                 String nn = et.getText().toString().trim();
                                 if (!nn.isEmpty()) Drafts.rename(this, i.id, nn);
@@ -821,7 +602,7 @@ public class EditorActivity extends Activity {
                                 refresh[0].run();   // обновляем список на месте, без закрытия окна
                             }).setNegativeButton("Отмена", null).show());
                 }));
-                card.addView(Ui.iconButton(this, R.drawable.ic_delete, Ui.DANGER, v ->
+                card.end(Kit.icon(this, R.drawable.ic_delete, Ui.DANGER, "Удалить", v ->
                         Ui.dialog(this).setTitle("Удалить проект «" + i.name + "»?")
                                 .setMessage("Сами видеофайлы на телефоне не удаляются, пропадёт только монтаж.")
                                 .setPositiveButton("Удалить", (d, w) -> {
@@ -838,7 +619,7 @@ public class EditorActivity extends Activity {
                                     updateProjectTitle();
                                     refresh[0].run();
                                 }).setNegativeButton("Отмена", null).show()));
-                card.setOnClickListener(v -> {
+                card.tap(v -> {
                     dlg.dismiss();
                     if (!isCur) openProject(i.id);
                 });
@@ -886,7 +667,7 @@ public class EditorActivity extends Activity {
                     onClipsChanged();
                     setPos(pos, false);
                     if (problems.length() > 0)
-                        Toast.makeText(this, "Не открылись (система закрыла доступ): " + problems + ". Добавьте их заново из галереи.", Toast.LENGTH_LONG).show();
+                        Message.problem(this, "Не все файлы открылись", "Система закрыла к ним доступ: " + problems + ". Добавьте их заново из галереи.");
                 });
             } catch (Throwable t) {
                 fail(t);
@@ -1005,7 +786,7 @@ public class EditorActivity extends Activity {
     void setPos(long us, boolean fromPlayer) {
         posUs = Math.max(0, Math.min(us, total()));
         timeline.setPos(posUs);
-        timeLabel.setText(Ui.fmtHund(posUs) + " / " + Ui.fmtClock(total()));
+        controls.at(posUs, total());
         if (!player.isPlaying() && timeline != null)   // во время воспроизведения не перегружаем TalkBack
             timeline.setContentDescription("Таймлайн. Позиция " + Ui.fmtClock(posUs) + " из " + Ui.fmtClock(total())
                     + ". Части, субтитры, звук и стикеры редактируются кнопками на вкладках внизу.");
@@ -1110,9 +891,9 @@ public class EditorActivity extends Activity {
 
     void updatePlayUi() {
         boolean p = player.isPlaying();
-        playBtn.setImageResource(p ? R.drawable.ic_pause : R.drawable.ic_play);
-        playBtn.setContentDescription(p ? "Пауза" : "Воспроизвести");
-        stage.setPlayBadge(!p && !Project.clips.isEmpty());
+        controls.playing(p);
+        // большая кнопка — только когда ничего не правят: она закрывала бы выбранное
+        stage.setPlayBadge(!p && !Project.clips.isEmpty() && panel == null && selAudio == null && selSticker == null);
         stage.ov.still = !p;
         stage.ov.invalidate();
     }
@@ -1132,9 +913,10 @@ public class EditorActivity extends Activity {
         loadOverlayThumbs();
         boolean empty = Project.clips.isEmpty();
         emptyState.setVisibility(empty ? View.VISIBLE : View.GONE);
+        timelineView.fold();
         if (empty) stage.ph.hide();
         if (!empty) stage.setCanvasAspect(Project.aspect());
-        aspectChip.setText("Формат: " + OutputSpec.ASPECT_LABELS[Project.aspectIdx]);
+        controls.format(Project.aspectIdx);
         player.reset();
         if (selAudio != null && !Project.audios.contains(selAudio)) selAudio = null;
         if (selSticker != null && !Project.stickers.contains(selSticker)) selSticker = null;
@@ -1153,7 +935,7 @@ public class EditorActivity extends Activity {
         if ("video".equals(panel) || "filters".equals(panel) || partTool(panel)) showPanel(panel);
     }
 
-    private void chooseAspect() {
+    void chooseAspect() {
         int[] ic = new int[ASPECT_DESC.length];
         java.util.Arrays.fill(ic, R.drawable.ic_crop);
         Ui.sheet(this, "Формат кадра", ic, ASPECT_DESC, null, null, Project.aspectIdx, which -> {
@@ -1178,25 +960,66 @@ public class EditorActivity extends Activity {
     // ====================================================================================
     // Нижняя область: инструменты и панели
     // ====================================================================================
-    private void showToolbar() {
+    void showToolbar() {
         panel = null;
         stage.mask.show(null);
         zoomPanel.show(false);
         overlayPanel.stopPick();
         captionPanel.close();
         typing.gone();
-        bottomHost.removeAllViews();
-        LinearLayout row = new LinearLayout(this);
-        row.setPadding(Ui.dp(this, 8), Ui.dp(this, 4), Ui.dp(this, 8), Ui.dp(this, 8));
-        row.addView(Ui.toolItem(this, R.drawable.ic_video, "Видео", v -> showPanel("video")), new LinearLayout.LayoutParams(0, -2, 1));
-        row.addView(Ui.toolItem(this, R.drawable.ic_text, "Субтитры", v -> showPanel("captions")), new LinearLayout.LayoutParams(0, -2, 1));
-        row.addView(Ui.toolItem(this, R.drawable.ic_music, "Звук", v -> showPanel("sound")), new LinearLayout.LayoutParams(0, -2, 1));
-        row.addView(Ui.toolItem(this, R.drawable.ic_overlay, "Наложение", v -> showPanel("overlay")), new LinearLayout.LayoutParams(0, -2, 1));
-        row.addView(Ui.toolItem(this, R.drawable.ic_title, "Текст", v -> showPanel("text")), new LinearLayout.LayoutParams(0, -2, 1));
-        row.addView(Ui.toolItem(this, R.drawable.ic_sticker, "Стикеры", v -> showPanel("stickers")), new LinearLayout.LayoutParams(0, -2, 1));
-        row.addView(Ui.toolItem(this, R.drawable.ic_filter, "Фильтры", v -> showPanel("filters")), new LinearLayout.LayoutParams(0, -2, 1));
-        bottomHost.addView(row);
+        host.clear();
+        tabs.select(null);
+        timelineView.fold();
+        updatePlayUi();
         updateStageText();
+    }
+
+    /** Вкладка под пальцем: открывает свою панель, а открытая — закрывает. */
+    private void pickTab(String key) {
+        if (key.equals(tabOf(panel))) {
+            if ("captions".equals(panel)) closePanelCleanup();
+            if (recorder != null) stopRecording();
+            hideKeyboard();
+            home();
+        } else switchTo(key);
+    }
+
+    private void switchTo(String key) {
+        if (recorder != null) stopRecording();
+        if ("captions".equals(panel)) closePanelCleanup();
+        forceTop = true;
+        showPanel(key);
+    }
+
+    private void home() {
+        showToolbar();
+        syncActive(true);
+        updateStageStickers();
+    }
+
+    /** Страница, из которой открыта эта, или null: к ней ведёт стрелка назад. */
+    private String parentOf(String p) {
+        if (partTool(p)) return "video";
+        if ("mask".equals(p)) return maskPanel.parent();
+        return "overlay".equals(p) || "text".equals(p) || "stickers".equals(p) ? "layers" : null;
+    }
+
+    private String tabOf(String p) {
+        for (String q = p == null ? null : parentOf(p); q != null; q = parentOf(p)) p = q;
+        return "style".equals(p) ? "captions" : p;
+    }
+
+    /** Стрелка назад в заголовке панели. */
+    void leaveTo(String parent) {
+        hideKeyboard();
+        forceTop = true;
+        showPanel(parent);
+    }
+
+    /** Вид слоя из вкладки «Слои». */
+    void openLayer(String kind) {
+        forceTop = true;
+        showPanel(kind);
     }
 
     /** Убирает пустые субтитры при уходе с вкладки субтитров. */
@@ -1210,7 +1033,7 @@ public class EditorActivity extends Activity {
     /** Инструменты части видео, которые открываются из вкладки «Видео» и возвращаются в неё. */
     private static boolean partTool(String p) { return "trim".equals(p) || "speed".equals(p) || "steady".equals(p) || "faces".equals(p) || "zoom".equals(p); }
 
-    private void closePanel() {
+    void closePanel() {
         if (partTool(panel)) {
             showPanel("video");
             return;
@@ -1219,32 +1042,14 @@ public class EditorActivity extends Activity {
             showPanel(maskPanel.parent());
             return;
         }
-        if (panel != null && panel.equals("captions")) {
-            for (Clip c : Project.clips) {
-                for (int i = c.cues.size() - 1; i >= 0; i--) if (c.cues.get(i).text.trim().isEmpty()) c.cues.remove(i);
-            }
-            timeline.invalidate();
-        }
+        if ("captions".equals(panel)) closePanelCleanup();
         if (recorder != null) stopRecording();
         hideKeyboard();
-        showToolbar();
-        syncActive(true);
-        updateStageStickers();
+        home();
     }
-
-    TextView section(String t) {
-        TextView v = Ui.text(this, t.toUpperCase(Locale.ROOT), 11, Ui.TEXT2, true);
-        v.setLetterSpacing(0.08f);
-        v.setPadding(0, Ui.dp(this, 12), 0, Ui.dp(this, 4));
-        return v;
-    }
-
-    private PanelScroll curScroll;
-    private String curScrollPanel;
 
     void showPanel(String name) {
-        // Панель перестраивается при каждом нажатии: запоминаем прокрутку, чтобы страница не прыгала вверх
-        final int keepY = (!forceTop && curScroll != null && name.equals(curScrollPanel) && bottomHost.getChildCount() > 0) ? curScroll.getScrollY() : 0;
+        boolean fromTop = forceTop;
         forceTop = false;
         panel = name;
         shownClip = clipAt(posUs);
@@ -1253,16 +1058,16 @@ public class EditorActivity extends Activity {
         if (!"overlay".equals(name)) overlayPanel.stopPick();
         captionPanel.close();
         typing.rebuilding();
-        bottomHost.removeAllViews();
         String title;
         View content;
         switch (name) {
             case "video": title = "Видео"; content = videoPanel.build(); break;
             case "captions": title = "Субтитры"; content = withSubTabs(captionPanel.build(), 0); break;
-            case "style": title = "Субтитры"; content = withSubTabs(buildStylePanel(), 1); break;
+            case "style": title = "Субтитры"; content = withSubTabs(stylePanel.build(), 1); break;
             case "stickers": title = "Стикеры"; content = stickerPanel.build(); break;
             case "text": title = "Текст"; content = titlePanel.build(); break;
-            case "overlay": title = "Наложение"; content = overlayPanel.build(); break;
+            case "layers": title = "Слои"; content = LayersPanel.build(this); break;
+            case "overlay": title = "Видео поверх"; content = overlayPanel.build(); break;
             case "speed": title = "Скорость"; content = speedPanel.build(); break;
             case "steady": title = "Стабилизация"; content = motionPanel.steady(); break;
             case "faces": title = "Следить за лицом"; content = motionPanel.faces(); break;
@@ -1271,56 +1076,17 @@ public class EditorActivity extends Activity {
             case "filters": title = "Фильтры"; content = lookPanel.build(); break;
             default: title = "Звук"; content = soundPanel.build(); break;
         }
-        LinearLayout l = new LinearLayout(this);
-        l.setOrientation(LinearLayout.VERTICAL);
-        l.setPadding(Ui.dp(this, 14), Ui.dp(this, 4), Ui.dp(this, 14), Ui.dp(this, 12));
-        // Шапка панели — вкладки всех инструментов: видно, какой открыт, и можно сразу перейти к другому
-        LinearLayout head = new LinearLayout(this);
-        head.setGravity(Gravity.CENTER_VERTICAL);
-        String act = "style".equals(name) ? "captions" : partTool(name) ? "video" : "mask".equals(name) ? maskPanel.parent() : name;
-        String[] keys = {"video", "captions", "sound", "overlay", "text", "stickers", "filters"};
-        String[] labels = {"Видео", "Субтитры", "Звук", "Наложение", "Текст", "Стикеры", "Фильтры"};
-        int[] icons = {R.drawable.ic_video, R.drawable.ic_text, R.drawable.ic_music, R.drawable.ic_overlay, R.drawable.ic_title, R.drawable.ic_sticker, R.drawable.ic_filter};
-        for (int i = 0; i < keys.length; i++) {
-            final String k = keys[i];
-            head.addView(Ui.toolTab(this, icons[i], labels[i], k.equals(act), v -> {
-                if (!k.equals(panel)) {
-                    if (recorder != null) stopRecording();
-                    if ("captions".equals(panel)) closePanelCleanup();
-                    showPanel(k);
-                }
-            }), new LinearLayout.LayoutParams(0, -2, 1));
-        }
-        ImageView done = Ui.iconButton(this, R.drawable.ic_check, Ui.ACCENT, v -> closePanel());
-        done.setContentDescription("Готово, закрыть " + title);
-        head.addView(done);
-        l.addView(head, new LinearLayout.LayoutParams(-1, -2));
-        View bar = typing.bar();
-        l.addView(bar, new LinearLayout.LayoutParams(-1, -2));
-        PanelScroll sc = new PanelScroll(this, typing, findViewById(android.R.id.content), topBar, controlsV, gripView, timeline);
-        sc.addView(content, new ViewGroup.LayoutParams(-1, -2));
-        l.addView(sc, new LinearLayout.LayoutParams(-1, -2));
-        curScroll = sc;
-        curScrollPanel = name;
-        if (keepY > 0) {
-            sc.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
-                @Override public boolean onPreDraw() {
-                    sc.getViewTreeObserver().removeOnPreDrawListener(this);
-                    sc.scrollTo(0, keepY);
-                    return true;
-                }
-            });
-        }
-        bottomHost.addView(l);
-        syncActive(true);
-        typing.rebuilt(head, bar, sc);
+        tabs.select(tabOf(name));
+        timelineView.fold();
+        host.show(name, title, parentOf(name), content, fromTop);
+        updatePlayUi();
     }
 
     /** Субтитры: два раздела — «Текст» (что и когда сказано) и «Оформление» (как выглядит). */
     private View withSubTabs(View content, int tab) {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout seg = Ui.segmented(this, new String[]{"Текст и время", "Оформление"}, tab, k -> showPanel(k == 0 ? "captions" : "style"));
+        View seg = Kit.choice(this, null, new String[]{"Текст и время", "Оформление"}, tab, k -> showPanel(k == 0 ? "captions" : "style"));
         col.addView(seg, Ui.lp(this, -1, -2, 0, 0, 0, 10));
         col.addView(content);
         return col;
@@ -1344,7 +1110,7 @@ public class EditorActivity extends Activity {
         posUs = Math.min(posUs, Math.max(0, total() - 1));
         onClipsChanged();
         scheduleAutosave();
-        Toast.makeText(this, "Вырезано кусков: " + n + ", короче на " + CutReview.sec(saved), Toast.LENGTH_LONG).show();
+        Message.show(this, "Вырезано кусков: " + n + ", короче на " + CutReview.sec(saved));
     }
 
     // ---- проигрывание по кускам: прослушать вырез или выделенные слова
@@ -1391,33 +1157,25 @@ public class EditorActivity extends Activity {
         android.content.SharedPreferences sp = getSharedPreferences("hints", MODE_PRIVATE);
         if (sp.getBoolean(key, false)) return;
         sp.edit().putBoolean(key, true).apply();
-        Toast.makeText(this, text, Toast.LENGTH_LONG).show();
+        Message.show(this, text);
     }
-
-    private ImageView redoBtn;
 
     void updateUndoUi() {
-        if (undoBtn == null) return;
-        undoBtn.setAlpha(Project.canUndo() ? 1f : 0.3f);
-        undoBtn.setEnabled(Project.canUndo());
-        if (redoBtn != null) {
-            redoBtn.setAlpha(Project.canRedo() ? 1f : 0.3f);
-            redoBtn.setEnabled(Project.canRedo());
-        }
+        if (topBar != null) topBar.history(Project.canUndo(), Project.canRedo());
     }
 
-    private void undo() {
+    void undo() {
         player.pause();
         if (!Project.pop()) return;
         afterHistory();
-        Toast.makeText(this, "Отменено", Toast.LENGTH_SHORT).show();
+        Message.show(this, "Отменено");
     }
 
-    private void redo() {
+    void redo() {
         player.pause();
         if (!Project.redo()) return;
         afterHistory();
-        Toast.makeText(this, "Повторено", Toast.LENGTH_SHORT).show();
+        Message.show(this, "Повторено");
     }
 
     private void afterHistory() {
@@ -1428,7 +1186,7 @@ public class EditorActivity extends Activity {
         updateUndoUi();
         // открытая панель показывает значения из проекта — собираем её заново (вкладку «Видео» обновил onClipsChanged)
         if ("text".equals(panel) || "overlay".equals(panel) || "sound".equals(panel) || "mask".equals(panel) || "stickers".equals(panel)) showPanel(panel);
-        else if ("style".equals(panel)) renderStyleTab();
+        else if ("style".equals(panel)) stylePanel.render();
     }
 
     void endSettingsGesture() {
@@ -1451,7 +1209,7 @@ public class EditorActivity extends Activity {
     void splitTrack(AudioItem a) {
         long local = posUs - a.startUs;
         if (local < TrackTrim.MIN_US || local > a.durUs - TrackTrim.MIN_US) {
-            Toast.makeText(this, "Поставьте линию внутри дорожки, не у самого края", Toast.LENGTH_SHORT).show();
+            Message.show(this, "Поставьте линию внутри дорожки, не у самого края");
             return;
         }
         player.pause();
@@ -1504,7 +1262,7 @@ public class EditorActivity extends Activity {
                     timeline.invalidate();
                     if (!cues.isEmpty()) setPos(a.startUs + cues.get(0).startUs + 1000, false);
                     syncActive(true);
-                    Toast.makeText(this, cues.isEmpty() ? "Речь не найдена" : "Готово: строк " + cues.size() + ". Они показываются вместо субтитров видео там, где звучит дорожка.", Toast.LENGTH_LONG).show();
+                    Message.show(this, cues.isEmpty() ? "Речь не найдена" : "Готово: строк " + cues.size() + ". Они видны, пока звучит дорожка");
                     showPanel("sound");
                 });
             } catch (Throwable t) {
@@ -1530,7 +1288,7 @@ public class EditorActivity extends Activity {
             try { r.release(); } catch (Throwable ignored) { }
         }
         if (dur <= 0) {
-            Toast.makeText(this, "Не удалось прочитать звук", Toast.LENGTH_LONG).show();
+            Message.show(this, "Не удалось прочитать звук");
             return;
         }
         AudioItem a = new AudioItem();
@@ -1548,7 +1306,7 @@ public class EditorActivity extends Activity {
         selSticker = null;
         onClipsChanged();
         if ("sound".equals(panel)) showPanel("sound");
-        if (voice) hint("hintVoiceSubs", "Для записи можно создать субтитры: «Субтитры дорожки» → «Создать по речи».");
+        if (voice) hint("hintVoiceSubs", "К записи можно сделать субтитры: три точки → «Субтитры дорожки»");
     }
 
     // ---- запись голоса
@@ -1566,7 +1324,7 @@ public class EditorActivity extends Activity {
 
     void startRecordingFlow() {
         if (Project.clips.isEmpty()) {
-            Toast.makeText(this, "Сначала добавьте видео", Toast.LENGTH_SHORT).show();
+            Message.show(this, "Сначала добавьте видео");
             return;
         }
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -1581,7 +1339,7 @@ public class EditorActivity extends Activity {
         super.onRequestPermissionsResult(req, perms, res);
         if (req == REQ_PERM) {
             if (res.length > 0 && res[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) beginRecording();
-            else Toast.makeText(this, "Без доступа к микрофону голос записать нельзя", Toast.LENGTH_LONG).show();
+            else Message.show(this, "Без доступа к микрофону голос записать нельзя");
         }
     }
 
@@ -1614,7 +1372,7 @@ public class EditorActivity extends Activity {
             showPanel("sound");
         } catch (Throwable t) {
             recorder = null;
-            Toast.makeText(this, "Не удалось начать запись: " + t.getMessage(), Toast.LENGTH_LONG).show();
+            Message.problem(this, "Не удалось начать запись", t.getMessage());
         }
     }
 
@@ -1641,7 +1399,7 @@ public class EditorActivity extends Activity {
             ui.post(tick);
             updatePlayUi();
         } catch (Throwable t) {
-            Toast.makeText(this, "Не удалось продолжить запись", Toast.LENGTH_SHORT).show();
+            Message.show(this, "Не удалось продолжить запись");
         }
     }
 
@@ -1663,7 +1421,7 @@ public class EditorActivity extends Activity {
         if (f != null && f.exists() && elapsed > 300) {
             addAudio(Uri.fromFile(f), "Голос " + (++recCounter), true);
         } else {
-            Toast.makeText(this, "Запись слишком короткая", Toast.LENGTH_SHORT).show();
+            Message.show(this, "Запись слишком короткая");
             if (f != null) f.delete();
         }
     }
@@ -1764,7 +1522,7 @@ public class EditorActivity extends Activity {
     /** Видео в маленьком окошке поверх основного: дорожка со звуком + стикер-окошко, связанные по номеру. */
     private void addOverlay(Uri u, String name) {
         if (Project.clips.isEmpty()) {
-            Toast.makeText(this, "Сначала добавьте основное видео", Toast.LENGTH_SHORT).show();
+            Message.show(this, "Сначала добавьте основное видео");
             return;
         }
         long dur = 0;
@@ -1778,12 +1536,12 @@ public class EditorActivity extends Activity {
                 one.add(u);
                 showOpenError(one, String.valueOf(t.getMessage()), fileFacts(u), true);
             } else {
-                Toast.makeText(this, "Не удалось открыть видео: " + t.getMessage(), Toast.LENGTH_LONG).show();
+                Message.problem(this, "Не удалось открыть видео", t.getMessage());
             }
             return;
         }
         if (dur <= 0) {
-            Toast.makeText(this, "Не удалось прочитать видео", Toast.LENGTH_LONG).show();
+            Message.show(this, "Не удалось прочитать видео");
             return;
         }
         player.pause();
@@ -1814,12 +1572,12 @@ public class EditorActivity extends Activity {
         onClipsChanged();
         showPanel("overlay");
         updateStageStickers();
-        hint("hintPip", "Окошко можно двигать, менять размер, форму и прозрачность. В предпросмотре оно идёт рывками, в готовом видео плавно.");
+        hint("hintPip", "Окошко двигается пальцем. В готовом видео оно плавнее, чем здесь");
     }
 
     void addSticker(String key) {
         if (Project.clips.isEmpty()) {
-            Toast.makeText(this, "Сначала добавьте видео", Toast.LENGTH_SHORT).show();
+            Message.show(this, "Сначала добавьте видео");
             return;
         }
         player.pause();
@@ -1854,117 +1612,7 @@ public class EditorActivity extends Activity {
     }
 
     // -------------------------------------------------------------- Субтитры
-    /** Ряд равных крупных плиток-действий. */
-    View tiles(View... vs) {
-        LinearLayout r = new LinearLayout(this);
-        // без выравнивания по базовой линии: иначе плитка с подписью в две строки «съезжает» вниз
-        r.setBaselineAligned(false);
-        for (int i = 0; i < vs.length; i++)
-            r.addView(vs[i], Ui.lp(this, 0, -1, i == 0 ? 0 : 8, 0, 0, 0, 1f));   // одна высота у всех плиток ряда
-        return r;
-    }
-
-    View bigAction(int icon, String label, boolean danger, View.OnClickListener l) {
-        LinearLayout b = new LinearLayout(this);
-        b.setOrientation(LinearLayout.VERTICAL);
-        b.setGravity(Gravity.CENTER);
-        b.setBackground(Ui.ripple(this, Ui.SURFACE2, 16));
-        b.setPadding(0, Ui.dp(this, 10), 0, Ui.dp(this, 10));
-        b.setMinimumHeight(Ui.dp(this, 72));
-        b.addView(Ui.icon(this, icon, 24, danger ? Ui.DANGER : Ui.TEXT));
-        TextView lb = Ui.text(this, label, 13, danger ? Ui.DANGER : Ui.TEXT, false);
-        lb.setGravity(Gravity.CENTER);
-        lb.setMaxLines(2);
-        lb.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        lb.setLineSpacing(0, 0.95f);
-        lb.setPadding(Ui.dp(this, 4), 0, Ui.dp(this, 4), 0);
-        b.addView(lb, Ui.lp(this, -1, -2, 0, 4, 0, 0));
-        b.setOnClickListener(l);
-        return b;
-    }
-
-    /** Карточка дорожки: выбранная подсвечена рамкой и галочкой. */
-    android.graphics.drawable.GradientDrawable cardBg(boolean sel) {
-        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
-        g.setColor(sel ? (Ui.ACCENT & 0x00FFFFFF) | 0x33000000 : Ui.SURFACE2);
-        g.setCornerRadius(Ui.dp(this, 16));
-        if (sel) g.setStroke(Ui.dp(this, 2), Ui.ACCENT);
-        return g;
-    }
-
-    View trackCard(final AudioItem a) {
-        boolean sel = a == selAudio;
-        LinearLayout row = new LinearLayout(this);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(Ui.dp(this, 56));
-        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
-        g.setColor(sel ? (Ui.ACCENT & 0x00FFFFFF) | 0x33000000 : Ui.SURFACE2);
-        g.setCornerRadius(Ui.dp(this, 16));
-        if (sel) g.setStroke(Ui.dp(this, 2), Ui.ACCENT);
-        row.setBackground(g);
-        row.setPadding(Ui.dp(this, 12), Ui.dp(this, 6), Ui.dp(this, 12), Ui.dp(this, 6));
-        row.addView(Ui.icon(this, a.voice ? R.drawable.ic_mic : R.drawable.ic_music, 22, sel ? Ui.ACCENT : Ui.TEXT2), Ui.lp(this, Ui.dp(this, 22), Ui.dp(this, 22), 0, 0, 12, 0));
-        LinearLayout tx = new LinearLayout(this);
-        tx.setOrientation(LinearLayout.VERTICAL);
-        TextView nm = Ui.text(this, shortName(a.name), 15, Ui.TEXT, sel);
-        nm.setSingleLine();
-        nm.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        tx.addView(nm);
-        tx.addView(Ui.text(this, "с " + Ui.fmtPrecise(a.startUs) + " · " + Ui.fmtClock(a.durUs), 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 2, 0, 0));
-        row.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
-        if (sel) row.addView(Ui.icon(this, R.drawable.ic_check, 22, Ui.ACCENT));
-        row.setOnClickListener(v -> {
-            selAudio = a;
-            selSticker = null;
-            timeline.setSelection(selAudio, selSticker);
-            showPanel("sound");
-        });
-        return row;
-    }
-
-    private void saveMyStyle() {
-        final EditText et = new EditText(this);
-        et.setSingleLine();
-        et.setHint("Название, например «Мой жёлтый»");
-        et.setTextColor(Ui.TEXT);
-        et.setHintTextColor(Ui.TEXT2);
-        LinearLayout box = new LinearLayout(this);
-        int pad = Ui.dp(this, 20);
-        box.setPadding(pad, pad / 2, pad, 0);
-        box.addView(et, new LinearLayout.LayoutParams(-1, -2));
-        TypingMode.lift(Ui.dialog(this).setTitle("Сохранить стиль").setView(box)
-                .setPositiveButton("Сохранить", (d, w) -> {
-                    String n = et.getText().toString().trim();
-                    if (n.isEmpty()) return;
-                    java.util.LinkedHashMap<String, StyleSettings> m = StyleSettings.mine(this);
-                    m.put(n, style.copy());
-                    StyleSettings.saveMine(this, m);
-                    renderStyleTab();
-                    Toast.makeText(this, "Сохранено. Долгое нажатие на стиль — удалить.", Toast.LENGTH_SHORT).show();
-                }).setNegativeButton("Отмена", null).show());
-    }
-
     // ------------------------------------------------------------------ Стиль
-    private View buildStylePanel() {
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        String[] tabs = {"Шаблоны", "Подсветка", "Шрифт", "Цвет", "Фон", "Обводка", "Позиция"};
-        String[] r1 = {"Шаблоны", "Подсветка", "Шрифт", "Цвет"}, r2 = {"Фон", "Обводка", "Позиция"};
-        col.addView(Ui.segmented(this, r1, styleTab < 4 ? styleTab : -1, k -> {
-            styleTab = k;
-            showPanel("style");
-        }));
-        col.addView(Ui.segmented(this, r2, styleTab >= 4 ? styleTab - 4 : -1, k -> {
-            styleTab = 4 + k;
-            showPanel("style");
-        }), Ui.lp(this, -1, -2, 0, 6, 0, 0));
-        styleContent = new LinearLayout(this);
-        styleContent.setOrientation(LinearLayout.VERTICAL);
-        col.addView(styleContent, Ui.lp(this, -1, -2, 0, 10, 0, 0));
-        renderStyleTab();
-        return col;
-    }
-
     void styleChanged() {
         style.save(this);
         stage.ov.styleChanged();
@@ -1979,12 +1627,7 @@ public class EditorActivity extends Activity {
         style.set(n);
         updateUndoUi();
         styleChanged();
-        if ("style".equals(panel)) renderStyleTab();
-    }
-
-    /** Ползунок стиля: одно движение — один шаг отмены. */
-    private View styleSlider(String title, int min, int max, int val, String suffix, java.util.function.ObjIntConsumer<StyleSettings> set) {
-        return Ui.slider(this, title, min, max, val, suffix, Project::beginGesture, this::endSettingsGesture, v -> dragStyle(s -> set.accept(s, v)));
+        if ("style".equals(panel)) stylePanel.render();
     }
 
     /** Одно из изменений стиля внутри движения ползунка. */
@@ -1996,210 +1639,6 @@ public class EditorActivity extends Activity {
         style.set(n);
         updateUndoUi();
         styleChanged();
-    }
-
-    private void renderStyleTab() {
-        if (styleContent == null) return;
-        styleContent.removeAllViews();
-        switch (styleTab) {
-            case 0: {
-                LinearLayout quick = new LinearLayout(this);
-                quick.addView(Ui.chip(this, "Без фона", style.boxOpacity == 0, v -> editStyle(s -> s.boxOpacity = s.boxOpacity == 0 ? 60 : 0)));
-                quick.addView(Ui.chip(this, "Обводка", style.outline, v -> editStyle(s -> s.outline = !s.outline)), Ui.lp(this, -2, -2, 8, 0, 0, 0));
-                styleContent.addView(quick, Ui.lp(this, -2, -2, 0, 0, 0, 8));
-                styleContent.addView(Ui.text(this, "Шаблоны: шрифт, цвета и подсветка слов сразу", 12, Ui.TEXT2, false));
-                LinearLayout trow = new LinearLayout(this);
-                for (int i = 0; i < Presets.TEMPLATE_NAMES.length; i++) {
-                    final int ti = i;
-                    LinearLayout card = new LinearLayout(this);
-                    card.setOrientation(LinearLayout.VERTICAL);
-                    card.setGravity(Gravity.CENTER_HORIZONTAL);
-                    StyleSettings tp = Presets.makeTemplate(style, i);
-                    PresetView pv = new PresetView(this, tp, "Это слово", 1, false);
-                    pv.setOnClickListener(v -> editStyle(s -> Presets.applyFull(s, Presets.makeTemplate(s, ti))));
-                    card.addView(pv, new LinearLayout.LayoutParams(Ui.dp(this, 104), Ui.dp(this, 64)));
-                    card.addView(Ui.text(this, Presets.TEMPLATE_NAMES[i], 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 3, 0, 0));
-                    trow.addView(card, Ui.lp(this, -2, -2, 0, 4, 8, 0));
-                }
-                styleContent.addView(Ui.hscroll(this, trow), Ui.lp(this, -1, -2, 0, 0, 0, 6));
-                styleContent.addView(Ui.text(this, "Мои стили", 12, Ui.TEXT2, false));
-                LinearLayout mrow = new LinearLayout(this);
-                mrow.addView(Ui.actionChip(this, R.drawable.ic_add, "Сохранить текущий", false, v -> saveMyStyle()), Ui.lp(this, -2, -2, 0, 4, 8, 0));
-                for (final java.util.Map.Entry<String, StyleSettings> e : StyleSettings.mine(this).entrySet()) {
-                    TextView ch = Ui.chip(this, e.getKey(), false, v -> editStyle(s -> Presets.applyFull(s, e.getValue())));
-                    ch.setOnLongClickListener(v -> {
-                        Ui.dialog(this).setTitle("Удалить стиль «" + e.getKey() + "»?")
-                                .setPositiveButton("Удалить", (d, w) -> {
-                                    java.util.LinkedHashMap<String, StyleSettings> m = StyleSettings.mine(this);
-                                    m.remove(e.getKey());
-                                    StyleSettings.saveMine(this, m);
-                                    renderStyleTab();
-                                }).setNegativeButton("Отмена", null).show();
-                        return true;
-                    });
-                    mrow.addView(ch, Ui.lp(this, -2, -2, 0, 4, 6, 0));
-                }
-                styleContent.addView(Ui.hscroll(this, mrow), Ui.lp(this, -1, -2, 0, 0, 0, 6));
-                styleContent.addView(Ui.text(this, "Готовые стили (только вид)", 12, Ui.TEXT2, false));
-                LinearLayout row = new LinearLayout(this);
-                for (int i = 0; i < Presets.NAMES.length; i++) {
-                    final int pi = i;
-                    LinearLayout card = new LinearLayout(this);
-                    card.setOrientation(LinearLayout.VERTICAL);
-                    card.setGravity(Gravity.CENTER_HORIZONTAL);
-                    PresetView pv = new PresetView(this, Presets.make(style, i));
-                    pv.setOnClickListener(v -> editStyle(s -> Presets.apply(s, pi)));
-                    card.addView(pv, new LinearLayout.LayoutParams(Ui.dp(this, 104), Ui.dp(this, 64)));
-                    card.addView(Ui.text(this, Presets.NAMES[i], 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 3, 0, 0));
-                    row.addView(card, Ui.lp(this, -2, -2, 0, 0, 8, 0));
-                }
-                styleContent.addView(Ui.hscroll(this, row));
-                break;
-            }
-            case 1: {
-                styleContent.addView(Ui.text(this, "Слово, которое сейчас звучит, выделяется в субтитре:", 12, Ui.TEXT2, false));
-                LinearLayout row = new LinearLayout(this);
-                for (int i = 0; i < HL_NAMES.length; i++) {
-                    final int mode = i;
-                    LinearLayout card = new LinearLayout(this);
-                    card.setOrientation(LinearLayout.VERTICAL);
-                    card.setGravity(Gravity.CENTER_HORIZONTAL);
-                    StyleSettings demo = style.copy();
-                    demo.hlMode = mode;
-                    PresetView pv = new PresetView(this, demo, "Это слово", 1, mode == style.hlMode);
-                    pv.setOnClickListener(v -> editStyle(s -> s.hlMode = mode));
-                    card.addView(pv, new LinearLayout.LayoutParams(Ui.dp(this, 104), Ui.dp(this, 64)));
-                    card.addView(Ui.text(this, HL_NAMES[i], 12, mode == style.hlMode ? Ui.TEXT : Ui.TEXT2, mode == style.hlMode), Ui.lp(this, -2, -2, 0, 3, 0, 0));
-                    row.addView(card, Ui.lp(this, -2, -2, 0, 0, 8, 0));
-                }
-                styleContent.addView(Ui.hscroll(this, row), Ui.lp(this, -1, -2, 0, 8, 0, 0));
-                if (style.hlMode != 0 && style.hlMode != 5) {
-                    styleContent.addView(Ui.text(this, "Цвет подсветки", 13, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 10, 0, 0));
-                    styleContent.addView(Ui.swatches(this, style.hlColor, c -> editStyle(s -> s.hlColor = c)), Ui.lp(this, -1, -2, 0, 6, 0, 0));
-                }
-                captionPanel.words.style(styleContent);
-                break;
-            }
-            case 2: {
-                List<String[]> all = new ArrayList<>();
-                for (String[] f : FONTS) all.add(f);
-                File[] files = new File(getFilesDir(), "fonts").listFiles();
-                if (files != null) for (File f : files) all.add(new String[]{f.getName(), "file:" + f.getAbsolutePath()});
-                List<View> ft = new ArrayList<>();
-                for (final String[] f : all) {
-                    LinearLayout t = Ui.tile(this, 0, "Аа", f[0], f[1].equals(style.family), v -> editStyle(s -> s.family = f[1]));
-                    StyleSettings tmp = new StyleSettings();
-                    tmp.family = f[1];
-                    tmp.bold = false;
-                    ((TextView) t.getChildAt(0)).setTypeface(SubtitleRenderer.typeface(tmp));
-                    ft.add(t);
-                }
-                ft.add(Ui.tile(this, R.drawable.ic_add, null, "Свой шрифт", false, v -> {
-                    Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
-                    startActivityForResult(i, REQ_FONT);
-                }));
-                styleContent.addView(Ui.grid(this, 3, ft));
-                LinearLayout bi = new LinearLayout(this);
-                LinearLayout tb = Ui.tile(this, 0, "Ж", "Жирный", style.bold, v -> editStyle(s -> s.bold = !s.bold));
-                ((TextView) tb.getChildAt(0)).setTypeface(Typeface.DEFAULT_BOLD);
-                LinearLayout ti = Ui.tile(this, 0, "К", "Курсив", style.italic, v -> editStyle(s -> s.italic = !s.italic));
-                ((TextView) ti.getChildAt(0)).setTypeface(Typeface.defaultFromStyle(Typeface.ITALIC));
-                bi.addView(tb, Ui.lp(this, 0, -2, 0, 0, 0, 0, 1f));
-                bi.addView(ti, Ui.lp(this, 0, -2, 6, 0, 0, 0, 1f));
-                styleContent.addView(bi, Ui.lp(this, -1, -2, 0, 8, 0, 0));
-                styleContent.addView(styleSlider("Размер текста (% высоты кадра)", 2, 16, Math.round(style.sizePct), "%", (s, v) -> s.sizePct = v), Ui.lp(this, -1, -2, 0, 6, 0, 0));
-                break;
-            }
-            case 3:
-                styleContent.addView(Ui.text(this, "Цвет текста", 13, Ui.TEXT2, false));
-                styleContent.addView(Ui.swatches(this, style.textColor, c -> editStyle(s -> s.textColor = c)), Ui.lp(this, -1, -2, 0, 6, 0, 0));
-                break;
-            case 4:
-                styleContent.addView(Ui.text(this, "Цвет плашки под текстом (перечёркнутый — без фона)", 13, Ui.TEXT2, false));
-                styleContent.addView(Ui.swatches(this, style.boxOpacity == 0 ? 0 : style.boxColor, true, () -> editStyle(s -> s.boxOpacity = 0), c -> editStyle(s -> {
-                    s.boxColor = c;
-                    if (s.boxOpacity == 0) s.boxOpacity = 60;
-                })), Ui.lp(this, -1, -2, 0, 6, 0, 0));
-                styleContent.addView(styleSlider("Непрозрачность плашки (0 — без фона)", 0, 100, style.boxOpacity, "%", (s, v) -> s.boxOpacity = v), Ui.lp(this, -1, -2, 0, 8, 0, 0));
-                break;
-            case 5: {
-                styleContent.addView(Ui.text(this, "Цвет обводки (перечёркнутый — без обводки)", 13, Ui.TEXT2, false));
-                styleContent.addView(Ui.swatches(this, style.outline ? style.outlineColor : 0, true, () -> editStyle(s -> s.outline = false), c -> editStyle(s -> {
-                    s.outlineColor = c;
-                    s.outline = true;
-                })), Ui.lp(this, -1, -2, 0, 6, 0, 0));
-                break;
-            }
-            default: {
-                styleContent.addView(Ui.text(this, "Тяните субтитр пальцем по видео. Двумя пальцами — размер и поворот, как в сторис.", 12, Ui.TEXT2, false));
-                String[] names = {"Сверху", "По центру", "Снизу", "Сбросить"};
-                int[] icons = {R.drawable.ic_up, R.drawable.ic_record, R.drawable.ic_down, R.drawable.ic_undo};
-                int[] vals = {12, 50, 80, -1};
-                List<View> pt = new ArrayList<>();
-                for (int i = 0; i < names.length; i++) {
-                    final int val = vals[i];
-                    boolean sel = val >= 0 && Math.abs(style.posPct - val) < 3 && style.posXPct == 50;
-                    pt.add(Ui.tile(this, icons[i], null, names[i], sel, v -> editStyle(s -> {
-                        if (val < 0) {
-                            s.posPct = 80;
-                            s.rotDeg = 0;
-                        } else s.posPct = val;
-                        s.posXPct = 50;
-                    })));
-                }
-                styleContent.addView(Ui.grid(this, 4, pt), Ui.lp(this, -1, -2, 0, 8, 0, 0));
-                styleContent.addView(styleSlider("По горизонтали", 0, 100, style.posXPct, "%", (s, v) -> s.posXPct = v), Ui.lp(this, -1, -2, 0, 6, 0, 0));
-                styleContent.addView(styleSlider("По вертикали", 0, 100, style.posPct, "%", (s, v) -> s.posPct = v), Ui.lp(this, -1, -2, 0, 4, 0, 0));
-                styleContent.addView(styleSlider("Поворот", -180, 180, style.rotDeg, "°", (s, v) -> s.rotDeg = v), Ui.lp(this, -1, -2, 0, 4, 0, 0));
-                styleContent.addView(styleSlider("Максимальная ширина", 40, 100, style.maxWidthPct, "%", (s, v) -> s.maxWidthPct = v), Ui.lp(this, -1, -2, 0, 4, 0, 0));
-            }
-        }
-    }
-
-    /** Карточка шаблона: тот же рендерер, что и в видео. */
-    static class PresetView extends View {
-        private final StyleSettings st;
-        private final String text;
-        private final int active;
-        private final boolean selected;
-        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-
-        PresetView(Context c, StyleSettings s) {
-            this(c, s, "Привет", -1, false);
-        }
-
-        PresetView(Context c, StyleSettings s, String text, int active, boolean selected) {
-            super(c);
-            st = s;
-            this.text = text;
-            this.active = active;
-            this.selected = selected;
-            st.sizePct = active >= 0 ? 17 : 20;
-            st.posPct = 50;
-            st.posXPct = 50;
-            st.rotDeg = 0;
-            st.maxWidthPct = 96;
-        }
-
-        @Override protected void onDraw(Canvas cv) {
-            float w = getWidth(), h = getHeight();
-            float r = Ui.dp(getContext(), 16);
-            p.setShader(new LinearGradient(0, 0, w, h, 0xFF5B7BA8, 0xFF2B3550, Shader.TileMode.CLAMP));
-            cv.drawRoundRect(new RectF(0, 0, w, h), r, r, p);
-            p.setShader(null);
-            SubtitleRenderer.Result res = SubtitleRenderer.render(text, st, (int) w, (int) h, active);
-            if (res != null) {
-                cv.drawBitmap(res.bmp, res.x, res.y, null);
-                res.bmp.recycle();
-            }
-            if (selected) {
-                p.setStyle(Paint.Style.STROKE);
-                p.setStrokeWidth(Ui.dp(getContext(), 2.5f));
-                p.setColor(Ui.ACCENT);
-                cv.drawRoundRect(new RectF(2, 2, w - 2, h - 2), r, r, p);
-                p.setStyle(Paint.Style.FILL);
-            }
-        }
     }
 
     // ====================================================================================
@@ -2254,7 +1693,7 @@ public class EditorActivity extends Activity {
         try {
             startActivityForResult(i, overlay ? REQ_OVERLAY : REQ_VIDEO);
         } catch (Throwable t) {
-            Toast.makeText(this, "Не удалось открыть выбор файлов", Toast.LENGTH_LONG).show();
+            Message.show(this, "Не удалось открыть выбор файлов");
         }
     }
 
@@ -2446,7 +1885,7 @@ public class EditorActivity extends Activity {
                 .setNeutralButton("Копировать", (d, w) -> {
                     android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
                     cm.setPrimaryClip(android.content.ClipData.newPlainText("Mariko", details));
-                    Toast.makeText(this, "Подробности скопированы — пришлите их", Toast.LENGTH_SHORT).show();
+                    Message.show(this, "Подробности скопированы — пришлите их");
                 });
         if (conv) b.setPositiveButton("Перевести в MP4", (d, w) -> convertAndImport(bad, overlay)).setNegativeButton("Отмена", null);
         else b.setPositiveButton("Понятно", null);
@@ -2461,7 +1900,7 @@ public class EditorActivity extends Activity {
         if (wasEmpty) posUs = 0;
         onClipsChanged();
         if (app.autoRecognize) recognize(false);
-        else hint("hintAuto", "Нажмите «Авто» внизу — субтитры создадутся сами");
+        else hint("hintAuto", "«Субтитры» внизу: они создадутся сами по речи");
     }
 
     private void convertAndImport(final List<Uri> uris, final boolean overlay) {
@@ -2543,7 +1982,7 @@ public class EditorActivity extends Activity {
                 final String key = StickerStore.importUri(app, su);
                 ui.post(() -> {
                     if (isDestroyed()) return;
-                    if (key == null) Toast.makeText(this, "Не удалось открыть картинку", Toast.LENGTH_LONG).show();
+                    if (key == null) Message.show(this, "Не удалось открыть картинку");
                     else {
                         stickerPanel.openMine();
                         addSticker(key);
@@ -2555,9 +1994,9 @@ public class EditorActivity extends Activity {
         } else if (req == REQ_SAVE_SRT && data.getData() != null) {
             try (OutputStream os = getContentResolver().openOutputStream(data.getData(), "w")) {
                 os.write(CueBuilder.toSrt(globalCues()).getBytes("UTF-8"));
-                Toast.makeText(this, "Субтитры сохранены", Toast.LENGTH_SHORT).show();
+                Message.show(this, "Субтитры сохранены");
             } catch (Throwable t) {
-                Toast.makeText(this, "Ошибка: " + t.getMessage(), Toast.LENGTH_LONG).show();
+                Message.problem(this, "Не удалось сохранить субтитры", t.getMessage());
             }
         } else if (req == REQ_FONT && data.getData() != null) {
             importFont(data.getData());
@@ -2632,9 +2071,9 @@ public class EditorActivity extends Activity {
             }
             editStyle(s -> s.family = "file:" + f.getAbsolutePath());
             styleChanged();   // файл с тем же именем мог замениться: стиль прежний, а вид другой
-            if ("style".equals(panel)) renderStyleTab();
+            if ("style".equals(panel)) stylePanel.render();
         } catch (Throwable t) {
-            Toast.makeText(this, "Не удалось добавить шрифт: " + t.getMessage(), Toast.LENGTH_LONG).show();
+            Message.problem(this, "Не удалось добавить шрифт", t.getMessage());
         }
     }
 
@@ -2645,7 +2084,7 @@ public class EditorActivity extends Activity {
     boolean busyElsewhere() {
         String j = runningJob;
         if (j == null || workRunning) return false;
-        Toast.makeText(this, "Ещё идёт фоновая работа: «" + j + "». Дождитесь уведомления о завершении.", Toast.LENGTH_LONG).show();
+        Message.show(this, "Дождитесь окончания работы «" + j + "»");
         return true;
     }
 
@@ -2714,7 +2153,7 @@ public class EditorActivity extends Activity {
         hideProgress();
         t.printStackTrace();
         if (t instanceof CancellationException) {
-            ui.post(() -> Toast.makeText(this, "Отменено", Toast.LENGTH_SHORT).show());
+            ui.post(() -> Message.show(this, "Отменено"));
             return;
         }
         final String msg = t.getClass().getSimpleName() + ": " + t.getMessage();
@@ -2731,7 +2170,7 @@ public class EditorActivity extends Activity {
     /** «Авто»: если субтитры уже есть — спрашиваем, что делать. */
     void askRecognize() {
         if (Project.clips.isEmpty()) {
-            Toast.makeText(this, "Сначала добавьте видео", Toast.LENGTH_SHORT).show();
+            Message.show(this, "Сначала добавьте видео");
             pickVideo();
             return;
         }
@@ -2758,7 +2197,7 @@ public class EditorActivity extends Activity {
     /** @param replaceAll true — пересоздать для всех частей, false — только для тех, где субтитров ещё нет */
     private void recognize(final boolean replaceAll) {
         if (Project.clips.isEmpty()) {
-            Toast.makeText(this, "Сначала добавьте видео", Toast.LENGTH_SHORT).show();
+            Message.show(this, "Сначала добавьте видео");
             return;
         }
         if (offerModel(() -> doRecognize(replaceAll))) return;
@@ -2784,13 +2223,13 @@ public class EditorActivity extends Activity {
     private void doRecognize(final boolean replaceAll) {
         if (busyElsewhere()) return;
         if (Project.clips.isEmpty()) {
-            Toast.makeText(this, "Сначала добавьте видео", Toast.LENGTH_SHORT).show();
+            Message.show(this, "Сначала добавьте видео");
             return;
         }
         final List<Clip> todo = new ArrayList<>();
         for (Clip c : Project.clips) if (!c.photo && (replaceAll || c.cues.isEmpty())) todo.add(c);
         if (todo.isEmpty()) {
-            if (videoAt(0) == null) Toast.makeText(this, "В проекте только фото: распознавать нечего", Toast.LENGTH_LONG).show();
+            if (videoAt(0) == null) Message.show(this, "В проекте только фото: распознавать нечего");
             return;
         }
         player.pause();
@@ -2830,8 +2269,8 @@ public class EditorActivity extends Activity {
                     timeline.invalidate();
                     if (first >= 0) setPos(first + 1000, false);
                     syncActive(true);
-                    Toast.makeText(this, n == 0 ? "Речь не найдена" : "Готово: строк " + n + ". Проверьте и поправьте.", Toast.LENGTH_LONG).show();
-                    if (n > 0) hint("hintDrag", "Субтитр можно двигать пальцем по видео, а двумя пальцами — менять размер и поворот.");
+                    Message.show(this, n == 0 ? "Речь не найдена" : "Готово: строк " + n + ". Проверьте и поправьте.");
+                    if (n > 0) hint("hintDrag", "Субтитр двигается пальцем, двумя — размер и поворот");
                 });
             } catch (Throwable t) {
                 fail(t);
@@ -2859,7 +2298,7 @@ public class EditorActivity extends Activity {
 
     void saveSrt() {
         if (globalCues().isEmpty()) {
-            Toast.makeText(this, "Нет субтитров", Toast.LENGTH_SHORT).show();
+            Message.show(this, "Нет субтитров");
             return;
         }
         startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
@@ -2867,21 +2306,9 @@ public class EditorActivity extends Activity {
     }
 
     /** Компактные плитки выбора в окне сохранения. */
-    void exportTiles(LinearLayout box, String title, String[] names, String[] subs, int sel, Ui.IntCb cb) {
-        if (title != null) box.addView(Ui.text(this, title, 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 10, 0, 6));
-        List<View> ts = new ArrayList<>();
-        for (int i = 0; i < names.length; i++) {
-            final int k = i;
-            ts.add(Ui.miniTile(this, names[i], subs == null ? null : subs[i], i == sel, v -> cb.on(k)));
-        }
-        LinearLayout row = new LinearLayout(this);
-        for (int i = 0; i < ts.size(); i++) row.addView(ts.get(i), Ui.lp(this, 0, -2, i == 0 ? 0 : 6, 0, 0, 0, 1f));
-        box.addView(row, Ui.lp(this, -1, -2, 0, title == null ? 6 : 0, 0, 0));
-    }
-
-    private void startExport() {
+    void startExport() {
         if (Project.clips.isEmpty()) {
-            Toast.makeText(this, "Сначала добавьте видео", Toast.LENGTH_SHORT).show();
+            Message.show(this, "Сначала добавьте видео");
             return;
         }
         player.pause();
@@ -2895,7 +2322,7 @@ public class EditorActivity extends Activity {
         c.subMode = Project.subMode;
         c.subLang = Project.subLang;
         if (!Convert.available()) c.subMode &= ~TimedText.TRACK;   // проект с 64-битного телефона
-        ExportSheet.show(this, c, this::sizeFor, total(), cueCount() > 0, this::saveChosen);
+        ExportSheet.show(this, c, this::sizeFor, total(), cueCount() > 0, this::checkResult, this::saveChosen);
     }
 
     private void saveChosen(ExportSheet.Choice c) {
@@ -2937,7 +2364,7 @@ public class EditorActivity extends Activity {
     private void checkResult() {
         if (busyElsewhere()) return;
         if (Project.clips.isEmpty()) {
-            Toast.makeText(this, "Сначала добавьте видео", Toast.LENGTH_SHORT).show();
+            Message.show(this, "Сначала добавьте видео");
             return;
         }
         player.pause();
@@ -2979,8 +2406,8 @@ public class EditorActivity extends Activity {
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
         top.setPadding(Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 14), Ui.dp(this, 4));
-        top.addView(Ui.iconButton(this, R.drawable.ic_close, Ui.TEXT, v -> dlg.dismiss()));
-        top.addView(Ui.text(this, "Проверка (черновое качество, как в готовом)", 15, Ui.TEXT, true), new LinearLayout.LayoutParams(0, -2, 1));
+        top.addView(Kit.icon(this, R.drawable.ic_close, Ui.TEXT, "Закрыть", v -> dlg.dismiss()));
+        top.addView(Ui.text(this, "Проверка (черновое качество, как в готовом)", Kit.BODY, Ui.TEXT, true), new LinearLayout.LayoutParams(0, -2, 1));
         root.addView(top, new LinearLayout.LayoutParams(-1, Ui.dp(this, 56)));
         final android.widget.VideoView vv = new android.widget.VideoView(this);
         FrameLayout fl = new FrameLayout(this);
@@ -3047,7 +2474,7 @@ public class EditorActivity extends Activity {
                 final Bitmap thumb = clips.get(0).thumb;
                 hideProgress();
                 // редактор уже закрыт: его обработчик сообщений молчит, поэтому говорим через приложение
-                if (destroyed) new Handler(Looper.getMainLooper()).post(() -> Toast.makeText(getApplicationContext(), "Видео готово. " + where, Toast.LENGTH_LONG).show());
+                if (destroyed) new Handler(Looper.getMainLooper()).post(() -> Message.background(this, "Видео готово. " + where));
                 else ui.post(() -> { if (!isFinishing()) ResultScreen.show(this, saved, where, info, thumb); });
             } catch (VideoExporter.HevcFailed t) {
                 PerfMon.event(String.valueOf(t.getMessage()));
@@ -3066,7 +2493,7 @@ public class EditorActivity extends Activity {
     private void hevcFailed(final Uri target, final String name) {
         if (destroyed || isFinishing()) {
             dropTarget(target);
-            Toast.makeText(getApplicationContext(), "Видео не сохранено: кодер HEVC не запустился. Выберите H.264.", Toast.LENGTH_LONG).show();
+            Message.background(this, "Видео не сохранено: кодер HEVC не запустился. Выберите H.264.");
             return;
         }
         Ui.dialog(this).setTitle("HEVC не запустился")

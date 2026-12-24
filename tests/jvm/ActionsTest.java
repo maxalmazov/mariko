@@ -77,14 +77,10 @@ public class ActionsTest {
             check(can.containsAll(set), k + ": " + panels.get(k) + " does not handle " + set);
             check(read(panels.get(k)).contains("ActionBar.build(e,") && read(panels.get(k)).contains("Actions.Kind." + k), k + ": the bar is shown");
             seen.addAll(set);
-            int c = Actions.columns(Actions.bar(k).length);
-            // a 360 dp phone: 28 dp of margins, 6 dp between tiles
-            check((360 - 28 - 6 * (c - 1)) / c >= 48, k + ": tiles are at least 48 dp wide");
         }
         check(seen.size() == Act.values().length, "no action without an object");
         for (Act a : Act.values()) check(!a.label.isEmpty() && a.icon != 0, a + " has a name and an icon");
-        Matcher h = Pattern.compile("setMinimumHeight\\(Ui\\.dp\\(e, (\\d+)\\)\\)").matcher(read("ActionBar.java"));
-        check(h.find() && Integer.parseInt(h.group(1)) >= 48, "tiles are at least 48 dp high");
+        check(read("ActionBar.java").contains("Kit.tiles(") && read("ActionBar.java").contains("Kit.dangerTile("), "the shared tiles");
         // reached from inside another action or tab
         check(read("VideoPanel.java").contains("showPanel(\"speed\")") && read("OverlayPanel.java").contains("showSpeedSheet(o)") && read("VideoPanel.java").contains("e.pickVideo()"), "speed panel and adding a part");
         String ed = read("EditorActivity.java");

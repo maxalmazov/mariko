@@ -12,7 +12,6 @@ import android.graphics.SurfaceTexture;
 import android.view.Surface;
 import android.view.TextureView;
 import android.widget.FrameLayout;
-import android.widget.Toast;
 
 /**
  * Фото в предпросмотре: слой над видео. Место и движение — из PhotoMotion, как в экспорте.
@@ -112,7 +111,7 @@ final class PhotoStage extends FrameLayout {
                         glFailed = true;
                         glView.setVisibility(INVISIBLE);
                         PerfMon.event("GL предпросмотр фото не запустился: " + e.getMessage());
-                        Toast.makeText(getContext(), "Предпросмотр этого эффекта недоступен на этом телефоне, но в готовом видео он будет", Toast.LENGTH_LONG).show();
+                        Message.show(getContext(), "Этот эффект виден только в готовом видео: телефон его не показывает");
                     }
                 });
             }

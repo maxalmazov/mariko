@@ -48,8 +48,10 @@ public class TimelineView extends View {
         void onAudioTrim(AudioItem a, boolean left);
         void onAudioTrimEnd(AudioItem a);
         void onItemDragEnd();
-        /** Нажали на свёрнутую группу дорожек: новый набор свёрнутых. */
-        void onUnfold(int mask);
+        /** Нажали на свёрнутую группу дорожек. */
+        void onUnfold(int group);
+        /** Нажали на подсказку «Нет звука». */
+        void onEmptySoundTap();
         /** Можно ли тянуть точки громкости звука видео (открыта вкладка «Звук»). */
         default boolean videoKeysEditable() { return false; }
         /** Часть, чьи точки приближения видны и двигаются, или null. */
@@ -64,8 +66,8 @@ public class TimelineView extends View {
     private Cue active;
     public AudioItem selAudio;
     public Sticker selSticker;
-    private static final int VOICE = 0xFFE5484D;
-    private static final int STICKER_COL = 0xFF3E8E7E;
+    /** Цвета дорожек, одни и те же на Android и iOS (docs/design.md, раздел 8). */
+    static final int CUE = 0xFF3C4A7A, WINDOW = 0xFF7B4DFF, STICKER = 0xFFFF8A1F, TITLE = 0xFF3A7BD5, MUSIC = 0xFF1F7A6B, VOICE = 0xFFE5484D, PAUSE = 0xFFFFA23A, FILLER = 0xFFFFE600;
     // перетаскивание
     private final Runnable longPress = this::beginLongPress;
     private int dragKind;                // 0 нет, 1 часть видео, 2 звук, 3 стикер
@@ -92,7 +94,7 @@ public class TimelineView extends View {
         super(c);
         dp = c.getResources().getDisplayMetrics().density;
         slop = ViewConfiguration.get(c).getScaledTouchSlop();
-        tp.setTextSize(11 * dp);
+        tp.setTextSize(Kit.CAPTION * dp);
         sgd = new ScaleGestureDetector(c, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
             @Override public boolean onScale(ScaleGestureDetector d) {
                 pxPerSec = Math.max(12f, Math.min(500f, pxPerSec * d.getScaleFactor()));
@@ -180,10 +182,16 @@ public class TimelineView extends View {
     private int[] ovLane = {}, auLane = {}, stLane = {}, tiLane = {};
     /** Свёрнутые группы дорожек, бит на группу (см. LaneLayout). */
     private int foldMask;
+    /** На маленьком экране открыта панель: дорожки компактные, свёрнутые не видны вовсе, подсказок нет. */
+    private boolean tight;
+    /** Видна дорожка субтитров. */
+    private boolean subs = true;
 
-    void setFolded(int mask) {
-        if (mask == foldMask) return;
+    void setFolded(int mask, boolean small, boolean cues) {
+        if (mask == foldMask && small == tight && cues == subs) return;
         foldMask = mask;
+        tight = small;
+        subs = cues;
         refreshLanes();
     }
 
@@ -193,10 +201,14 @@ public class TimelineView extends View {
         stLane = stickerLane(false);
         tiLane = stickerLane(true);
         int[] used = {maxOf(ovLane) + 1, maxOf(stLane) + 1, maxOf(tiLane) + 1, maxOf(auLane) + 1};
-        lay.set(subY() + subH() + 6 * dp, dp, ovH(), laneH(), foldMask, used, new boolean[]{false, used[LaneLayout.TITLES] == 0, false, true});
+        lay.set(subs ? subY() + subH() + 6 * dp : subY(), dp, ovH(), laneH(), foldMask, used, new boolean[]{false, false, false, !tight && !Project.clips.isEmpty()}, tight);
     }
 
-    private static int groupOf(Sticker st) { return TextTitle.is(st.key) ? LaneLayout.TITLES : LaneLayout.STICKERS; }
+    static int groupOf(Sticker st) { return TextTitle.is(st.key) ? LaneLayout.TITLES : LaneLayout.STICKERS; }
+
+    private static int colorOf(Sticker st) { return TextTitle.is(st.key) ? TITLE : STICKER; }
+
+    private static int colorOf(AudioItem a) { return a.video ? WINDOW : a.voice ? VOICE : MUSIC; }
 
     private int laneOf(int i) { return Math.max(stLane[i], tiLane[i]); }
 
@@ -244,8 +256,16 @@ public class TimelineView extends View {
     }
 
     /** Разметка речи на дорожке субтитров: паузы (по промежуткам между субтитрами) и слова-паразиты. */
-    boolean showSpeech = true;
-    static final long PAUSE_US = 700_000;
+    boolean showPauses = true, showFillers = true;
+    private long pauseUs = TimelineOptions.PAUSE * 100_000L;
+
+    /** Паузы короче не отмечаются. */
+    void setPause(long us) {
+        if (us == pauseUs) return;
+        pauseUs = us;
+        speechSig = Long.MIN_VALUE;
+    }
+
     private long speechSig = Long.MIN_VALUE;
     private final ArrayList<long[]> pauses = new ArrayList<>(), fillers = new ArrayList<>();
     private static final java.util.Set<String> STRONG = new java.util.HashSet<>(java.util.Arrays.asList(SmartCut.FILLERS));
@@ -265,7 +285,7 @@ public class TimelineView extends View {
         for (Clip c : Project.clips) {
             long prevEnd = -1;
             for (Cue q : c.cues) {
-                if (prevEnd >= 0 && q.startUs - prevEnd >= PAUSE_US) pauses.add(new long[]{off + prevEnd, off + q.startUs});
+                if (prevEnd >= 0 && q.startUs - prevEnd >= pauseUs) pauses.add(new long[]{off + prevEnd, off + q.startUs});
                 prevEnd = Math.max(prevEnd, q.endUs);
             }
             for (SmartCut.Hit h : SmartCut.findFillers(c.cues, STRONG)) fillers.add(new long[]{off + h.startUs, off + h.endUs});
@@ -276,20 +296,20 @@ public class TimelineView extends View {
     private void drawSpeechMarks(Canvas cv, int w) {
         updateSpeechMarks();
         float top = subY(), bot = subY() + subH();
-        for (long[] pz : pauses) {
+        if (showPauses) for (long[] pz : pauses) {
             float x0 = xOf(pz[0]), x1 = xOf(pz[1]);
             if (x1 < 0 || x0 > w) continue;
             r.set(x0 + 2 * dp, top + subH() * 0.3f, x1 - 2 * dp, bot - subH() * 0.3f);
             if (r.width() < 2 * dp) continue;
-            p.setColor(0x26FF5A5A);
+            p.setColor(PAUSE & 0x00FFFFFF | 0x33000000);
             cv.drawRoundRect(r, 4 * dp, 4 * dp, p);
             if (r.width() > 44 * dp) {
-                tp.setColor(0x99FF8A8A);
+                tp.setColor(PAUSE & 0x00FFFFFF | 0xCC000000);
                 cv.drawText("пауза " + String.format(java.util.Locale.ROOT, "%.1f", (pz[1] - pz[0]) / 1e6).replace('.', ',') + " с", r.left + 4 * dp, r.centerY() + 4 * dp, tp);
             }
         }
-        p.setColor(0xFFFFA928);
-        for (long[] f : fillers) {
+        p.setColor(FILLER);
+        if (showFillers) for (long[] f : fillers) {
             float x0 = xOf(f[0]), x1 = xOf(f[1]);
             if (x1 < 0 || x0 > w) continue;
             cv.drawRoundRect(x0, top - 1 * dp, Math.max(x0 + 3 * dp, x1), top + 2.5f * dp, dp, dp, p);
@@ -359,11 +379,12 @@ public class TimelineView extends View {
 
     float trackScale() { return trackScale; }
 
-    private float clipH() { return 52 * dp * trackScale; }
+    private float scale() { return tight ? Math.min(trackScale, 0.72f) : trackScale; }
+    private float clipH() { return 52 * dp * scale(); }
     private float subY() { return clipY() + clipH() + 6 * dp; }
-    private float subH() { return 28 * dp * Math.max(0.85f, trackScale); }
-    private float ovH() { return 40 * dp * trackScale; }
-    private float laneH() { return 22 * dp * Math.max(0.85f, trackScale); }
+    private float subH() { return 28 * dp * Math.max(0.85f, scale()); }
+    private float ovH() { return 40 * dp * scale(); }
+    private float laneH() { return 22 * dp * Math.max(0.85f, scale()); }
     @Override
     protected void onDraw(Canvas cv) {
         layoutLanes();
@@ -446,11 +467,7 @@ public class TimelineView extends View {
                 cv.restore();
             }
             if (c == selectedClip()) {
-                p.setStyle(Paint.Style.STROKE);
-                p.setStrokeWidth(2.5f * dp);
-                p.setColor(Ui.ACCENT);
-                cv.drawRoundRect(r, 10 * dp, 10 * dp, p);
-                p.setStyle(Paint.Style.FILL);
+                frame(cv, 10 * dp);
                 drawHandle(cv, r.left, r.top, r.bottom, true);
                 drawHandle(cv, r.right, r.top, r.bottom, false);
             }
@@ -491,33 +508,35 @@ public class TimelineView extends View {
 
         // дорожка субтитров
         off = 0;
-        for (Clip c : dragKind == 1 ? new ArrayList<Clip>() : Project.clips) {
+        for (Clip c : dragKind == 1 || !subs ? new ArrayList<Clip>() : Project.clips) {
             for (Cue q : c.cues) {
                 float x0 = xOf(off + q.startUs), x1 = xOf(off + Math.min(q.endUs, c.durationUs));
                 if (x1 < 0 || x0 > w) continue;
                 r.set(x0 + 1 * dp, subY(), Math.max(x0 + 3 * dp, x1 - 1 * dp), subY() + subH());
                 boolean sel = q == active;
                 boolean over = Project.subOverride(Project.audios, off + (q.startUs + q.endUs) / 2) != null;   // перекрыт субтитрами дорожки
-                p.setColor(over ? 0x33FFFFFF : (sel ? Ui.ACCENT : Ui.CUE));
-                cv.drawRoundRect(r, 5 * dp, 5 * dp, p);
+                p.setColor(over ? 0x33FFFFFF : CUE);
+                cv.drawRoundRect(r, 6 * dp, 6 * dp, p);
+                if (sel) frame(cv, 6 * dp);
                 cv.save();
                 cv.clipRect(r);
-                tp.setColor(sel ? Ui.ON_ACCENT : 0xFFFFFFFF);
+                tp.setColor(0xFFFFFFFF);
                 cv.drawText(q.text.replace('\n', ' '), r.left + 5 * dp, r.centerY() + 4 * dp, tp);
                 cv.restore();
             }
             off += c.durationUs;
         }
-        if (showSpeech && dragKind != 1) drawSpeechMarks(cv, w);
+        if (subs && (showPauses || showFillers) && dragKind != 1) drawSpeechMarks(cv, w);
         for (AudioItem a : Project.audios) {   // субтитры звуковых дорожек — на той же дорожке, другим цветом
-            if (!a.subs) continue;
+            if (!a.subs || !subs) continue;
             for (Cue q : a.cues) {
                 float x0 = xOf(a.startUs + q.startUs), x1 = xOf(a.startUs + q.endUs);
                 if (x1 < 0 || x0 > w) continue;
                 r.set(x0 + 1 * dp, subY(), Math.max(x0 + 3 * dp, x1 - 1 * dp), subY() + subH());
                 boolean sel = q == active;
-                p.setColor(sel ? Ui.ACCENT : VOICE);
-                cv.drawRoundRect(r, 5 * dp, 5 * dp, p);
+                p.setColor(VOICE);
+                cv.drawRoundRect(r, 6 * dp, 6 * dp, p);
+                if (sel) frame(cv, 6 * dp);
                 cv.save();
                 cv.clipRect(r);
                 tp.setColor(0xFFFFFFFF);
@@ -525,16 +544,15 @@ public class TimelineView extends View {
                 cv.restore();
             }
         }
-        if (active != null && dragKind != 1 && findActiveCtx()) {
+        if (subs && active != null && dragKind != 1 && findActiveCtx()) {
             float x0 = xOf(cueOff + active.startUs), x1 = xOf(cueOff + active.endUs);
             if (x1 > 0 && x0 < w) {
                 drawHandle(cv, x0 + dp, subY(), subY() + subH(), true);
                 drawHandle(cv, x1 - dp, subY(), subY() + subH(), false);
             }
         }
-        if (total > 0 && countCues() == 0 && dragKind != 1) {
-            tp.setColor(Ui.TEXT2);
-            cv.drawText("Субтитров нет — откройте «Субтитры»", Math.max(xOf(0), 0) + 8 * dp, subY() + subH() / 2 + 4 * dp, tp);
+        if (subs && total > 0 && countCues() == 0 && dragKind != 1) {
+            hint(cv, "Нет субтитров · создать", subY(), subH(), w);
         }
 
         // дорожка видео поверх: широкая, с кадрами, как основная
@@ -569,11 +587,7 @@ public class TimelineView extends View {
                 cv.restore();
             }
             if (a == selAudio) {
-                p.setStyle(Paint.Style.STROKE);
-                p.setStrokeWidth(2.5f * dp);
-                p.setColor(Ui.ACCENT);
-                cv.drawRoundRect(r, 9 * dp, 9 * dp, p);
-                p.setStyle(Paint.Style.FILL);
+                frame(cv, 9 * dp);
                 drawHandle(cv, r.left, r.top, r.bottom, true);
                 drawHandle(cv, r.right, r.top, r.bottom, false);
             }
@@ -588,10 +602,6 @@ public class TimelineView extends View {
         }
 
         // дорожка стикеров
-        if (lay.rows[LaneLayout.STICKERS] > 0 && maxOf(stLane) < 0 && total > 0) {
-            tp.setColor(Ui.TEXT2);
-            cv.drawText("Стикеры: вкладка «Стикеры»", Math.max(xOf(0), 0) + 8 * dp, lay.top[LaneLayout.STICKERS] + laneH() / 2 + 4 * dp, tp);
-        }
         for (int i = 0; i < Project.stickers.size(); i++) {
             Sticker st = Project.stickers.get(i);
             if (laneOf(i) < 0 || lay.folded(groupOf(st))) continue;
@@ -599,14 +609,10 @@ public class TimelineView extends View {
             if (x1 < 0 || x0 > w) continue;
             float y = lay.y(groupOf(st), laneOf(i));
             r.set(x0, y, Math.max(x0 + 6 * dp, x1), y + laneH());
-            p.setColor(STICKER_COL);
+            p.setColor(colorOf(st));
             cv.drawRoundRect(r, 6 * dp, 6 * dp, p);
             if (st == selSticker) {
-                p.setStyle(Paint.Style.STROKE);
-                p.setStrokeWidth(2f * dp);
-                p.setColor(0xFFFFFFFF);
-                cv.drawRoundRect(r, 6 * dp, 6 * dp, p);
-                p.setStyle(Paint.Style.FILL);
+                frame(cv, 6 * dp);
             }
             cv.save();
             cv.clipRect(r);
@@ -617,10 +623,7 @@ public class TimelineView extends View {
         }
 
         // дорожки звука — параллельно видео
-        if (maxOf(auLane) < 0 && total > 0) {
-            tp.setColor(Ui.TEXT2);
-            cv.drawText("Звук: вкладка «Звук»", Math.max(xOf(0), 0) + 8 * dp, lay.top[LaneLayout.AUDIO] + laneH() / 2 + 4 * dp, tp);
-        }
+        if (lay.rows[LaneLayout.AUDIO] > 0 && maxOf(auLane) < 0 && total > 0) hint(cv, "Нет звука · добавить", lay.top[LaneLayout.AUDIO], laneH(), w);
         for (int i = 0; i < Project.audios.size() && !lay.folded(LaneLayout.AUDIO); i++) {
             AudioItem a = Project.audios.get(i);
             if (auLane[i] < 0) continue;
@@ -628,7 +631,7 @@ public class TimelineView extends View {
             if (x1 < 0 || x0 > w) continue;
             float y = lay.y(LaneLayout.AUDIO, auLane[i]);
             r.set(x0, y, Math.max(x0 + 8 * dp, x1), y + laneH());
-            p.setColor(a.voice ? VOICE : Ui.MUSIC);
+            p.setColor(colorOf(a));
             cv.drawRoundRect(r, 6 * dp, 6 * dp, p);
             if (a.loop) {   // повтор: тонкие деления на местах стыка
                 p.setColor(0x55FFFFFF);
@@ -636,11 +639,7 @@ public class TimelineView extends View {
                 if (seg > 8 * dp) for (float x = x0 + seg; x < r.right - 2 * dp; x += seg) cv.drawRect(x - dp * 0.75f, r.top + 3 * dp, x + dp * 0.75f, r.bottom - 3 * dp, p);
             }
             if (a == selAudio) {
-                p.setStyle(Paint.Style.STROKE);
-                p.setStrokeWidth(2f * dp);
-                p.setColor(0xFFFFFFFF);
-                cv.drawRoundRect(r, 6 * dp, 6 * dp, p);
-                p.setStyle(Paint.Style.FILL);
+                frame(cv, 6 * dp);
             }
             cv.save();
             cv.clipRect(r);
@@ -686,18 +685,39 @@ public class TimelineView extends View {
         cv.drawCircle(cx, 4 * dp, 4 * dp, p);
     }
 
+    /** Рамка выбранного элемента вокруг r. */
+    private void frame(Canvas cv, float radius) {
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(2 * dp);
+        p.setColor(Ui.ACCENT);
+        cv.drawRoundRect(r, radius, radius, p);
+        p.setStyle(Paint.Style.FILL);
+    }
+
+    /** Пустая дорожка: одна подсказка, её можно нажать. */
+    private void hint(Canvas cv, String s, float y, float h, int w) {
+        r.set(Math.max(xOf(0), 4 * dp), y, Math.min(xOf(total()), w - 4 * dp), y + h);
+        p.setColor(Ui.SURFACE);
+        cv.drawRoundRect(r, 6 * dp, 6 * dp, p);
+        tp.setColor(Ui.TEXT2);
+        cv.save();
+        cv.clipRect(r);
+        cv.drawText(s, r.left + 8 * dp, r.centerY() + 4 * dp, tp);
+        cv.restore();
+    }
+
     /** Свёрнутые группы: тонкая строка с отрезками всех элементов, стрелка — «развернуть». */
     private void drawFolded(Canvas cv, int w, long total) {
         for (int g = 0; g < LaneLayout.COUNT; g++) {
-            if (!lay.folded(g)) continue;
+            if (!lay.folded(g) || lay.rows[g] == 0) continue;
             float y = lay.top[g], h = lay.row[g];
             p.setColor(0x14FFFFFF);
             r.set(0, y, w, y + h);
             cv.drawRect(r, p);
             if (g == LaneLayout.WINDOWS || g == LaneLayout.AUDIO) {
-                for (AudioItem a : Project.audios) if (a.video == (g == LaneLayout.WINDOWS)) foldedBar(cv, y, h, a.startUs, a.endUs(total), a.video ? 0xFF7C8CFF : a.voice ? VOICE : Ui.MUSIC, a == selAudio, w);
+                for (AudioItem a : Project.audios) if (a.video == (g == LaneLayout.WINDOWS)) foldedBar(cv, y, h, a.startUs, a.endUs(total), colorOf(a), a == selAudio, w);
             } else {
-                for (Sticker st : Project.stickers) if (!StickerStore.isOverlay(st.key) && groupOf(st) == g) foldedBar(cv, y, h, st.startUs, st.endUs, STICKER_COL, st == selSticker, w);
+                for (Sticker st : Project.stickers) if (!StickerStore.isOverlay(st.key) && groupOf(st) == g) foldedBar(cv, y, h, st.startUs, st.endUs, colorOf(st), st == selSticker, w);
             }
             tp.setColor(0xFFFFFFFF);
             cv.drawText("▸", 4 * dp, y + h - 2 * dp, tp);
@@ -708,8 +728,9 @@ public class TimelineView extends View {
         float x0 = xOf(from), x1 = Math.max(x0 + 3 * dp, xOf(to));
         if (x1 < 0 || x0 > w) return;
         r.set(x0, y + 2 * dp, x1, y + h - 2 * dp);
-        p.setColor(sel ? Ui.ACCENT : color);
+        p.setColor(color);
         cv.drawRoundRect(r, 3 * dp, 3 * dp, p);
+        if (sel) frame(cv, 3 * dp);
         p.setColor(0x66000000);   // граница: соседние отрезки не сливаются
         cv.drawRect(x1 - dp, r.top, x1, r.bottom, p);
     }
@@ -986,7 +1007,7 @@ public class TimelineView extends View {
             cueEdge = 0;
             if (active == null || listener == null || !findActiveCtx()) return false;
             float x = e.getX(), y = e.getY();
-            if (y < subY() - 8 * dp || y > subY() + subH() + 8 * dp) return false;
+            if (!subs || y < subY() - 8 * dp || y > subY() + subH() + 8 * dp) return false;
             float x0 = xOf(cueOff + active.startUs), x1 = xOf(cueOff + active.endUs);
             boolean nearL = x >= x0 - 14 * dp && x <= x0 + 22 * dp;
             boolean nearR = x >= x1 - 22 * dp && x <= x1 + 14 * dp;
@@ -1028,7 +1049,7 @@ public class TimelineView extends View {
 
     private boolean activeCueAt(float x, float y) {
         if (active == null || !findActiveCtx()) return false;
-        if (y < subY() || y > subY() + subH()) return false;
+        if (!subs || y < subY() || y > subY() + subH()) return false;
         return x >= xOf(cueOff + active.startUs) && x <= xOf(cueOff + active.endUs);
     }
 
@@ -1201,7 +1222,7 @@ public class TimelineView extends View {
         if (g >= 0) {
             if (lay.folded(g)) {
                 performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
-                listener.onUnfold(LaneLayout.toggle(foldMask, g));
+                listener.onUnfold(g);
                 return;
             }
             AudioItem a = g == LaneLayout.WINDOWS ? overlayAtPoint(x, y) : g == LaneLayout.AUDIO ? audioAtPoint(x, y) : null;
@@ -1209,9 +1230,10 @@ public class TimelineView extends View {
             if (a != null && a.video) listener.onOverlaySelect(a);
             else if (a != null) listener.onAudioSelect(a);
             else if (st != null) listener.onStickerSelect(st);
+            else if (g == LaneLayout.AUDIO && maxOf(auLane) < 0 && !Project.clips.isEmpty()) listener.onEmptySoundTap();
             return;
         }
-        if (y >= subY() && y <= subY() + subH()) {
+        if (subs && y >= subY() && y <= subY() + subH()) {
             for (AudioItem a : Project.audios) {
                 if (!a.subs) continue;
                 for (Cue q : a.cues) {

@@ -3,7 +3,6 @@ package com.example.autosubs;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
-import android.widget.Toast;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -25,19 +24,13 @@ final class MotionPanel {
         return c == null ? new Framing() : c.framing;
     }
 
-    private LinearLayout start(String title) {
-        LinearLayout col = new LinearLayout(e), hd = new LinearLayout(e);
+    private LinearLayout start() {
+        LinearLayout col = new LinearLayout(e);
         col.setOrientation(LinearLayout.VERTICAL);
-        hd.setGravity(Gravity.CENTER_VERTICAL);
-        View back = Ui.iconButton(e, R.drawable.ic_back, Ui.TEXT, v -> e.showPanel("video"));
-        back.setContentDescription("Назад к видео");
-        hd.addView(back);
-        hd.addView(Ui.text(e, title, 17, Ui.TEXT, true), new LinearLayout.LayoutParams(0, -2, 1));
-        col.addView(hd);
         return col;
     }
 
-    private void note(LinearLayout col, String s) { col.addView(Ui.text(e, s, 12, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 8, 0, 0)); }
+    private void note(LinearLayout col, String s) { col.addView(Ui.text(e, s, Kit.SMALL, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 8, 0, 0)); }
 
     private void changed(Runnable edit, String panel) {
         Project.push();
@@ -55,7 +48,7 @@ final class MotionPanel {
 
     // ---------------------------------------------------------------- стабилизация
     View steady() {
-        LinearLayout col = start("Стабилизация");
+        LinearLayout col = start();
         final Clip c = clip();
         if (c == null) {
             note(col, "Стабилизация есть у частей видео. Поставьте линию на видео.");
@@ -64,7 +57,7 @@ final class MotionPanel {
         final Framing f = c.framing;
         if (f.shake == null) {
             note(col, "Измеряет дрожание камеры и сдвигает картинку ему навстречу. Картинка немного увеличится, чтобы не было видно краёв. Поворот камеры не исправляется.");
-            col.addView(Ui.primaryButton(e, "Стабилизировать", v -> measureShake(c)), Ui.lp(e, -1, Ui.dp(e, 46), 0, 12, 0, 0));
+            col.addView(Kit.primary(e, "Стабилизировать", v -> measureShake(c)), Ui.lp(e, -1, -2, 0, 12, 0, 0));
             return col;
         }
         col.addView(Ui.switchRow(e, "Стабилизация", f.steady ? "Включена" : "Выключена", f.steady, on -> changed(() -> now().steady = on, "steady")), Ui.lp(e, -1, -2, 0, 8, 0, 0));
@@ -85,7 +78,7 @@ final class MotionPanel {
             if (m != null) note(col, "Картинка увеличена до " + Math.round(m.zoom * 100) + "%." + (m.zoom >= Shake.MAX_ZOOM ? " Это предел: самые сильные рывки исправлены не полностью." : ""));
         }
         if (!covered(c, true)) note(col, "Часть стала длиннее, чем была при измерении. Измерьте дрожание заново.");
-        col.addView(Ui.actionChip(e, R.drawable.ic_redo, "Измерить заново", false, v -> measureShake(c)), Ui.lp(e, -2, -2, 0, 10, 0, 0));
+        col.addView(Kit.secondary(e, R.drawable.ic_redo, "Измерить заново", v -> measureShake(c)), Ui.lp(e, -2, -2, 0, 10, 0, 0));
         return col;
     }
 
@@ -93,7 +86,7 @@ final class MotionPanel {
         run("Стабилизация", "Измеряю дрожание", c, (cn, p) -> {
             final ShiftMeter.Path path = new ShiftMeter.Path();
             FrameWalk.run(e, c.uri, c.srcStartUs, c.srcStartUs + c.srcSpanUs(), Shake.RATE, 320, cn, path::add, p);
-            if (path.sure() == 0) return () -> toast("Дрожание измерить не удалось: в кадре темно, гладкий фон или слишком мало деталей. Часть не изменилась.");
+            if (path.sure() == 0) return () -> Message.problem(e, "Дрожание измерить не удалось", "В кадре темно, гладкий фон или слишком мало деталей. Часть не изменилась.");
             final Shake s = path.done();
             return () -> {
                 c.framing.shake = s;
@@ -104,7 +97,7 @@ final class MotionPanel {
 
     // ---------------------------------------------------------------- лицо
     View faces() {
-        LinearLayout col = start("Следить за лицом");
+        LinearLayout col = start();
         final Clip c = clip();
         if (c == null) {
             note(col, "Следить за лицом можно в частях видео. Поставьте линию на видео.");
@@ -119,7 +112,7 @@ final class MotionPanel {
         if (f.faces == null) {
             note(col, "Вертикальный кадр 9:16 сам двигается за самым заметным лицом: крупным и ближе к середине. Кто говорит, приложение не знает.");
             note(col, "Лица ищет встроенный детектор телефона. Он видит лица анфас, а повёрнутые в сторону, наклонённые и мелкие может пропустить.");
-            col.addView(Ui.primaryButton(e, "Найти лица", v -> findFaces(c)), Ui.lp(e, -1, Ui.dp(e, 46), 0, 12, 0, 0));
+            col.addView(Kit.primary(e, "Найти лица", v -> findFaces(c)), Ui.lp(e, -1, -2, 0, 12, 0, 0));
             return col;
         }
         col.addView(Ui.switchRow(e, "Следить за лицом", f.follow ? "Включено" : "Выключено", f.follow, on -> changed(() -> now().follow = on, "faces")), Ui.lp(e, -1, -2, 0, 8, 0, 0));
@@ -140,7 +133,7 @@ final class MotionPanel {
             else if (!f.faces.any()) note(col, "Лица не найдены: кадр стоит посередине. Его можно сдвинуть ползунком.");
         }
         if (!covered(c, false)) note(col, "Часть стала длиннее, чем была при поиске. Найдите лица заново.");
-        col.addView(Ui.actionChip(e, R.drawable.ic_redo, "Найти лица заново", false, v -> findFaces(c)), Ui.lp(e, -2, -2, 0, 10, 0, 0));
+        col.addView(Kit.secondary(e, R.drawable.ic_redo, "Найти лица заново", v -> findFaces(c)), Ui.lp(e, -2, -2, 0, 10, 0, 0));
         note(col, "Повёрнутые в сторону, наклонённые и мелкие лица детектор может пропустить. Тогда кадр остаётся там, где лицо было в последний раз.");
         return col;
     }
@@ -166,7 +159,7 @@ final class MotionPanel {
     /** Измеряет не в главном потоке и возвращает, что записать в проект. */
     private interface Job { Runnable run(Cancel cn, FrameWalk.Progress p) throws Exception; }
 
-    private void toast(String s) { Toast.makeText(e.getApplicationContext(), s, Toast.LENGTH_LONG).show(); }
+    private void toast(String s) { Message.tell(e, "Следить за лицом", s); }
 
     private void run(String title, final String what, final Clip c, final Job job, final String panel) {
         if (e.busyElsewhere()) return;

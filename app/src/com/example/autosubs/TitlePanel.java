@@ -5,7 +5,6 @@ import android.view.View;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -36,28 +35,14 @@ final class TitlePanel implements ActionBar.Host {
         final Sticker st = sel();
         pushed = false;
         if (st == null) {
-            col.addView(Ui.text(e, "Текст в кадре отдельно от субтитров: любая надпись, в любом месте, на любое время.", 13, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 8, 0, 0));
+            col.addView(Ui.text(e, "Текст в кадре отдельно от субтитров: любая надпись, в любом месте, на любое время.", Kit.SMALL, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 8, 0, 0));
             col.addView(addCard(), Ui.lp(e, -1, -2, 0, 10, 0, 0));
             List<Sticker> all = new ArrayList<>();
             for (Sticker o : Project.stickers) if (TextTitle.is(o.key)) all.add(o);
             if (!all.isEmpty()) {
-                col.addView(e.section("Тексты в проекте"));
+                col.addView(Kit.section(e, "Тексты в проекте"));
                 for (final Sticker o : all) {
-                    LinearLayout row = new LinearLayout(e);
-                    row.setGravity(Gravity.CENTER_VERTICAL);
-                    row.setMinimumHeight(Ui.dp(e, 56));
-                    row.setBackground(e.cardBg(false));
-                    row.setPadding(Ui.dp(e, 12), Ui.dp(e, 6), Ui.dp(e, 12), Ui.dp(e, 6));
-                    row.addView(Ui.icon(e, R.drawable.ic_title, 22, Ui.TEXT2), Ui.lp(e, Ui.dp(e, 22), Ui.dp(e, 22), 0, 0, 12, 0));
-                    LinearLayout tx = new LinearLayout(e);
-                    tx.setOrientation(LinearLayout.VERTICAL);
-                    TextView nm = Ui.text(e, TextTitle.label(o.key), 15, Ui.TEXT, false);
-                    nm.setSingleLine();
-                    nm.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                    tx.addView(nm);
-                    tx.addView(Ui.text(e, Ui.fmtHund(o.startUs) + " – " + Ui.fmtHund(o.endUs), 12, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 2, 0, 0));
-                    row.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
-                    row.setOnClickListener(v -> {
+                    View row = Kit.row(e, R.drawable.ic_title, TextTitle.label(o.key), Ui.fmtHund(o.startUs) + " – " + Ui.fmtHund(o.endUs), false).single().tap(v -> {
                         if (e.posUs < o.startUs || e.posUs >= o.endUs) e.setPos(o.startUs + 1000, false);
                         e.selectSticker(o);
                     });
@@ -66,18 +51,18 @@ final class TitlePanel implements ActionBar.Host {
             }
             return col;
         }
-        col.addView(Ui.text(e, "«" + TextTitle.label(st.key) + "» · с " + Ui.fmtHund(st.startUs) + " до " + Ui.fmtHund(st.endUs), 13, Ui.TEXT2, false));
+        col.addView(Ui.text(e, "«" + TextTitle.label(st.key) + "» · с " + Ui.fmtHund(st.startUs) + " до " + Ui.fmtHund(st.endUs), Kit.SMALL, Ui.TEXT2, false));
         col.addView(ActionBar.build(e, Actions.Kind.TITLE, this), Ui.lp(e, -1, -2, 0, 8, 0, 0));
         switch (section) {
             case LOOK:
-                col.addView(e.section(section.label));
+                col.addView(Kit.section(e, section.label));
                 e.stickerPanel.animation(col, st, "Анимация текста", "text");
                 e.stickerPanel.sizeAndAlpha(col, st, 8);
-                col.addView(Ui.text(e, "Текст в кадре двигается пальцем, двумя пальцами меняются размер и поворот.", 12, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 6, 0, 0));
+                col.addView(Ui.text(e, "Текст в кадре двигается пальцем, двумя пальцами меняются размер и поворот.", Kit.SMALL, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 6, 0, 0));
                 break;
             case APPEAR: appear(col, st); break;
             case MOTION:
-                col.addView(e.section(section.label));
+                col.addView(Kit.section(e, section.label));
                 e.stickerPanel.motion(col, st);
                 break;
             default: text(col, st);
@@ -97,7 +82,7 @@ final class TitlePanel implements ActionBar.Host {
         switch (a) {
             case START:
                 if (e.posUs >= st.endUs - 200000) {
-                    Toast.makeText(e, "Поставьте линию левее конца текста", Toast.LENGTH_SHORT).show();
+                    Message.show(e, "Поставьте линию левее конца текста");
                     return;
                 }
                 Project.push();
@@ -134,7 +119,7 @@ final class TitlePanel implements ActionBar.Host {
     }
 
     private void appear(LinearLayout col, final Sticker st) {
-        e.exportTiles(col, "Появление и исчезновение", TitleAnimation.NAMES, null, st.appear, k -> {
+        Kit.choice(col, "Появление и исчезновение", TitleAnimation.NAMES, null, st.appear, null, k -> {
             if (k == st.appear) return;
             Project.push();
             st.appear = k;
@@ -150,7 +135,7 @@ final class TitlePanel implements ActionBar.Host {
                         e.updateUndoUi();
                         e.scheduleAutosave();
                     }), Ui.lp(e, -1, -2, 0, 6, 0, 0));
-            col.addView(Ui.text(e, "Видно при воспроизведении. На паузе выбранный текст показан целиком, чтобы его было удобно править.", 11, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 4, 0, 0));
+            col.addView(Ui.text(e, "Видно при воспроизведении. На паузе выбранный текст показан целиком, чтобы его было удобно править.", Kit.CAPTION, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 4, 0, 0));
         }
     }
 
@@ -158,17 +143,11 @@ final class TitlePanel implements ActionBar.Host {
     private void text(LinearLayout col, final Sticker st) {
         final TextTitle t = TextTitle.parse(st.key);
         // текст: правится прямо здесь, одна отмена на одно открытие панели
-        final EditText et = new EditText(e);
+        final EditText et = Kit.field(e, "Текст");
         et.setTag("title");
         et.setText(t.text);
-        et.setTextColor(Ui.TEXT);
-        et.setHintTextColor(Ui.TEXT2);
-        et.setHint("Текст");
-        et.setTextSize(16);
         et.setMinLines(1);
         et.setMaxLines(4);
-        et.setBackground(Ui.round(e, Ui.SURFACE2, 14));
-        et.setPadding(Ui.dp(e, 14), Ui.dp(e, 12), Ui.dp(e, 14), Ui.dp(e, 12));
         et.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         et.addTextChangedListener(new android.text.TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
@@ -179,11 +158,11 @@ final class TitlePanel implements ActionBar.Host {
             }
         });
         col.addView(et, Ui.lp(e, -1, -2, 0, 8, 0, 0));
-        col.addView(e.section("Шрифт"));
+        col.addView(Kit.section(e, "Шрифт"));
         LinearLayout fr = new LinearLayout(e);
-        for (String[] f : e.FONTS) {
+        for (String[] f : StylePanel.FONTS) {
             final String fam = f[1];
-            TextView ch = Ui.chip(e, f[0], fam.equals(t.family), v -> {
+            TextView ch = Kit.chip(e, f[0], fam.equals(t.family), v -> {
                 editTitle(st, true, x -> x.family = fam);
                 e.showPanel("text");
             });
@@ -199,26 +178,26 @@ final class TitlePanel implements ActionBar.Host {
         int[] tf = {TextTitle.OUTLINE, TextTitle.BOLD, TextTitle.ITALIC};
         for (int i = 0; i < tn.length; i++) {
             final int fl = tf[i];
-            tg.addView(Ui.chip(e, tn[i], (t.flags & fl) != 0, v -> {
+            tg.addView(Kit.chip(e, tn[i], (t.flags & fl) != 0, v -> {
                 editTitle(st, true, x -> x.flags ^= fl);
                 e.showPanel("text");
             }), Ui.lp(e, -2, -2, 0, 0, 6, 0));
         }
         col.addView(Ui.hscroll(e, tg), Ui.lp(e, -1, -2, 0, 8, 0, 0));
 
-        col.addView(e.section("Цвет текста"));
+        col.addView(Kit.section(e, "Цвет текста"));
         col.addView(Ui.swatches(e, t.color, c -> {
             editTitle(st, true, x -> x.color = c);
             e.showPanel("text");
         }), Ui.lp(e, -1, -2, 0, 2, 0, 0));
         if (t.outline()) {
-            col.addView(Ui.text(e, "Цвет обводки", 12, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 8, 0, 4));
+            col.addView(Ui.text(e, "Цвет обводки", Kit.SMALL, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 8, 0, 4));
             col.addView(Ui.swatches(e, t.outlineColor, c -> {
                 editTitle(st, true, x -> x.outlineColor = c);
                 e.showPanel("text");
             }));
         }
-        col.addView(e.section("Фон"));
+        col.addView(Kit.section(e, "Фон"));
         // каждое движение ползунка — свой шаг отмены, отдельно от набора текста
         final Runnable newStep = () -> pushed = false;
         col.addView(Ui.slider(e, "Плотность фона", 0, 100, t.boxOpacity, "%", newStep, newStep, v -> {
@@ -231,22 +210,12 @@ final class TitlePanel implements ActionBar.Host {
     }
 
 
-    private View addCard() {
-        LinearLayout row = new LinearLayout(e);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(Ui.dp(e, 52));
-        row.setBackground(e.cardBg(false));
-        row.setPadding(Ui.dp(e, 12), Ui.dp(e, 6), Ui.dp(e, 12), Ui.dp(e, 6));
-        row.addView(Ui.icon(e, R.drawable.ic_add, 22, Ui.ACCENT), Ui.lp(e, Ui.dp(e, 22), Ui.dp(e, 22), 0, 0, 12, 0));
-        row.addView(Ui.text(e, "Добавить текст", 15, Ui.ACCENT, true), new LinearLayout.LayoutParams(0, -2, 1));
-        row.setOnClickListener(v -> add());
-        return row;
-    }
+    private View addCard() { return Kit.secondary(e, R.drawable.ic_add, "Добавить текст", v -> add()); }
 
     /** Новый текст у линии времени: 3 секунды, чуть ниже прошлого, если они пересекаются. */
     void add() {
         if (Project.clips.isEmpty()) {
-            Toast.makeText(e, "Сначала добавьте видео", Toast.LENGTH_SHORT).show();
+            Message.show(e, "Сначала добавьте видео");
             return;
         }
         e.player.pause();

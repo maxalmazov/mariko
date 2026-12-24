@@ -67,7 +67,7 @@ public class StageView extends ViewGroup {
         badge.setImageTintList(android.content.res.ColorStateList.valueOf(0xFFFFFFFF));
         int p = Ui.dp(c, 16);
         badge.setPadding(p, p, p, p);
-        badge.setBackground(Ui.round(c, 0x88000000, 32));
+        Kit.playBadge(badge);
         addView(tv);
         addView(ph);
         addView(ov);

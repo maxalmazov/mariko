@@ -63,17 +63,12 @@ final class MaskPanel implements MaskView.Host {
     View build() {
         LinearLayout col = new LinearLayout(e);
         col.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout hd = new LinearLayout(e);
-        hd.setGravity(Gravity.CENTER_VERTICAL);
-        hd.addView(Ui.iconButton(e, R.drawable.ic_back, Ui.TEXT, v -> e.showPanel(parent())));
-        hd.addView(Ui.text(e, window == null ? "Маска части" : "Маска окошка", 17, Ui.TEXT, true), new LinearLayout.LayoutParams(0, -2, 1));
-        col.addView(hd);
         final Mask m = mask();
         if (m == null) {
-            col.addView(Ui.text(e, window == null ? "Сначала добавьте видео." : "Этого окошка больше нет.", 14, Ui.TEXT2, false));
+            col.addView(Ui.text(e, window == null ? "Сначала добавьте видео." : "Этого окошка больше нет.", Kit.BODY, Ui.TEXT2, false));
             return col;
         }
-        e.exportTiles(col, null, Mask.NAMES, null, m.kind, k -> {
+        Kit.choice(col, null, Mask.NAMES, null, m.kind, null, k -> {
             if (k == mask().kind) return;
             Project.push();
             mask().kind = k;
@@ -82,11 +77,11 @@ final class MaskPanel implements MaskView.Host {
             e.showPanel("mask");
         });
         if (!m.on()) {
-            col.addView(Ui.text(e, "Маска оставляет видимой только часть картинки. " + behind(), 12, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 10, 0, 0));
+            col.addView(Ui.text(e, "Маска оставляет видимой только часть картинки. " + behind(), Kit.SMALL, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 10, 0, 0));
             return col;
         }
         col.addView(Ui.text(e, m.kind == Mask.LINEAR ? "На видео двигайте границу пальцем, двумя пальцами поворачивайте. Стрелка показывает видимую сторону."
-                : "На видео двигайте маску пальцем, кружки меняют ширину и высоту, два пальца — размер и поворот.", 12, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 8, 0, 0));
+                : "На видео двигайте маску пальцем, кружки меняют ширину и высоту, два пальца — размер и поворот.", Kit.SMALL, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 8, 0, 0));
         pct(col, "Влево – вправо", 0, 100, () -> m().cx, v -> m().cx = v);
         pct(col, "Вверх – вниз", 0, 100, () -> m().cy, v -> m().cy = v);
         if (m.kind != Mask.LINEAR) {
@@ -102,7 +97,7 @@ final class MaskPanel implements MaskView.Host {
             e.lookChanged();
             e.showPanel("mask");
         }), Ui.lp(e, -1, -2, 0, 8, 0, 0));
-        col.addView(Ui.actionChip(e, R.drawable.ic_undo, "Вернуть в центр", false, v -> {
+        col.addView(Kit.secondary(e, R.drawable.ic_undo, "Вернуть в центр", v -> {
             Project.beginGesture();
             Project.gestureStep();
             Mask d = new Mask();
@@ -112,7 +107,7 @@ final class MaskPanel implements MaskView.Host {
             e.lookChanged();
             e.showPanel("mask");
         }), Ui.lp(e, -2, -2, 0, 10, 0, 0));
-        col.addView(Ui.text(e, behind(), 11, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 8, 0, 0));
+        col.addView(Ui.text(e, behind(), Kit.CAPTION, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 8, 0, 0));
         return col;
     }
 

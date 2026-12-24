@@ -6,7 +6,6 @@ import android.graphics.Paint;
 import android.graphics.SurfaceTexture;
 import android.view.Surface;
 import android.view.TextureView;
-import android.widget.Toast;
 
 /**
  * Окно видео в просмотре: кто в него рисует — сам плеер или шейдер — и какой вид у части под линией.
@@ -150,7 +149,7 @@ final class StageLook implements TextureView.SurfaceTextureListener {
                 if (surface != null) e.player.setSurface(surface);
                 Clip c = e.videoAt(e.posUs);
                 if (c != null) place(c);
-                Toast.makeText(e, "Предпросмотр этого эффекта недоступен на этом телефоне, но в готовом видео он будет", Toast.LENGTH_LONG).show();
+                Message.show(e, "Этот эффект виден только в готовом видео: телефон его не показывает");
             }
         });
     }

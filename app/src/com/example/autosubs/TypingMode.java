@@ -20,7 +20,7 @@ final class TypingMode {
     private final EditorActivity e;
     private final Screen root;
     private final View[] aside;   // уходят на время набора
-    private View tabs, bar;       // вкладки открытой панели и строка с «Готово» вместо них
+    private View tabs, bar;       // заголовок открытой панели и строка с «Готово» вместо них
     private PanelScroll scroll;
     private boolean on;
     private int scrollBefore;
@@ -48,6 +48,9 @@ final class TypingMode {
     }
 
     boolean on() { return on; }
+
+    /** Место редактора по высоте, как его дала система. */
+    int room() { return root.room; }
 
     /** Сколько места снизу заняла клавиатура. */
     static int keyboard(View v) {
@@ -91,7 +94,11 @@ final class TypingMode {
         LinearLayout l = new LinearLayout(e);
         l.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
         l.setMinimumHeight(Ui.dp(e, 48));
-        TextView b = Ui.chip(e, "Готово", true, v -> close());
+        TextView b = Ui.text(e, "Готово", Kit.BODY, Ui.ACCENT, true);
+        Kit.link(b);
+        b.setGravity(Gravity.CENTER);
+        b.setPadding(Ui.dp(e, 12), 0, Ui.dp(e, 4), 0);
+        b.setOnClickListener(v -> close());
         b.setContentDescription("Закрыть клавиатуру");
         l.addView(b);
         l.setVisibility(on ? View.VISIBLE : View.GONE);
