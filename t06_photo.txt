@@ -1,0 +1,10 @@
+FAIL  stopped: java.lang.AssertionError: waited 40000 ms for: import of speech.mp4
+	at com.example.autosubs.Device.must(Device.java:113)
+	at com.example.autosubs.DeviceTest.add(DeviceTest.java:62)
+	at com.example.autosubs.DeviceTest.t06_photo(DeviceTest.java:524)
+	at java.lang.reflect.Method.invoke(Native Method)
+	at com.example.autosubs.Device.onStart(Device.java:59)
+	at com.example.autosubs.DeviceTest.onStart(DeviceTest.java:22)
+	at android.app.Instrumentation$InstrumentationThread.run(Instrumentation.java:2205)
+
+DONE t06_photo: 0 ok, 1 bad

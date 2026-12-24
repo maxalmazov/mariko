@@ -1,0 +1,2 @@
+ok    without FFmpeg the app explains that it cannot open ProRes
+DONE t16_convert: 1 ok, 0 bad
