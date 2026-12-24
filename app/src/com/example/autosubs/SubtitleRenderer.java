@@ -66,7 +66,7 @@ public final class SubtitleRenderer {
         return render(text, s, W, H, -1);
     }
 
-    private static boolean light(int c) {
+    static boolean light(int c) {
         double l = (0.299 * Color.red(c) + 0.587 * Color.green(c) + 0.114 * Color.blue(c)) / 255.0;
         return l > 0.6;
     }
@@ -75,6 +75,11 @@ public final class SubtitleRenderer {
      * @param active номер звучащего слова (для подсветки) или -1
      */
     public static Result render(String text, StyleSettings s, int W, int H, int active) {
+        return render(text, s, W, H, active, java.util.Collections.emptyList());
+    }
+
+    /** marks — ключевые слова строки. Без них блок рисуется точно так же, как до их появления. */
+    static Result render(String text, StyleSettings s, int W, int H, int active, List<WordMark> marks) {
         if (text == null || text.trim().isEmpty()) return null;
         float ts = Math.max(10f, H * s.sizePct / 100f);
         TextPaint fill = new TextPaint(Paint.ANTI_ALIAS_FLAG);
@@ -91,8 +96,16 @@ public final class SubtitleRenderer {
         // слова и их позиции в итоговой строке
         CharSequence body = text;
         CharSequence strokeBody = text;
-        int ws = -1, we = -1;
-        if (hl) {
+        int ws = -1, we = -1, layW = maxTextW;
+        MarkedText marked = null;
+        if (!marks.isEmpty()) {
+            marked = MarkedText.build(text, s, fill, maxTextW, hl ? mode : 0, active, marks);
+            body = marked.fill;
+            strokeBody = marked.stroke;
+            ws = marked.from;
+            we = marked.to;
+            layW = marked.width;
+        } else if (hl) {
             java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\S+").matcher(text);
             List<int[]> orig = new ArrayList<>();
             while (m.find()) orig.add(new int[]{m.start(), m.end()});
@@ -160,16 +173,17 @@ public final class SubtitleRenderer {
             }
         }
 
-        StaticLayout fl = StaticLayout.Builder.obtain(body, 0, body.length(), fill, maxTextW)
+        StaticLayout fl = StaticLayout.Builder.obtain(body, 0, body.length(), fill, layW)
                 .setAlignment(Layout.Alignment.ALIGN_CENTER).setIncludePad(false).build();
         StaticLayout plain = fl;
-        if (hl && mode == 3) {   // размер блока не должен «дышать» от увеличения слова: берём большее
+        if (hl && mode == 3 && marked == null) {   // размер блока не должен «дышать» от увеличения слова: берём большее
             plain = StaticLayout.Builder.obtain(text, 0, text.length(), fill, maxTextW)
                     .setAlignment(Layout.Alignment.ALIGN_CENTER).setIncludePad(false).build();
         }
         float tw = 0;
         for (int i = 0; i < fl.getLineCount(); i++) tw = Math.max(tw, fl.getLineWidth(i));
         for (int i = 0; i < plain.getLineCount(); i++) tw = Math.max(tw, plain.getLineWidth(i));
+        if (marked != null) tw = Math.max(tw, marked.steady);
         int bw = Math.max(2, Math.min(W, (int) Math.ceil(tw + 2 * pad + stroke)));
         int bh = Math.max(2, (int) Math.ceil(Math.max(fl.getHeight(), plain.getHeight()) + 2 * pad + stroke));
 
@@ -183,7 +197,7 @@ public final class SubtitleRenderer {
             float r = ts * 0.3f;
             cv.drawRoundRect(0, 0, bw, bh, r, r, bg);
         }
-        float ox = (bw - maxTextW) / 2f, oy = pad + stroke / 2f + Math.max(0, (Math.max(fl.getHeight(), plain.getHeight()) - fl.getHeight()) / 2f);
+        float ox = (bw - layW) / 2f, oy = pad + stroke / 2f + Math.max(0, (Math.max(fl.getHeight(), plain.getHeight()) - fl.getHeight()) / 2f);
         cv.translate(ox, oy);
         if (hl && (mode == 2 || mode == 6) && ws >= 0) {   // плашка или подчёркивание под звучащим словом
             int line = fl.getLineForOffset(ws);
@@ -193,7 +207,13 @@ public final class SubtitleRenderer {
             hp.setColor(s.hlColor);
             if (mode == 2) {
                 float px = ts * 0.2f, py = ts * 0.05f;
-                cv.drawRoundRect(x0 - px, fl.getLineTop(line) - py, x1 + px, fl.getLineBottom(line) + py, ts * 0.3f, ts * 0.3f, hp);
+                float top = fl.getLineTop(line), bottom = fl.getLineBottom(line);
+                if (marked != null) {   // строка бывает выше звучащего слова: плашка — по слову
+                    Paint.FontMetrics fm = fill.getFontMetrics();
+                    top = fl.getLineBaseline(line) + fm.ascent * marked.scale;
+                    bottom = fl.getLineBaseline(line) + fm.descent * marked.scale;
+                }
+                cv.drawRoundRect(x0 - px, top - py, x1 + px, bottom + py, ts * 0.3f, ts * 0.3f, hp);
             } else {
                 float h = Math.max(3f, ts * 0.11f);
                 float y = fl.getLineBaseline(line) + ts * 0.08f;
@@ -206,7 +226,7 @@ public final class SubtitleRenderer {
             sp.setStrokeWidth(stroke);
             sp.setStrokeJoin(Paint.Join.ROUND);
             sp.setColor(s.outlineColor);
-            StaticLayout sl = StaticLayout.Builder.obtain(strokeBody, 0, strokeBody.length(), sp, maxTextW)
+            StaticLayout sl = StaticLayout.Builder.obtain(strokeBody, 0, strokeBody.length(), sp, layW)
                     .setAlignment(Layout.Alignment.ALIGN_CENTER).setIncludePad(false).build();
             sl.draw(cv);
         }

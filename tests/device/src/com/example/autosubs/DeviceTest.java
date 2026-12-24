@@ -1518,11 +1518,170 @@ public class DeviceTest extends Device {
             rest(800);
             tap((View) field(e, "brand"));
             rest(700);
-            tap(wait("renaming", x -> x instanceof android.widget.ImageView && x.isClickable() && x.getRootView() != e.getWindow().getDecorView()));
+            List<View> icons = new ArrayList<>();   // close, then rename and delete of the first project
+            for (View x : visible()) if (x instanceof android.widget.ImageView && x.isClickable() && x.getRootView() != e.getWindow().getDecorView()) icons.add(x);
+            tap(icons.get(1));
             dialogField("the name of a project", "Сохранить");
+            back();
+            Activity st = startActivitySync(new Intent(ctx, SettingsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            rest(800);
+            call(st, "editBase");
+            dialogField("the address in the settings", "Сохранить");
+            ui(st::finish);
         } finally {
             shell("settings put secure show_ime_with_hard_keyboard 0");
         }
+    }
+
+    // ---------------------------------------------------------------- key words
+    interface Rgb { boolean is(int r, int g, int b); }
+
+    private static int count(Bitmap b, android.graphics.RectF in, Rgb c) {
+        int n = 0;
+        for (int y = Math.max(0, (int) in.top); y < Math.min(b.getHeight(), in.bottom); y++) for (int x = Math.max(0, (int) in.left); x < Math.min(b.getWidth(), in.right); x++) {
+            int p = b.getPixel(x, y);
+            if (Color.alpha(p) > 200 && c.is(Color.red(p), Color.green(p), Color.blue(p))) n++;
+        }
+        return n;
+    }
+
+    private static int count(Bitmap b, Rgb c) { return count(b, new android.graphics.RectF(0, 0, b.getWidth(), b.getHeight()), c); }
+
+    private static final Rgb PINK = (r, g, b) -> r > 200 && g < 90 && b > 200;   // nothing in the test video has this colour in letters
+
+    private void keywordPictures() {
+        String fire = "\uD83D\uDD25", eight = "one two three four five six seven eight";
+        List<WordMark> two = java.util.Arrays.asList(new WordMark(1, fire, false), new WordMark(5, null, false));
+        StyleSettings s = new StyleSettings();
+        s.keywordColor = 0xFFFF00FF;
+        s.hlColor = 0xFF00FF00;
+        for (int mode = 0; mode < 8; mode++) {
+            s.hlMode = mode;
+            s.keywordPct = 160;
+            s.outline = false;
+            int other = mode == 0 ? -1 : mode == 7 ? 1 : 0;
+            SubtitleRenderer.Result r = SubtitleRenderer.render("one two", s, 720, 1280, other, two.subList(0, 1)), p = SubtitleRenderer.render("one two", s, 720, 1280, other);
+            check(count(r.bmp, PINK) > 50 && count(p.bmp, PINK) == 0, "mode " + mode + ": the key word has its colour, " + count(r.bmp, PINK));
+            s.outline = true;
+            if (mode == 7) continue;
+            java.util.TreeSet<Integer> h = new java.util.TreeSet<>(), w = new java.util.TreeSet<>();
+            int lines = 0;
+            for (int a = 0; a < 8; a++) {
+                Bitmap b = SubtitleRenderer.render(eight, s, 720, 1280, a, two).bmp;
+                h.add(b.getHeight());
+                w.add(b.getWidth());
+                lines = Math.round(b.getHeight() / (1280 * 0.06f * 1.2f));
+            }
+            check(h.size() == 1 && lines >= 3 && (mode == 3 || w.size() == 1), "mode " + mode + ": the block does not jump, heights " + h + ", widths " + w);
+        }
+        s.hlMode = 1;
+        s.keywordPct = 100;
+        s.outline = false;
+        check(count(SubtitleRenderer.render("one two", s, 720, 1280, 1, two.subList(0, 1)).bmp, PINK) == 0, "the colour of speech wins while the key word is spoken");
+        // the emoji is in colour and has no outline: the right half does not depend on the outline colour
+        s.hlMode = 0;
+        s.outline = true;
+        s.sizePct = 10;
+        s.outlineColor = 0xFF0000FF;
+        List<WordMark> i = java.util.Arrays.asList(new WordMark(0, fire, false));
+        Bitmap a = SubtitleRenderer.render("i", s, 720, 1280, -1, i).bmp;
+        s.outlineColor = 0xFF000000;
+        Bitmap b = SubtitleRenderer.render("i", s, 720, 1280, -1, i).bmp;
+        android.graphics.RectF right = new android.graphics.RectF(a.getWidth() * 0.55f, 0, a.getWidth(), a.getHeight());
+        int diff = 0;
+        for (int y = 0; y < a.getHeight(); y++) for (int x = (int) right.left; x < a.getWidth(); x++) if (a.getPixel(x, y) != b.getPixel(x, y)) diff++;
+        int warm = count(a, right, (r, g, bl) -> r > 200 && g > 60 && bl < 110);
+        check(diff == 0 && warm > 100, "the emoji is drawn in colour without the outline: " + warm + " warm pixels, " + diff + " depend on the outline");
+        // nothing changes for lines without key words
+        s.keywordPct = 160;
+        Bitmap c = SubtitleRenderer.render(eight, s, 720, 1280, -1).bmp;
+        s.keywordPct = 100;
+        check(c.sameAs(SubtitleRenderer.render(eight, s, 720, 1280, -1).bmp), "a line without key words does not depend on their style");
+    }
+
+    void t24_keywords() throws Exception {
+        shell("settings put secure show_ime_with_hard_keyboard 1");
+        open();
+        ui(this::keywordPictures);
+        KeywordPanel kp = ((CaptionPanel) field(e, "captionPanel")).words;
+        int can = 0;
+        List<String> palette = Lexicon.get(ctx).palette();
+        for (String s : palette) if (kp.drawable(s)) can++;
+        say("      emoji of the list this phone draws: " + can + " of " + palette.size());
+        check(can > palette.size() / 2, "most emoji can be drawn");
+        add("speech.mp4");
+        ui(() -> {
+            List<Cue> l = Project.clips.get(0).cues;
+            l.add(new Cue(500_000, 3_000_000, "Мы заработали 100 тысяч рублей"));
+            l.add(new Cue(3_000_000, 6_000_000, "Большой праздник начинается"));
+            l.add(new Cue(6_000_000, 8_000_000, "Кот спит дома"));
+            e.style.keywordColor = 0xFFFF00FF;
+            e.style.keywordPct = 130;
+            e.styleChanged();
+        });
+        at(600_000);
+        tab("Субтитры");
+        shot("chips");
+        final int steps = Project.undoSteps();
+        tap("рублей");
+        Cue q = e.activeCue;
+        check(q.mark(4) != null && !q.mark(4).auto && Project.undoSteps() == steps + 1, "a tap marks the word, one step");
+        View money = wait("the emoji that fits", x -> text(x).equals("\uD83D\uDCB0") && x.isClickable());
+        tap(money);
+        check("\uD83D\uDCB0".equals(q.mark(4).emoji), "the emoji is chosen");
+        shot("emoji");
+        EditText f = fieldIn("emoji");
+        tap(f);
+        keyboard(true);
+        f = fieldIn("emoji");
+        above(f, "the emoji field");
+        shot("emoji_field");
+        final EditText ef = f;
+        ui(() -> ef.append("a"));
+        rest(300);
+        check(get(ef::length) == 0, "letters do not stay in the emoji field");
+        ui(() -> ef.append("\uD83D\uDD25"));
+        rest(500);
+        check("\uD83D\uDD25".equals(q.mark(4).emoji), "any emoji from the keyboard");
+        keyboard(false);
+        // search in the whole video
+        final int before = Project.undoSteps();
+        tap("Найти ключевые слова");
+        idle(20_000, "the search");
+        List<Cue> l = Project.clips.get(0).cues;
+        check(l.get(0).marks().size() == 1 && l.get(0).mark(4) != null, "a line marked by hand is left alone");
+        check(l.get(1).marks().size() == 1 && l.get(1).marks().get(0).auto && l.get(2).marks().isEmpty(), "the rest is found: " + l.get(1).marks());
+        check(Project.undoSteps() == before + 1, "the search is one step");
+        tap("Найти ключевые слова");
+        idle(20_000, "the search again");
+        check(Project.undoSteps() == before + 1, "a second search adds none");
+        // the colours in the preview and in the finished video
+        at(600_000);
+        rest(500);
+        Bitmap s = getUiAutomation().takeScreenshot().copy(Bitmap.Config.ARGB_8888, false);
+        android.graphics.RectF box = picture();
+        double seen = count(s, box, PINK) / (double) (box.width() * box.height());
+        shot("marked");
+        Uri u = export("keywords");
+        Bitmap v = frame(u, 600_000, 1280);
+        double got = count(v, PINK) / (double) (v.getWidth() * v.getHeight());
+        check(seen > 0.0005 && got > seen * 0.6 && got < seen * 1.7, String.format("the key word is in the preview and in the finished video: %.2f and %.2f thousandths of the picture", seen * 1000, got * 1000));
+        tab("Субтитры");
+        tap("Оформление");
+        tap("Подсветка");
+        rest(500);
+        View t = wait("the colour of key words", x -> text(x).equals("Цвет ключевых слов"));
+        ui(() -> t.requestRectangleOnScreen(new android.graphics.Rect(0, 0, t.getWidth(), t.getHeight() * 8), true));
+        rest(400);
+        shot("style");
+        File srt = new File(ctx.getFilesDir(), "saved.srt");
+        pick(EditorActivity.REQ_SAVE_SRT, Uri.fromFile(srt));
+        rest(500);
+        java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+        copy(new java.io.FileInputStream(srt), o);
+        String saved = o.toString("UTF-8");
+        check(saved.contains("Мы заработали 100 тысяч рублей\n") && !saved.contains("\uD83D"), "the .srt file is plain text");
+        shell("settings put secure show_ime_with_hard_keyboard 0");
     }
 
     void t23_keyboard_small() throws Exception {

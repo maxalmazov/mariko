@@ -114,8 +114,8 @@ public class EditorActivity extends Activity {
     final TitlePanel titlePanel = new TitlePanel(this);
     final SpeechTools speech = new SpeechTools(this);
     private TextView soundNote;
-    private StyleSettings style;
-    private AppPrefs app;
+    StyleSettings style;
+    AppPrefs app;
     private ImageView undoBtn;
     private final StageLook stageLook = new StageLook(this);
     AudioItem selAudio;
@@ -136,7 +136,7 @@ public class EditorActivity extends Activity {
     Project.Ctx activeCtx;
     private final int[] noop = new int[0];
 
-    private final CaptionPanel captionPanel = new CaptionPanel(this);
+    private final CaptionPanel captionPanel = new CaptionPanel(this, new KeywordPanel(this));
     private LinearLayout styleContent;
 
     // прогресс
@@ -461,7 +461,7 @@ public class EditorActivity extends Activity {
         root.addView(tlWrap, new LinearLayout.LayoutParams(-1, -2));
         applyTimelineSize(getSharedPreferences("ui", MODE_PRIVATE).getInt("tlSize", 1), false);
         loadTimelineOptions();
-        typing = new TypingMode(this, root, controls, gripView, tlWrap);
+        typing = new TypingMode(this, root, controls, (View) gripView.getParent(), tlWrap);
 
         // --- нижняя область: инструменты / панели
         bottomHost = new FrameLayout(this);
@@ -1077,12 +1077,13 @@ public class EditorActivity extends Activity {
     void updateStageText() {
         String t = (Project.burn() && activeCue != null) ? activeCue.text : "";
         int word = -1;
+        List<WordMark> marks = t.trim().isEmpty() ? Collections.emptyList() : activeCue.marks();
         if (!t.trim().isEmpty() && activeCue != null && activeCtx != null) word = activeCue.activeWord(posUs - activeCtx.off);
         if (t.trim().isEmpty() && "style".equals(panel) && !Project.clips.isEmpty()) {
             t = "Пример субтитров";
             word = 1;
         }
-        stage.ov.setContent(t, false, word);   // рамка рисуется только пока субтитр трогают
+        stage.ov.setContent(t, false, word, marks);   // рамка рисуется только пока субтитр трогают
     }
 
     void togglePlay() {
@@ -1488,7 +1489,7 @@ public class EditorActivity extends Activity {
                 hideProgress();
                 ui.post(() -> {
                     Project.push();
-                    a.cues = cues;
+                    a.cues = WordMatching.keepMarks(a.cues, cues);
                     a.subs = !cues.isEmpty();
                     updateUndoUi();
                     timeline.invalidate();
@@ -1955,13 +1956,13 @@ public class EditorActivity extends Activity {
         return col;
     }
 
-    private void styleChanged() {
+    void styleChanged() {
         style.save(this);
         stage.ov.styleChanged();
     }
 
     /** Меняет стиль одним шагом отмены. Если стиль остался прежним, шага нет. */
-    private void editStyle(java.util.function.Consumer<StyleSettings> change) {
+    void editStyle(java.util.function.Consumer<StyleSettings> change) {
         StyleSettings n = style.copy();
         change.accept(n);
         if (n.same(style)) return;
@@ -1974,15 +1975,18 @@ public class EditorActivity extends Activity {
 
     /** Ползунок стиля: одно движение — один шаг отмены. */
     private View styleSlider(String title, int min, int max, int val, String suffix, java.util.function.ObjIntConsumer<StyleSettings> set) {
-        return Ui.slider(this, title, min, max, val, suffix, Project::beginGesture, this::endSettingsGesture, v -> {
-            StyleSettings n = style.copy();
-            set.accept(n, v);
-            if (n.same(style)) return;
-            Project.gestureStep();
-            style.set(n);
-            updateUndoUi();
-            styleChanged();
-        });
+        return Ui.slider(this, title, min, max, val, suffix, Project::beginGesture, this::endSettingsGesture, v -> dragStyle(s -> set.accept(s, v)));
+    }
+
+    /** Одно из изменений стиля внутри движения ползунка. */
+    void dragStyle(java.util.function.Consumer<StyleSettings> change) {
+        StyleSettings n = style.copy();
+        change.accept(n);
+        if (n.same(style)) return;
+        Project.gestureStep();
+        style.set(n);
+        updateUndoUi();
+        styleChanged();
     }
 
     private void renderStyleTab() {
@@ -2064,6 +2068,7 @@ public class EditorActivity extends Activity {
                     styleContent.addView(Ui.text(this, "Цвет подсветки", 13, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 10, 0, 0));
                     styleContent.addView(Ui.swatches(this, style.hlColor, c -> editStyle(s -> s.hlColor = c)), Ui.lp(this, -1, -2, 0, 6, 0, 0));
                 }
+                captionPanel.words.style(styleContent);
                 break;
             }
             case 2: {
@@ -2801,7 +2806,7 @@ public class EditorActivity extends Activity {
                     long pt = PerfMon.begin("Распознавание (" + SpeechEngine.modelTitle(this) + ")");
                     final List<Cue> cues = cl.fromSource(SpeechEngine.transcribe(this, cl.pcm, cn, maxChars, (msg, f) -> progress(tag + msg, f)));
                     PerfMon.end(pt, "Распознавание: " + cues.size() + " субтитров" + PerfMon.speed(cl.durationUs, pt));
-                    ui.post(() -> cl.cues = cues);
+                    ui.post(() -> cl.cues = WordMatching.keepMarks(cl.cues, cues));
                 }
                 hideProgress();
                 ui.post(() -> {

@@ -19,6 +19,8 @@ public class StyleSettings {
     public int hlColor = 0xFFFFE600;
     public boolean outline = true;
     public int outlineColor = 0xFF000000;
+    public int keywordColor = 0xFF69F0AE;
+    public int keywordPct = 100;           // размер ключевых слов, 100..160 % от остальных
 
     public StyleSettings copy() {
         StyleSettings s = new StyleSettings();
@@ -31,14 +33,15 @@ public class StyleSettings {
         family = o.family; bold = o.bold; italic = o.italic; sizePct = o.sizePct; posPct = o.posPct;
         posXPct = o.posXPct; rotDeg = o.rotDeg; maxWidthPct = o.maxWidthPct; textColor = o.textColor;
         boxColor = o.boxColor; boxOpacity = o.boxOpacity; hlMode = o.hlMode; hlColor = o.hlColor;
-        outline = o.outline; outlineColor = o.outlineColor;
+        outline = o.outline; outlineColor = o.outlineColor; keywordColor = o.keywordColor; keywordPct = o.keywordPct;
     }
 
     public boolean same(StyleSettings o) {
         return java.util.Objects.equals(family, o.family) && bold == o.bold && italic == o.italic && sizePct == o.sizePct
                 && posPct == o.posPct && posXPct == o.posXPct && rotDeg == o.rotDeg && maxWidthPct == o.maxWidthPct
                 && textColor == o.textColor && boxColor == o.boxColor && boxOpacity == o.boxOpacity
-                && hlMode == o.hlMode && hlColor == o.hlColor && outline == o.outline && outlineColor == o.outlineColor;
+                && hlMode == o.hlMode && hlColor == o.hlColor && outline == o.outline && outlineColor == o.outlineColor
+                && keywordColor == o.keywordColor && keywordPct == o.keywordPct;
     }
 
     public org.json.JSONObject toJson() {
@@ -47,7 +50,8 @@ public class StyleSettings {
             o.put("family", family).put("bold", bold).put("italic", italic).put("sizePct", sizePct).put("posPct", posPct)
                     .put("posXPct", posXPct).put("rotDeg", rotDeg).put("maxWidthPct", maxWidthPct).put("textColor", textColor)
                     .put("boxColor", boxColor).put("boxOpacity", boxOpacity).put("hlMode", hlMode).put("hlColor", hlColor)
-                    .put("outline", outline).put("outlineColor", outlineColor);
+                    .put("outline", outline).put("outlineColor", outlineColor)
+                    .put("keywordColor", keywordColor).put("keywordPct", keywordPct);
         } catch (Exception ignored) { }
         return o;
     }
@@ -69,6 +73,8 @@ public class StyleSettings {
         s.hlColor = o.optInt("hlColor", s.hlColor);
         s.outline = o.optBoolean("outline", s.outline);
         s.outlineColor = o.optInt("outlineColor", s.outlineColor);
+        s.keywordColor = o.optInt("keywordColor", s.keywordColor);
+        s.keywordPct = o.optInt("keywordPct", s.keywordPct);
         return s;
     }
 
@@ -115,6 +121,8 @@ public class StyleSettings {
         s.hlColor = p.getInt("hlColor", s.hlColor);
         s.outline = p.getBoolean("outline", s.outline);
         s.outlineColor = p.getInt("outlineColor", s.outlineColor);
+        s.keywordColor = p.getInt("keywordColor", s.keywordColor);
+        s.keywordPct = p.getInt("keywordPct", s.keywordPct);
         return s;
     }
 
@@ -124,6 +132,7 @@ public class StyleSettings {
                 .putFloat("sizeF", sizePct).putInt("posPct", posPct).putInt("posXPct", posXPct).putInt("rotDeg", rotDeg)
                 .putInt("maxWidthPct", maxWidthPct)
                 .putInt("textColor", textColor).putInt("boxColor", boxColor).putInt("boxOpacity", boxOpacity)
-                .putInt("hlMode", hlMode).putInt("hlColor", hlColor).putBoolean("outline", outline).putInt("outlineColor", outlineColor).apply();
+                .putInt("hlMode", hlMode).putInt("hlColor", hlColor).putBoolean("outline", outline).putInt("outlineColor", outlineColor)
+                .putInt("keywordColor", keywordColor).putInt("keywordPct", keywordPct).apply();
     }
 }

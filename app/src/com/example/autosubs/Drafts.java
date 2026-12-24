@@ -166,9 +166,30 @@ public final class Drafts {
                 for (long v : q.wordStartUs) w.put(v);
                 o.put("w", w);
             }
+            if (!q.marks().isEmpty()) o.put("k", marksJson(q.marks()));
             a.put(o);
         }
         return a;
+    }
+
+    private static JSONArray marksJson(java.util.List<WordMark> l) throws Exception {
+        JSONArray a = new JSONArray();
+        for (WordMark m : l) {
+            JSONObject o = new JSONObject().put("w", m.word);
+            if (m.emoji != null) o.put("e", m.emoji);
+            if (m.auto) o.put("a", true);
+            a.put(o);
+        }
+        return a;
+    }
+
+    private static java.util.List<WordMark> marksFrom(JSONArray a) {
+        java.util.List<WordMark> l = new java.util.ArrayList<>();
+        for (int i = 0; a != null && i < a.length(); i++) {
+            JSONObject o = a.optJSONObject(i);
+            if (o != null && o.optInt("w", -1) >= 0) l.add(new WordMark(o.optInt("w"), o.has("e") ? o.optString("e") : null, o.optBoolean("a")));
+        }
+        return l;
     }
 
     private static java.util.List<Cue> cuesFrom(JSONArray a) {
@@ -183,6 +204,7 @@ public final class Drafts {
                 q.wordStartUs = new long[w.length()];
                 for (int k = 0; k < w.length(); k++) q.wordStartUs[k] = w.optLong(k);
             }
+            q.setMarks(marksFrom(o.optJSONArray("k")));   // до 4.9.25 ключевых слов не было
             out.add(q);
         }
         return out;

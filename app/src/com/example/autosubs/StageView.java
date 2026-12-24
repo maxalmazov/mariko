@@ -202,6 +202,7 @@ public class StageView extends ViewGroup {
         public StyleSettings style = new StyleSettings();
         Callback cb;
         private String text = "";
+        private java.util.List<WordMark> marks = java.util.Collections.emptyList();
         private boolean frame;
         private Bitmap bmp;
         private int bx, by;
@@ -328,10 +329,11 @@ public class StageView extends ViewGroup {
             if (live) postInvalidateOnAnimation();
         }
 
-        public void setContent(String t, boolean showFrame, int word) {
+        void setContent(String t, boolean showFrame, int word, java.util.List<WordMark> m) {
             if (t == null) t = "";
-            if (!t.equals(text) || showFrame != frame || word != activeWord) {
+            if (!t.equals(text) || showFrame != frame || word != activeWord || !m.equals(marks)) {
                 text = t;
+                marks = m;
                 frame = showFrame;
                 activeWord = word;
                 invalidate();
@@ -377,9 +379,9 @@ public class StageView extends ViewGroup {
                 drawStickers(cv);
                 return;
             }
-            String k = text + "|" + ver + "|" + w + "x" + h + "|" + activeWord;
+            String k = text + "|" + ver + "|" + w + "x" + h + "|" + activeWord + "|" + marks;
             if (bmp == null || !k.equals(key)) {
-                SubtitleRenderer.Result r = SubtitleRenderer.render(text, style, w, h, activeWord);
+                SubtitleRenderer.Result r = SubtitleRenderer.render(text, style, w, h, activeWord, marks);
                 if (bmp != null) bmp.recycle();
                 if (r == null) {
                     bmp = null;

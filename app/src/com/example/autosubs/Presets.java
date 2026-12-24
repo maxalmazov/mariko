@@ -57,6 +57,7 @@ public final class Presets {
         target.family = p.family; target.bold = p.bold; target.italic = p.italic; target.sizePct = p.sizePct;
         target.textColor = p.textColor; target.boxColor = p.boxColor; target.boxOpacity = p.boxOpacity;
         target.outline = p.outline; target.outlineColor = p.outlineColor; target.hlMode = p.hlMode; target.hlColor = p.hlColor;
+        target.keywordColor = p.keywordColor; target.keywordPct = p.keywordPct;
     }
 
     public static StyleSettings make(StyleSettings base, int i) {
@@ -66,6 +67,8 @@ public final class Presets {
         s.rotDeg = base.rotDeg;
         s.hlMode = base.hlMode;
         s.hlColor = base.hlColor;
+        s.keywordColor = base.keywordColor;
+        s.keywordPct = base.keywordPct;
         s.sizePct = base.sizePct;
         s.maxWidthPct = base.maxWidthPct;
         switch (i) {

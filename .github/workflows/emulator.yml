@@ -29,7 +29,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [24, 30, 34]
+        api: [26, 28, 30, 34]
         shard: [1]
     env:
       SHARD: ${{ matrix.shard }}/4

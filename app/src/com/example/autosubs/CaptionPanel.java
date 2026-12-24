@@ -26,10 +26,18 @@ final class CaptionPanel {
     private Cue typed;   // строка, в которой сейчас печатают: шаг отмены для неё уже есть
     private LinearLayout timingCard;
 
-    CaptionPanel(EditorActivity e) { this.e = e; }
+    final KeywordPanel words;
+
+    CaptionPanel(EditorActivity e, KeywordPanel words) {
+        this.e = e;
+        this.words = words;
+    }
 
     /** Панель убрана с экрана. */
-    void close() { cueEdit = null; }
+    void close() {
+        cueEdit = null;
+        words.close();
+    }
 
     View build() {
         LinearLayout col = new LinearLayout(e);
@@ -61,8 +69,9 @@ final class CaptionPanel {
                     e.updateUndoUi();
                     typed = e.activeCue;
                 }
-                e.activeCue.text = s.toString();
+                e.activeCue.setText(s.toString());
                 e.scheduleAutosave();
+                words.show(e.activeCue);
                 e.timeline.invalidate();
                 e.updateStageText();
             }
@@ -82,6 +91,8 @@ final class CaptionPanel {
         main.addView(e.bigAction(R.drawable.ic_text, "Склеить", false, v -> mergeCue()), Ui.lp(e, 0, -2, 8, 0, 0, 0, 1));
         main.addView(e.bigAction(R.drawable.ic_delete, "Удалить", true, v -> deleteCue()), Ui.lp(e, 0, -2, 8, 0, 0, 0, 1));
         col.addView(main, Ui.lp(e, -1, -2, 0, 10, 0, 0));
+
+        col.addView(words.editor(), Ui.lp(e, -1, -2, 0, 10, 0, 0));
 
         // время выбранного субтитра: появляется, только когда субтитр выбран
         timingCard = new LinearLayout(e);
@@ -103,6 +114,7 @@ final class CaptionPanel {
             else e.setSubtitles(k, Project.subLang);
         });
         col.addView(Ui.text(e, subNote[Project.subMode], 12, Ui.TEXT2, false), Ui.lp(e, -1, -2, 0, 6, 0, 0));
+        if (e.cueCount() > 0) words.search(col);
         col.addView(Ui.actionChip(e, R.drawable.ic_list, "Список, весь текст, .srt, сдвиг слов…", false, v -> showCaptionMore()), Ui.lp(e, -1, -2, 0, 10, 0, 0));
         return col;
     }
@@ -147,6 +159,7 @@ final class CaptionPanel {
             cueEdit.setSelection(cueEdit.length());
             suppressWatch = false;
         }
+        words.show(e.activeCue);
         cueEdit.setEnabled(e.activeCue != null);
         tvStart.setText(e.activeCue == null ? "—" : Ui.fmtPrecise(e.activeCue.startUs));
         tvEnd.setText(e.activeCue == null ? "—" : Ui.fmtPrecise(e.activeCue.endUs));
@@ -330,7 +343,7 @@ final class CaptionPanel {
                     for (int i = 0; i < n; i++) {
                         String t = lines[i].trim();
                         Cue q = all.get(i);
-                        if (!t.equals(q.text.trim())) q.text = t;
+                        if (!t.equals(q.text.trim())) q.setText(t);
                     }
                     e.updateUndoUi();
                     e.timeline.invalidate();

@@ -9,6 +9,52 @@ public class Cue {
     public String text;
     /** Начало каждого слова, мкс (может быть null — тогда время слов оценивается по длине). */
     public long[] wordStartUs;
+    /** Ключевые слова по порядку. Список не меняется, а заменяется, поэтому копии могут делить его. */
+    private List<WordMark> marks = NONE;
+    private static final List<WordMark> NONE = java.util.Collections.emptyList();
+
+    List<WordMark> marks() { return marks; }
+
+    void setMarks(List<WordMark> l) { marks = l.isEmpty() ? NONE : java.util.Collections.unmodifiableList(new ArrayList<>(l)); }
+
+    /** Метка слова или null. */
+    WordMark mark(int word) {
+        for (WordMark m : marks) if (m.word == word) return m;
+        return null;
+    }
+
+    /** Отмечает слово или меняет его метку. */
+    void setMark(WordMark mark) {
+        List<WordMark> l = new ArrayList<>(marks);
+        l.removeIf(m -> m.word == mark.word);
+        l.add(mark);
+        l.sort((x, y) -> Integer.compare(x.word, y.word));
+        setMarks(l);
+    }
+
+    void removeMark(int word) {
+        List<WordMark> l = new ArrayList<>(marks);
+        if (l.removeIf(m -> m.word == word)) setMarks(l);
+    }
+
+    /** Другой текст: метки остаются на своих словах. */
+    void setText(String t) {
+        if (t.equals(text)) return;
+        if (!marks.isEmpty()) {
+            int[] at = WordMatching.indices(words(text), words(t));
+            List<WordMark> l = new ArrayList<>();
+            for (WordMark m : marks) if (m.word < at.length && at[m.word] >= 0) l.add(m.at(at[m.word]));
+            setMarks(l);
+        }
+        text = t;
+    }
+
+    /** Из строки ушли слова [from, from + n): метки остальных сдвигаются. */
+    void dropMarks(int from, int n) {
+        List<WordMark> l = new ArrayList<>();
+        for (WordMark m : marks) if (m.word < from) l.add(m); else if (m.word >= from + n) l.add(m.at(m.word - n));
+        setMarks(l);
+    }
 
     public Cue(long startUs, long endUs, String text) {
         this.startUs = startUs;
@@ -19,6 +65,7 @@ public class Cue {
     public Cue copy() {
         Cue c = new Cue(startUs, endUs, text);
         c.wordStartUs = wordStartUs == null ? null : wordStartUs.clone();
+        c.marks = marks;
         return c;
     }
 
@@ -26,7 +73,7 @@ public class Cue {
         if (x.size() != y.size()) return false;
         for (int i = 0; i < x.size(); i++) {
             Cue a = x.get(i), b = y.get(i);
-            if (a.startUs != b.startUs || a.endUs != b.endUs || !a.text.equals(b.text) || !java.util.Arrays.equals(a.wordStartUs, b.wordStartUs)) return false;
+            if (a.startUs != b.startUs || a.endUs != b.endUs || !a.text.equals(b.text) || !java.util.Arrays.equals(a.wordStartUs, b.wordStartUs) || !a.marks.equals(b.marks)) return false;
         }
         return true;
     }
@@ -93,6 +140,9 @@ public class Cue {
             ws = java.util.Arrays.copyOf(wordStartUs, a + b);
             System.arraycopy(next.wordStartUs, 0, ws, a, b);
         }
+        List<WordMark> both = new ArrayList<>(marks);
+        for (WordMark m : next.marks) both.add(m.at(m.word + a));
+        setMarks(both);
         String x = text.trim(), y = next.text.trim();
         text = x.isEmpty() ? y : y.isEmpty() ? x : x + " " + y;
         startUs = Math.min(startUs, next.startUs);
@@ -124,6 +174,10 @@ public class Cue {
         } else {
             wordStartUs = null;
         }
+        List<WordMark> first = new ArrayList<>(), second = new ArrayList<>();
+        for (WordMark m : marks) if (m.word < k) first.add(m); else second.add(m.at(m.word - k));
+        setMarks(first);
+        tail.setMarks(second);
         text = a.toString();
         endUs = at;
         return tail;
