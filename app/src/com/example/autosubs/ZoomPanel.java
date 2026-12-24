@@ -40,7 +40,13 @@ final class ZoomPanel extends FocusMode.Tool implements ZoomView.Host, TimeStrip
         e.stage.zoom.show(null);
     }
 
-    private void refresh() { if (opened() && before == null && !e.player.isPlaying() && !state().equals(built)) e.focus.refresh(); }
+    private void refresh() {
+        if (opened() && e.focus.scrubbing()) {
+            e.ui.postDelayed(again, 200);
+            return;
+        }
+        if (opened() && before == null && !e.player.isPlaying() && !state().equals(built)) e.focus.refresh();
+    }
 
     boolean opened() { return e.focus != null && e.focus.tool() == this; }
 

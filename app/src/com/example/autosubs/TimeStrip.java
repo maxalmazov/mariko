@@ -30,7 +30,7 @@ final class TimeStrip extends View {
     private boolean[] bright = {};
     private int held = -1;
     private float x0, grab;
-    private boolean moved;
+    private boolean moved, touched;
 
     TimeStrip(Context c, Host host) {
         super(c);
@@ -40,6 +40,9 @@ final class TimeStrip extends View {
         setMinimumHeight(Ui.dp(c, Kit.TOUCH));
         setFocusable(true);
     }
+
+    /** На полосе лежит палец: собирать её заново нельзя. */
+    boolean touched() { return touched; }
 
     void range(long from, long to) {
         this.from = from;
@@ -99,6 +102,7 @@ final class TimeStrip extends View {
                 getParent().requestDisallowInterceptTouchEvent(true);
                 x0 = e.getX();
                 moved = false;
+                touched = true;
                 held = -1;
                 float best = 22 * dp;
                 for (int i = 0; i < marks.length; i++) {
@@ -124,9 +128,11 @@ final class TimeStrip extends View {
                 return true;
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
-                if (held >= 0 && moved) host.onMarkEnd();
-                else if (held >= 0 && e.getActionMasked() == MotionEvent.ACTION_UP) host.onMark(held);
-                held = -1;
+                int was = held;
+                held = -1;   // до вызова: он может убрать полосу с экрана, и тогда придёт ещё и отмена касания
+                touched = false;
+                if (was >= 0 && moved) host.onMarkEnd();
+                else if (was >= 0 && e.getActionMasked() == MotionEvent.ACTION_UP) host.onMark(was);
                 return true;
             default:
                 return true;

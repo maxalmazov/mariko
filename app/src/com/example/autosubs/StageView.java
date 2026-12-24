@@ -399,6 +399,7 @@ public class StageView extends ViewGroup {
             if (act == MotionEvent.ACTION_DOWN) {
                 Sticker hit = stickerAt(e.getX(), e.getY());
                 boolean text = hit == null && onText(e);
+                sMoved = sStarted = dragging = pinching = false;
                 onEmpty = hit == null && !text;
                 take(onEmpty ? stickerSel() ? selSticker : null : hit, onEmpty ? !stickerSel() && textSel && textShown() : text, e);
                 return;

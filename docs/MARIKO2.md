@@ -449,6 +449,23 @@ for Android; their projects are not migrated.
   `t30_sizes`: 360 x 640 and 412 x 915 dp, system font 1.0 and 1.3, both kinds of navigation. They read the layout of every text:
   nothing cut, no broken word, nothing beyond the edge, touch areas.
 
+### Common design, part B (4.9.28)
+
+Section 11 of the spec: only what is needed now.
+
+- **`Aside`** remembers why a part of the screen is hidden (typing, focus, one tool, small window, folded panel). `TypingMode` uses it too.
+- **`FocusMode`** is the large video: a row on top, a bottom bar of at most 25 %, a strip of time (`TimeStrip`). A tool is a
+  `FocusMode.Tool`: `ArrangeTool`, `ChromaTool`, `CropTool`, `MaskPanel`, `ZoomPanel`. `StageView` stays in its place in the tree, so the
+  surface of the player lives on. `Project.mark/keep/revert` make one step of everything, or nothing.
+- **`ViewZoom`** enlarges the view (stage, frame of the window, cropping) and never touches the project.
+- **`SectionPanel`** is a panel with action tiles. `Actions.mode` says how an action opens: at once, as settings of one tool, on the large
+  video, in a small window or in a window of its own. The device test compares this with what really opened.
+- **`SmallWindow`** replaces sheets for short choices. **`Spotlight`** fades the rest while a slider or an object is held.
+- **`StageTouch`** has what touches of the video do; holding a finger compares with and without the effect.
+- **`PanelRoom`** gives the panel one height that does not depend on the size of the timeline.
+- Tests: `FocusTest`, the modes in `ActionsTest`, `UndoRedoTest`; on the emulator `t27`, `t31_arrange`, `t32_adjust` and more sizes in `t30`.
+  The default of the Emulator workflow is Android 14 and 15.
+
 ## 4. Acceptance status
 
 "Device" below means a real phone; the emulator run is described above.

@@ -19,8 +19,18 @@ is unified. Screenshots are from the emulator. The common design is described in
 7. **"Поп" without key words** can move the last word of a full line to the next line while it is large. Lines with key words do not do
    that. Changing it for all lines would change how old projects look.
 8. **Open questions of the spec** (`docs/design.md`), decided on Android for now:
-   - On a 360 x 640 dp screen the panel cannot take 38 % while the video keeps 150 dp. The video wins and the panel is lower. Folded lanes
-     and the subtitle lane are not shown there at all while a panel is open, and the timeline is compact for that time.
+   - On a 360 x 640 dp screen the panel cannot take 38 % while the video keeps 150 dp. The video wins and the panel is lower. Lanes without
+     the selected object are not shown while there is no room for them.
    - With a large system font the longest labels do not fit into three columns of tiles. Such a group gets two, because words are never broken.
    - The row of controls is 46 high and the header of the panel 44, so what is pressed in them is not 48 high.
    - "Речь" in "Вид таймлайна" is missing: Android has no such mark on the timeline.
+9. **Decided by the owner in December 2026, different from `docs/design.md`.** The iOS version should follow:
+   - Section 4: the panel has the same height with every size of the timeline (not 46 % and 28 %). A larger timeline takes its place from the
+     video, never from the panel.
+   - Section 5: the tile and the page of "Слои" are called "Видео", not "Видео поверх". The lane keeps its name.
+10. **Section 11 on Android** (4.9.28):
+   - A mask of a small window, and the result of the chroma key, are shown with the view enlarged to the window, up to 8 times.
+   - "Результат" of the chroma key is three pages ("Порог", "Мягкость края", "Убрать оттенок") next to "Цвет".
+   - "Приближение" has four pages, the points are dragged on the strip of time, because the timeline is not there.
+   - With a large system font on the smallest screen the bottom bar of the focus mode scrolls; it never takes more than 25 %.
+   - Sound effects cannot be compared by holding the video: only filters, colour correction and the chroma key can.

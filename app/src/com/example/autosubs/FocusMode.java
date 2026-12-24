@@ -205,6 +205,8 @@ final class FocusMode {
         foot.addView(col, new FrameLayout.LayoutParams(-1, -2));
     }
 
+    boolean scrubbing() { return strip != null && strip.touched(); }
+
     private void scrub(long us) {
         e.player.pause();
         e.updatePlayUi();
