@@ -290,10 +290,11 @@ public class ShaderCases {
             boolean key = n % 2 == 0;
             int feather = n % 3 == 0 ? 0 : 40, filter = n % 5 == 0 ? 8 : 0;
             int[] adj = n % 4 == 0 ? new int[Tone.SIZE] : new int[]{10, 20, 30, -20, 15, 60, 50};
+            int spill = new int[]{80, 0, 35, 100}[n / 2 % 4];
             n++;
             int[] orig = p.clone();
             Tone.apply(p, filter, 80, adj);
-            Keying.apply(orig, p, w, h, shape, feather, key, 0x0AB03C, 30, 30);
+            Keying.apply(orig, p, w, h, shape, feather, key, 0x0AB03C, 30, 30, spill);
             m.apply(p, w, h);
             u.set(filter, 80, adj, S, 60);
             u.mask(m, Mask.video(S, 60, rot, c.cropL, c.cropT, c.cropR, c.cropB, 1f, shape == 2));
@@ -311,7 +312,8 @@ public class ShaderCases {
             GLES20.SET.put("uKey", new float[]{Keying.cb(10 / 255f, 176 / 255f, 60 / 255f), Keying.cr(10 / 255f, 176 / 255f, 60 / 255f)});
             GLES20.SET.put("uKeySim", new float[]{Keying.sim(30)});
             GLES20.SET.put("uKeySm", new float[]{Keying.smooth(30)});
-            emit("window rot " + rot + " shape " + shape + " key " + key + " feather " + feather + " filter " + filter + " mask " + m.kind + "/" + m.rot + "/" + m.feather + "/" + m.invert,
+            GLES20.SET.put("uSpill", new float[]{Keying.clamp01(spill / 100f)});
+            emit("window rot " + rot + " shape " + shape + " key " + key + " spill " + spill + " feather " + feather + " filter " + filter + " mask " + m.kind + "/" + m.rot + "/" + m.feather + "/" + m.invert,
                     "window", false, src, S, 60, w, h, mvp(c, w, h, 1f), ID, overBlack(p));
         }
     }
@@ -327,9 +329,9 @@ public class ShaderCases {
                 + "],\"window\":[" + js(VideoExporter.PIP_VERT) + "," + js(VideoExporter.PIP_FRAG) + "]},\n\"cases\":[");
         video();
         moving();
+        zoomed();
         windowStyle();
         photo();
-        zoomed();
         window();
         out.print("]}\n");
         out.close();

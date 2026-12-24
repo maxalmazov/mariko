@@ -39,6 +39,8 @@ public class StageView extends ViewGroup {
     final MaskView mask;
     /** Приближение пальцами, виден только в инструменте «Приближение». */
     final ZoomView zoom;
+    /** Выбор цвета хромакея на окошке. */
+    final ColorPickView pick;
     /** Слой для инструментов: не больше одного видимого сразу. */
     private final android.widget.FrameLayout tools;
     private final ImageView badge;
@@ -55,9 +57,11 @@ public class StageView extends ViewGroup {
         ph = new PhotoStage(c);
         mask = new MaskView(c);
         zoom = new ZoomView(c);
+        pick = new ColorPickView(c);
         tools = new android.widget.FrameLayout(c);
         tools.addView(mask);
         tools.addView(zoom);
+        tools.addView(pick);
         badge = new ImageView(c);
         badge.setImageResource(R.drawable.ic_play);
         badge.setImageTintList(android.content.res.ColorStateList.valueOf(0xFFFFFFFF));

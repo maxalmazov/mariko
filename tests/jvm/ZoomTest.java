@@ -188,12 +188,47 @@ public class ZoomTest {
         Project.clearAll();
     }
 
+    static void pick() {
+        MaskEdit p = new MaskEdit();
+        p.place(100, 100, 80, 40, 90);   // turned: its right side looks down
+        float[] u = ColorPick.inside(p, 100, 139);
+        check(u != null && near(u[0], 0.9875, 1e-4) && near(u[1], 0.5, 1e-4), "a turned window");
+        u = ColorPick.inside(p, 119, 100);
+        check(u != null && near(u[1], 0.025, 1e-4), "its top is on the right");
+        check(ColorPick.inside(p, 139, 100) == null && ColorPick.inside(p, 100, 141) == null, "beside it");
+        int[] px = new int[400];
+        Arrays.fill(px, 0xFF102030);
+        px[10 * 20 + 10] = 0xFF102030 + 49 * 0x010000;
+        check(ColorPick.average(px, 20, 20, 0.52f, 0.52f) == 0x112030, "49 pixels are averaged");
+        check(ColorPick.average(px, 20, 20, 0, 1) == 0x102030, "also in the corner");
+        int[] a = {0xFF20C050}, none = a.clone(), full = a.clone(), old = a.clone();
+        Keying.apply(a, none, 1, 1, 0, 0, true, 0x00B140, 5, 10, 0);
+        Keying.apply(a, full, 1, 1, 0, 0, true, 0x00B140, 5, 10, 100);
+        Keying.apply(a, old, 1, 1, 0, 0, true, 0x00B140, 5, 10, 80);
+        check((none[0] & 0xFFFFFF) == 0x20C050 && spread(full[0]) < spread(old[0]) && spread(old[0]) < spread(none[0]), "the tint goes with the strength");
+        AudioItem w = new AudioItem();
+        check(w.keySpill == 80, "the old strength is the default");
+        w.keySpill = 35;
+        AudioItem b = w.copy();
+        check(b.keySpill == 35 && b.same(w), "copied");
+        b.keySpill = 20;
+        check(!b.same(w), "seen by undo");
+        w.restore(b);
+        check(w.keySpill == 20, "restored");
+    }
+
+    static int spread(int c) {
+        int r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
+        return Math.max(r, Math.max(g, b)) - Math.min(r, Math.min(g, b));
+    }
+
     public static void main(String[] a) {
         window();
         points();
         edits();
         picture();
         undo();
+        pick();
         System.out.println("ZoomTest ok: " + ok);
     }
 }

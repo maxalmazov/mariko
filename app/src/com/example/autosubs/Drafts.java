@@ -378,7 +378,7 @@ public final class Drafts {
         for (AudioItem a : sn.audios) {
             JSONObject ao = new JSONObject().put("uri", String.valueOf(a.uri)).put("id", a.id).put("video", a.video).put("in", a.inUs).put("src", a.srcDurUs).put("spd", a.speed).put("cl", a.cropL).put("ct", a.cropT).put("cr", a.cropR).put("cb", a.cropB).put("flt", a.filter).put("fp", a.filterPct).put("adj", adjJson(a.adj)).put("name", a.name).put("voice", a.voice)
                     .put("start", a.startUs).put("dur", a.durUs).put("vol", a.volPct).put("mute", a.muteVideo)
-                    .put("loop", a.loop).put("subs", a.subs).put("fx", a.fx).put("eq", adjJson(eq(a))).put("dk", adjJson(new int[]{a.duckOn ? 1 : 0, a.duckPct, a.duckAttackMs, a.duckReleaseMs, a.duckSens})).put("fin", a.fadeInUs).put("fout", a.fadeOutUs).put("kt", longsJson(a.kfT)).put("kv", adjJson(a.kfV)).put("key", new JSONArray().put(a.keyOn ? 1 : 0).put(a.keyColor).put(a.keySim).put(a.keySmooth)).put("feather", a.feather).put("cues", cuesJson(a.cues));
+                    .put("loop", a.loop).put("subs", a.subs).put("fx", a.fx).put("eq", adjJson(eq(a))).put("dk", adjJson(new int[]{a.duckOn ? 1 : 0, a.duckPct, a.duckAttackMs, a.duckReleaseMs, a.duckSens})).put("fin", a.fadeInUs).put("fout", a.fadeOutUs).put("kt", longsJson(a.kfT)).put("kv", adjJson(a.kfV)).put("key", new JSONArray().put(a.keyOn ? 1 : 0).put(a.keyColor).put(a.keySim).put(a.keySmooth)).put("spill", a.keySpill).put("feather", a.feather).put("cues", cuesJson(a.cues));
             putMask(ao, a.mask);
             au.put(ao);
         }
@@ -608,6 +608,7 @@ public final class Drafts {
             a.fadeOutUs = o.optLong("fout", 0);
             JSONArray ky = o.optJSONArray("key");   // хромакей наложения, необязательно
             if (ky != null && ky.length() == 4) { a.keyOn = ky.optInt(0) == 1; a.keyColor = ky.optInt(1, 0x00B140); a.keySim = ky.optInt(2, 40); a.keySmooth = ky.optInt(3, 10); }
+            a.keySpill = Math.max(0, Math.min(100, o.optInt("spill", 80)));   // до 4.9.26 всегда было 0,8
             a.feather = o.optInt("feather", 0);
             JSONArray kt = o.optJSONArray("kt"), kv = o.optJSONArray("kv");   // точки громкости, необязательно
             if (kt != null && kv != null && kt.length() == kv.length()) {

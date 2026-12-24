@@ -1182,6 +1182,7 @@ public class EditorActivity extends Activity {
         panel = null;
         stage.mask.show(null);
         zoomPanel.show(false);
+        overlayPanel.stopPick();
         captionPanel.close();
         typing.gone();
         bottomHost.removeAllViews();
@@ -1249,6 +1250,7 @@ public class EditorActivity extends Activity {
         shownClip = clipAt(posUs);
         stage.mask.show("mask".equals(name) ? maskPanel : null);
         zoomPanel.show(zoomPanel.opened());
+        if (!"overlay".equals(name)) overlayPanel.stopPick();
         captionPanel.close();
         typing.rebuilding();
         bottomHost.removeAllViews();

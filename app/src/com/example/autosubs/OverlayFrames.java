@@ -33,7 +33,7 @@ final class OverlayFrames {
     /** Всё, от чего зависит готовый кадр, кроме времени. */
     private static long look(AudioItem a, int shape) {
         return java.util.Objects.hash(shape, a.filter, a.filterPct, a.cropL, a.cropT, a.cropR, a.cropB,
-                a.keyOn, a.keyColor, a.keySim, a.keySmooth, a.feather, a.mask, java.util.Arrays.hashCode(a.adj),
+                a.keyOn, a.keyColor, a.keySim, a.keySmooth, a.keySpill, a.feather, a.mask, java.util.Arrays.hashCode(a.adj),
                 Filters.isStyle(a.filter) ? Math.round(size(a) * 20) + 100 * Project.aspectIdx : 0);
     }
 
@@ -171,9 +171,7 @@ final class OverlayFrames {
                     for (AudioItem x : Project.audios) if (x.id == id) a = x;
                     if (a == null) return;
                     if (fs.r == null) fs.r = new FrameGrab(app, a.uri);
-                    long t = want;
-                    if (a.loop && a.durUs > 0) t = want % a.durUs;
-                    t = Math.round(Math.min(t, Math.max(0, a.durUs - 1)) * (double) a.speed) + a.inUs;
+                    long t = source(a, want);
                     // окошко на экране не больше ~360 px: берём кадр с запасом на обрезку, а не в полном размере
                     long asked = fs.look;
                     int form = StickerStore.overlayShape(key);
@@ -207,8 +205,25 @@ final class OverlayFrames {
         return finish(f, styled, shape, a);
     }
 
-    /** Кадрирование, квадрат для круга и размер не больше 360 точек. */
-    private static Bitmap cut(Bitmap f, int shape, AudioItem a) {
+    /** Место файла, которое окошко показывает через local мкс от своего начала. */
+    static long source(AudioItem a, long local) {
+        long t = Math.max(0, local);
+        if (a.loop && a.durUs > 0) t %= a.durUs;
+        return Math.round(Math.min(t, Math.max(0, a.durUs - 1)) * (double) a.speed) + a.inUs;
+    }
+
+    /** Кадр окошка, каким он снят: только кадрирование и форма, без фильтра, хромакея и маски. Не с главного потока. */
+    static Bitmap plain(Context c, AudioItem a, int shape, long local) throws Exception {
+        try (FrameGrab g = new FrameGrab(c, a.uri)) {
+            Bitmap f = g.grab(source(a, local), 720, 3000);
+            return f == null ? null : cut(f, shape, a, 640);
+        }
+    }
+
+    private static Bitmap cut(Bitmap f, int shape, AudioItem a) { return cut(f, shape, a, 360); }
+
+    /** Кадрирование, квадрат для круга и размер не больше max точек. */
+    private static Bitmap cut(Bitmap f, int shape, AudioItem a, int max) {
         float cl = a.cropL, ct = a.cropT, cr = a.cropR, cb = a.cropB;
         int w = f.getWidth(), h = f.getHeight();
         if (cl > 0.001f || ct > 0.001f || cr < 0.999f || cb < 0.999f) {
@@ -224,7 +239,7 @@ final class OverlayFrames {
             f = sq;
             w = h = side;
         }
-        float k = Math.min(1f, 360f / Math.max(w, h));
+        float k = Math.min(1f, max / (float) Math.max(w, h));
         if (k < 1f) {
             f = Bitmap.createScaledBitmap(f, Math.max(2, Math.round(w * k)), Math.max(2, Math.round(h * k)), true);
         }
@@ -246,7 +261,7 @@ final class OverlayFrames {
                 px = src.clone();
                 Tone.apply(px, a.filter, a.filterPct, a.adj);
             }
-            Keying.apply(src, px, w, h, shape, a.feather, a.keyOn, a.keyColor, a.keySim, a.keySmooth);
+            Keying.apply(src, px, w, h, shape, a.feather, a.keyOn, a.keyColor, a.keySim, a.keySmooth, a.keySpill);
             a.mask.apply(px, w, h);
             Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
             out.setPixels(px, 0, w, 0, 0, w, h);

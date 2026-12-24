@@ -125,6 +125,35 @@ public class DraftRoundTripTest {
         check(Project.clips.size() == 2 && Project.clips.get(0).framing.shake == null && !Project.clips.get(0).framing.steady && Project.clips.get(0).framing.follow, "a broken measurement is dropped, the project opens");
     }
 
+    /** Zoom points and the strength of the chroma key. */
+    static void zoom() throws Exception {
+        Project.clearAll();
+        Clip a = load(Uri.parse("content://v/1"));
+        a.durationUs = 6_000_000;
+        Project.clips.add(a);
+        check(!Drafts.toJson(0).contains("\"zoom\""), "nothing extra without zoom");
+        a.zoomKeys = new ZoomKey[]{new ZoomKey(1_000_000, 1.35, 0.4, 0.6, ZoomKey.WHOLE_WAY, false), new ZoomKey(5_000_000_123L, 1, 0.5, 0.5, 400_000, true)};
+        Clip b = a.splitAt(2_000_000);
+        Project.clips.add(b);
+        AudioItem w = new AudioItem();
+        w.uri = Uri.parse("content://o/1");
+        w.name = "o";
+        w.video = true;
+        w.durUs = 1_000_000;
+        w.keyOn = true;
+        w.keyColor = 0x123456;
+        w.keySpill = 35;
+        Project.audios.add(w);
+        JSONObject j = new JSONObject(Drafts.toJson(0));
+        ZoomKey[] was = a.zoomKeys;
+        reload(j);
+        check(Arrays.equals(Project.clips.get(0).zoomKeys, was) && Arrays.equals(Project.clips.get(1).zoomKeys, was), "the points are back in both pieces");
+        check(Project.audios.get(0).keySpill == 35 && Project.audios.get(0).keyColor == 0x123456, "colour and strength are back");
+        j.getJSONArray("clips").getJSONObject(0).put("zoom", new JSONArray().put(7).put(new JSONArray().put(1)).put(new JSONArray().put(5).put(9.0).put(0.5).put(0.5).put(-1).put(0)));
+        reload(j);
+        check(Project.clips.get(0).zoomKeys.length == 1 && Project.clips.get(0).zoomKeys[0].zoom == 2, "broken points are dropped, the zoom stays within its limits");
+    }
+
     public static void main(String[] args) throws Exception {
         Project.clearAll();
         Clip c = load(Uri.parse("content://v/1"));
@@ -168,6 +197,7 @@ public class DraftRoundTripTest {
         check(saved.optBoolean("burn", false), "older versions still see the subtitles");
         photos();
         framing();
+        zoom();
 
         JSONObject before = new JSONObject(saved.toString());   // written by 4.9.24: the key is not there
         before.getJSONArray("clips").getJSONObject(0).getJSONArray("cues").getJSONObject(0).remove("k");
@@ -183,6 +213,7 @@ public class DraftRoundTripTest {
         check(Project.subMode == TimedText.BURNED && Project.subLang.equals("rus"), "old draft: burned in");
         check(!oc.photo, "old parts are videos");
         check(oc.framing.blank() && MovingFrame.of(oc, 9 / 16.0) == null, "no moving frame in old drafts");
+        check(oc.zoomKeys.length == 0 && Project.audios.get(0).keySpill == 80, "old drafts: no zoom, the tint is removed as before");
         check(oc.curve == null && Project.keepPitch, "no curve, the pitch is kept");
         check(oc.volPct == 100, "old parts play at full volume");
         check(oc.srcStartUs == 1_000_000 && oc.durationUs == 4_000_000 && oc.speed == 2f && !oc.hasAdj(), "old clip unchanged");

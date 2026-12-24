@@ -98,7 +98,7 @@ public final class VideoExporter {
 
     private Shader forVideo, forPhoto;
     private int sProg, sPos, sTex, sSamp, sAlpha;
-    private int pProg, pMvp, pTexM, pPos, pTex, pSamp, pAlpha, pShape, pFeather, pKeyOn, pKey, pKeySim, pKeySm, pAspect, pRawHalf, pRotCS, pCenter, pHalf, pS;
+    private int pProg, pMvp, pTexM, pPos, pTex, pSamp, pAlpha, pShape, pFeather, pKeyOn, pKey, pKeySim, pKeySm, pSpill, pAspect, pRawHalf, pRotCS, pCenter, pHalf, pS;
     private LookUniforms pLook;
     private final java.util.HashMap<Integer, Ovl> ovls = new java.util.HashMap<>();
     private final java.util.HashSet<Integer> ovlFailed = new java.util.HashSet<>();
@@ -729,7 +729,7 @@ public final class VideoExporter {
     static final String PIP_FRAG = Filters.FRAG
             .replace("varying vec2 vTex; varying vec2 vScr;", "varying vec2 vTex; varying vec2 vScr; varying vec2 vLoc; uniform float uAlpha; uniform int uShape;\n"
                     + "uniform vec2 uRawHalf; uniform vec2 uRotCS; uniform vec2 uCenter; uniform vec2 uHalf; uniform float uS;\n"
-                    + "uniform float uFeather; uniform int uKeyOn; uniform vec2 uKey; uniform float uKeySim; uniform float uKeySm;")
+                    + "uniform float uFeather; uniform int uKeyOn; uniform vec2 uKey; uniform float uKeySim; uniform float uKeySm; uniform float uSpill;")
             .replace("gl_FragColor = vec4(c * maskA(), 1.0);",
                     // координаты точки в «физических» пикселях кадра после поворота видео, относительно центра области кадрирования
                     "vec2 pr = vLoc * uRawHalf;\n"
@@ -745,7 +745,7 @@ public final class VideoExporter {
                             + "    vec2 cc = vec2(dot(orig, vec3(-0.168736, -0.331264, 0.5)), dot(orig, vec3(0.5, -0.418688, -0.081312)));\n"
                             + "    float kd = length(cc - uKey);\n"
                             + "    am *= smoothstep(uKeySim, uKeySim + uKeySm, kd);\n"
-                            + "    float sp = (1.0 - smoothstep(uKeySim, uKeySim + uKeySm + 0.15, kd)) * 0.8;\n"
+                            + "    float sp = (1.0 - smoothstep(uKeySim, uKeySim + uKeySm + 0.15, kd)) * uSpill;\n"
                             + "    c = mix(c, vec3(dot(c, vec3(0.299, 0.587, 0.114))), sp);\n"
                             + "  }\n"
                             + "  gl_FragColor = vec4(c, 1.0) * (am * maskA() * uAlpha);");
@@ -810,6 +810,7 @@ public final class VideoExporter {
         GLES20.glUniform2f(pKey, Keying.cb(kr, kg, kb), Keying.cr(kr, kg, kb));
         GLES20.glUniform1f(pKeySim, Keying.sim(a.keySim));
         GLES20.glUniform1f(pKeySm, Keying.smooth(a.keySmooth));
+        GLES20.glUniform1f(pSpill, Keying.clamp01(a.keySpill / 100f));
         pLook.set(a.filter, a.filterPct, a.adj, o.rawW, o.rawH);
         pLook.mask(a.mask, Mask.video(o.rawW, o.rawH, o.rot, a.cropL, a.cropT, a.cropR, a.cropB, s, shape == 2));
         GLES20.glUniform1f(pAspect, W / (float) H);
@@ -1067,6 +1068,7 @@ public final class VideoExporter {
         pKey = GLES20.glGetUniformLocation(pProg, "uKey");
         pKeySim = GLES20.glGetUniformLocation(pProg, "uKeySim");
         pKeySm = GLES20.glGetUniformLocation(pProg, "uKeySm");
+        pSpill = GLES20.glGetUniformLocation(pProg, "uSpill");
         pLook = new LookUniforms(pProg);
         pAspect = GLES20.glGetUniformLocation(pProg, "uAspect");
         pPos = GLES20.glGetAttribLocation(pProg, "aPos");
