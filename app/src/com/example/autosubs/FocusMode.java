@@ -16,7 +16,7 @@ import android.widget.TextView;
 final class FocusMode {
     static final int HEAD = 48;
     /** Низ занимает не больше этой доли экрана. */
-    static final float FOOT = 0.25f;
+    static final float FOOT = 0.25f, PICTURE = 0.6f;
 
     /** Инструмент режима. */
     abstract static class Tool {
@@ -114,8 +114,6 @@ final class FocusMode {
         fresh = true;
         e.aside.hide(Aside.FOCUS, true, others);
         layout(true);
-        head.removeAllViews();
-        head.addView(top());
         head.setVisibility(View.VISIBLE);
         foot.setVisibility(View.VISIBLE);
         e.stage.hold(t.zooms(), t.undoes());
@@ -142,6 +140,42 @@ final class FocusMode {
         e.stageLook.apply();
     }
 
+    /** Высота полосы под временем: не больше четверти экрана, и картинке остаётся не меньше 60 %. */
+    private int bar(boolean strip) {
+        int full = e.getResources().getDisplayMetrics().heightPixels, room = e.typing.room(), most = Math.round(full * FOOT);
+        if (room > 0) most = Math.min(most, room - Ui.dp(e, HEAD) - (strip ? Ui.dp(e, Kit.TOUCH) : 0) - Math.round(full * PICTURE));
+        return Math.max(most, Ui.dp(e, 80));
+    }
+
+    private boolean tight;
+    private final java.util.List<View> later = new java.util.ArrayList<>();
+
+    /** Подсказка: сверху, а когда места совсем мало — под элементами, чтобы они были видны без прокрутки. */
+    void note(LinearLayout col, String s) {
+        View v = Ui.text(e, s, Kit.SMALL, Ui.TEXT2, false);
+        v.setLayoutParams(Ui.lp(e, -1, -2, 0, 4, 0, 4));
+        if (tight) later.add(v); else col.addView(v);
+    }
+
+    private View chips() {
+        LinearLayout chips = new LinearLayout(e);
+        String[] names = tool.pages();
+        for (int i = 0; i < names.length; i++) {
+            final int k = i;
+            chips.addView(Kit.chip(e, names[i], i == tool.page(), v -> {
+                tool.page(k);
+                refresh();
+            }), Ui.lp(e, -2, -2, 0, 0, 6, 0));
+        }
+        final View all = Ui.hscrollReal(e, chips);
+        all.post(() -> {   // выбранная страница видна, даже если она в конце ряда
+            View on = chips.getChildAt(tool == null ? 0 : tool.page());
+            if (on != null) all.scrollTo(Math.max(0, on.getLeft() + on.getWidth() / 2 - all.getWidth() / 2), 0);
+        });
+        return all;
+    }
+
+    /** На маленьком экране страницы стоят вместо названия: оно и так на первой из них. */
     private View top() {
         LinearLayout row = new LinearLayout(e);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -150,7 +184,7 @@ final class FocusMode {
         t.setGravity(Gravity.CENTER);
         t.setMaxLines(1);
         if (android.os.Build.VERSION.SDK_INT >= 28) t.setAccessibilityHeading(true);
-        row.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+        row.addView(tight ? chips() : t, new LinearLayout.LayoutParams(0, -2, 1));
         row.addView(Kit.icon(e, R.drawable.ic_check, Ui.ACCENT, "Готово", v -> finish(true)));
         return row;
     }
@@ -164,11 +198,15 @@ final class FocusMode {
             canvas = c;
             if (c != null) frame.addView(c, frame.indexOfChild(e.stage) + 1, new FrameLayout.LayoutParams(-1, -1));
         }
+        long[] span = tool.time();
+        final int most = bar(span != null);
+        tight = tool.pages() != null && most < Ui.dp(e, 130);
+        head.removeAllViews();
+        head.addView(top());
         foot.removeAllViews();
         strip = null;
         LinearLayout col = new LinearLayout(e);
         col.setOrientation(LinearLayout.VERTICAL);
-        long[] span = tool.time();
         if (span != null) {
             LinearLayout row = new LinearLayout(e);
             row.setGravity(Gravity.CENTER_VERTICAL);
@@ -182,22 +220,13 @@ final class FocusMode {
         LinearLayout in = new LinearLayout(e);
         in.setOrientation(LinearLayout.VERTICAL);
         in.setPadding(Ui.dp(e, Kit.SIDE), 0, Ui.dp(e, Kit.SIDE), Ui.dp(e, 6));
-        if (tool.pages() != null) {
-            LinearLayout chips = new LinearLayout(e);
-            String[] names = tool.pages();
-            for (int i = 0; i < names.length; i++) {
-                final int k = i;
-                chips.addView(Kit.chip(e, names[i], i == tool.page(), v -> {
-                    tool.page(k);
-                    refresh();
-                }), Ui.lp(e, -2, -2, 0, 0, 6, 0));
-            }
-            in.addView(Ui.hscrollReal(e, chips), new LinearLayout.LayoutParams(-1, -2));
-        }
+        if (tool.pages() != null && !tight) in.addView(chips(), new LinearLayout.LayoutParams(-1, -2));
+        later.clear();
         tool.fill(in);
+        for (View v : later) in.addView(v);
         // на очень маленьком экране с крупным шрифтом низ прокручивается, но выше своей доли не становится
         ScrollView sv = new ScrollView(e) {
-            @Override protected void onMeasure(int w, int h) { super.onMeasure(w, MeasureSpec.makeMeasureSpec(Math.round(getResources().getDisplayMetrics().heightPixels * FOOT), MeasureSpec.AT_MOST)); }
+            @Override protected void onMeasure(int w, int h) { super.onMeasure(w, MeasureSpec.makeMeasureSpec(most, MeasureSpec.AT_MOST)); }
         };
         sv.setVerticalScrollBarEnabled(false);
         sv.addView(in, new ViewGroup.LayoutParams(-1, -2));

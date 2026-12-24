@@ -113,7 +113,7 @@ final class ChromaTool extends FocusMode.Tool {
 
     @Override void fill(LinearLayout col) {
         if (page == 0) {
-            col.addView(Ui.text(e, "Ведите пальцем по фону: цвет виден в лупе. Метку можно сдвинуть точнее.", Kit.SMALL, Ui.TEXT2, false), Ui.lp(e, -1, -2, 0, 4, 0, 2));
+            e.focus.note(col, "Ведите пальцем по фону: цвет виден в лупе. Метку можно сдвинуть точнее.");
             LinearLayout row = new LinearLayout(e);
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.addView(Kit.chip(e, "Зелёный", a.keyColor == GREEN, v -> color(GREEN)), Ui.lp(e, -2, -2, 0, 0, 6, 0));
@@ -132,7 +132,7 @@ final class ChromaTool extends FocusMode.Tool {
     }
 
     private void slider(LinearLayout col, String title, String unit, java.util.function.IntSupplier get, Ui.IntCb set, String hint) {
-        col.addView(Ui.text(e, hint, Kit.SMALL, Ui.TEXT2, false), Ui.lp(e, -1, -2, 0, 4, 0, 4));
+        e.focus.note(col, hint);
         col.addView(e.projectSlider(title, 0, 100, unit, get, v -> {
             set.on(v);
             changed();

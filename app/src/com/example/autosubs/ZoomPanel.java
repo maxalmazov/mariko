@@ -166,7 +166,7 @@ final class ZoomPanel extends FocusMode.Tool implements ZoomView.Host, TimeStrip
     }
 
     // ---------------------------------------------------------------- панель
-    private void note(LinearLayout col, String s) { col.addView(Ui.text(e, s, Kit.SMALL, Ui.TEXT2, false), Ui.lp(e, -1, -2, 0, 4, 0, 4)); }
+    private void note(LinearLayout col, String s) { e.focus.note(col, s); }
 
     private interface Edit { void on(Clip c); }
 

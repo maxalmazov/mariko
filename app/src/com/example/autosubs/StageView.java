@@ -373,8 +373,8 @@ public class StageView extends ViewGroup {
 
         private boolean textShown() { return !rect.isEmpty(); }
 
-        /** Есть что двигать двумя пальцами. */
-        boolean chosen() { return stickerSel() || textSel && textShown() || dragSticker != null || textHeld; }
+        /** Есть что двигать двумя пальцами: только выбранное, а не то, на что лёг первый палец. */
+        boolean chosen() { return stickerSel() || textSel && textShown(); }
 
         private void take(Sticker st, boolean text, MotionEvent e) {
             dragSticker = null;

@@ -89,7 +89,7 @@ final class MaskPanel extends FocusMode.Tool implements MaskView.Host {
 
     @Override public void onTap() { e.togglePlay(); }
 
-    private void note(LinearLayout col, String s) { col.addView(Ui.text(e, s, Kit.SMALL, Ui.TEXT2, false), Ui.lp(e, -1, -2, 0, 4, 0, 4)); }
+    private void note(LinearLayout col, String s) { e.focus.note(col, s); }
 
     @Override void fill(LinearLayout col) {
         final Mask m = mask();
