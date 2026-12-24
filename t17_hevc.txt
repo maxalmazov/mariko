@@ -1,0 +1,4 @@
+ok    a turned HEVC video opens upright: 360x640, rotation 270
+      HEVC encoder here: false
+      the export is checked on newer versions
+DONE t17_hevc: 1 ok, 0 bad

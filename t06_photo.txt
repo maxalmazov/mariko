@@ -1,0 +1,11 @@
+ok    a photo turned by its EXIF: 800x1200
+ok    the whole photo
+ok    photo motion
+ok    a freeze frame appears
+      parts: 4
+ok    playback goes through the still and further: 7561
+      export photos: 231 s for 24.166666 s of video; video/avc 1280x720 24100 ms; audio/mp4a-latm 24171 ms; 
+FAIL  the freeze frame stands still in the finished video: frame 43, 57 times
+ok    a frame of the video at 21666 ms is taken in 1990 ms
+ok    photo colours are in their corners: ffda1d1d ff1e3bd9
+DONE t06_photo: 7 ok, 1 bad

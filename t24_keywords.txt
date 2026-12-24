@@ -1,0 +1,36 @@
+ok    mode 0: the key word has its colour, 7248
+ok    mode 0: the block does not jump, heights [443], widths [635]
+ok    mode 1: the key word has its colour, 7248
+ok    mode 1: the block does not jump, heights [443], widths [635]
+ok    mode 2: the key word has its colour, 7248
+ok    mode 2: the block does not jump, heights [443], widths [635]
+ok    mode 3: the key word has its colour, 7248
+ok    mode 3: the block does not jump, heights [464], widths [635, 645, 673, 678]
+ok    mode 4: the key word has its colour, 7248
+ok    mode 4: the block does not jump, heights [443], widths [635]
+ok    mode 5: the key word has its colour, 7248
+ok    mode 5: the block does not jump, heights [443], widths [635]
+ok    mode 6: the key word has its colour, 7248
+ok    mode 6: the block does not jump, heights [443], widths [635]
+ok    mode 7: the key word has its colour, 7248
+ok    the colour of speech wins while the key word is spoken
+ok    the emoji is drawn in colour without the outline: 6809 warm pixels, 0 depend on the outline
+ok    a line without key words does not depend on their style
+      emoji of the list this phone draws: 91 of 92
+ok    most emoji can be drawn
+ok    a tap marks the word, one step
+ok    the emoji is chosen
+ok    the keyboard is open
+ok    the emoji field: the whole field is above the keyboard: 1191–1323, visible 132 of 132, the keyboard from 1463
+ok    letters do not stay in the emoji field
+ok    any emoji from the keyboard
+ok    the keyboard is closed
+ok    a line marked by hand is left alone
+ok    the rest is found: [2*]
+ok    the search is one step
+ok    a second search adds none
+      export keywords: 190 s for 18.166666 s of video; video/avc 1280x720 18100 ms; audio/mp4a-latm 18181 ms; 
+ok    a frame of the video at 600 ms is taken in 195 ms
+ok    the key word is in the preview and in the finished video: 3.49 and 3.28 thousandths of the picture
+ok    the .srt file is plain text
+DONE t24_keywords: 33 ok, 0 bad

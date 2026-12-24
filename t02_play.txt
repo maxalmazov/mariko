@@ -1,0 +1,12 @@
+      the first frame: 1216 ms after the import, asked again 1 times
+ok    the first frame is seen without a tap: 0
+ok    a gallery video opens: 1280x720, 18166 ms
+FAIL  standing at 1000 ms: frame 28, expected 30
+FAIL  standing at 4500 ms: frame 133, expected 135
+FAIL  standing at 2200 ms: frame 64, expected 66
+ok    standing at 0 ms: frame 0, expected 0
+ok    playback: the line runs at 1.00 of real time
+ok    playback: picture and line agree in 12 of 14 looks, worst 5 source frames, 14 different pictures
+ok    dragging the ruler moves the line to 10199 ms
+FAIL  and the picture is of that place
+DONE t02_play: 6 ok, 4 bad

@@ -1,0 +1,93 @@
+      the first frame: 1216 ms after the import, asked again 1 times
+ok    the first frame is seen without a tap: 0
+ok    a gallery video opens: 1280x720, 18166 ms
+FAIL  standing at 1000 ms: frame 28, expected 30
+FAIL  standing at 4500 ms: frame 133, expected 135
+FAIL  standing at 2200 ms: frame 64, expected 66
+ok    standing at 0 ms: frame 0, expected 0
+ok    playback: the line runs at 1.00 of real time
+ok    playback: picture and line agree in 12 of 14 looks, worst 5 source frames, 14 different pictures
+ok    dragging the ruler moves the line to 10199 ms
+FAIL  and the picture is of that place
+DONE t02_play: 6 ok, 4 bad
+ok    a photo turned by its EXIF: 800x1200
+ok    the whole photo
+ok    photo motion
+ok    a freeze frame appears
+      parts: 4
+ok    playback goes through the still and further: 7561
+      export photos: 231 s for 24.166666 s of video; video/avc 1280x720 24100 ms; audio/mp4a-latm 24171 ms; 
+FAIL  the freeze frame stands still in the finished video: frame 43, 57 times
+ok    a frame of the video at 21666 ms is taken in 1990 ms
+ok    photo colours are in their corners: ffda1d1d ff1e3bd9
+DONE t06_photo: 7 ok, 1 bad
+      recognized: Это проверка виде редактора / Сегодня хорошая погода и мы идём гулять / В парк / Но вот э а потом мы вернёмся домой / Спасибо за внимание до свидания /  (12:02 PM: Распознавала быстрая модель Vosk (точная модель не скачана))
+ok    Russian speech is recognized: 8 of 8 words
+ok    a caption is split
+ok    pauses are found
+ok    the pause of 2 seconds is cut: 18166 → 12400 ms
+      after the cut, attempt: pace 1.13, 9 of 12 looks agree, worst 41
+      after the cut, attempt: pace 1.12, 9 of 14 looks agree, worst 60
+ok    after the cut: the line runs at 1.13 of real time
+FAIL  after the cut: picture and line agree in 9 of 12 looks, worst 32 source frames, 10 different pictures
+ok    filler words are listed
+ok    edit by text opens
+      export plain: 132 s for 12.4 s of video; video/avc 1280x720 12406 ms; audio/mp4a-latm 12422 ms; 
+      FFmpeg here: false
+      export subtitled: 124 s for 12.4 s of video; video/avc 1280x720 12406 ms; audio/mp4a-latm 12422 ms; 
+ok    a frame of the video at 455 ms is taken in 155 ms
+ok    a frame of the video at 455 ms is taken in 140 ms
+ok    captions are drawn into the picture: 5.297829861111111
+ok    and there is a subtitle track: video/avc 1280x720 12406 ms; audio/mp4a-latm 12422 ms; 
+ok    an .srt file is loaded: [Первая строка, Вторая строка]
+ok    and saved
+DONE t10_speech: 13 ok, 1 bad
+ok    the project is left
+DONE t14a_draft: 1 ok, 0 bad
+ok    restored as it was: clips
+ok    restored as it was: stickers
+ok    restored as it was: tracks
+ok    restored as it was: audios
+ok    the restored project: the line runs at 1.05 of real time
+ok    the restored project: picture and line agree in 9 of 10 looks, worst 53 source frames, 10 different pictures
+DONE t14b_draft: 6 ok, 0 bad
+ok    a turned HEVC video opens upright: 360x640, rotation 270
+      HEVC encoder here: false
+      the export is checked on newer versions
+DONE t17_hevc: 1 ok, 0 bad
+ok    mode 0: the key word has its colour, 7248
+ok    mode 0: the block does not jump, heights [443], widths [635]
+ok    mode 1: the key word has its colour, 7248
+ok    mode 1: the block does not jump, heights [443], widths [635]
+ok    mode 2: the key word has its colour, 7248
+ok    mode 2: the block does not jump, heights [443], widths [635]
+ok    mode 3: the key word has its colour, 7248
+ok    mode 3: the block does not jump, heights [464], widths [635, 645, 673, 678]
+ok    mode 4: the key word has its colour, 7248
+ok    mode 4: the block does not jump, heights [443], widths [635]
+ok    mode 5: the key word has its colour, 7248
+ok    mode 5: the block does not jump, heights [443], widths [635]
+ok    mode 6: the key word has its colour, 7248
+ok    mode 6: the block does not jump, heights [443], widths [635]
+ok    mode 7: the key word has its colour, 7248
+ok    the colour of speech wins while the key word is spoken
+ok    the emoji is drawn in colour without the outline: 6809 warm pixels, 0 depend on the outline
+ok    a line without key words does not depend on their style
+      emoji of the list this phone draws: 91 of 92
+ok    most emoji can be drawn
+ok    a tap marks the word, one step
+ok    the emoji is chosen
+ok    the keyboard is open
+ok    the emoji field: the whole field is above the keyboard: 1191–1323, visible 132 of 132, the keyboard from 1463
+ok    letters do not stay in the emoji field
+ok    any emoji from the keyboard
+ok    the keyboard is closed
+ok    a line marked by hand is left alone
+ok    the rest is found: [2*]
+ok    the search is one step
+ok    a second search adds none
+      export keywords: 190 s for 18.166666 s of video; video/avc 1280x720 18100 ms; audio/mp4a-latm 18181 ms; 
+ok    a frame of the video at 600 ms is taken in 195 ms
+ok    the key word is in the preview and in the finished video: 3.49 and 3.28 thousandths of the picture
+ok    the .srt file is plain text
+DONE t24_keywords: 33 ok, 0 bad

@@ -1,0 +1,7 @@
+ok    restored as it was: clips
+ok    restored as it was: stickers
+ok    restored as it was: tracks
+ok    restored as it was: audios
+ok    the restored project: the line runs at 1.05 of real time
+ok    the restored project: picture and line agree in 9 of 10 looks, worst 53 source frames, 10 different pictures
+DONE t14b_draft: 6 ok, 0 bad
