@@ -131,16 +131,13 @@ public class EditorActivity extends Activity {
     TextView recTimeView;
 
     long posUs;
-    private Cue activeCue;
+    Cue activeCue;
     String panel;          // null — главная панель инструментов
     private int styleTab = 0;
-    private Project.Ctx activeCtx;
+    Project.Ctx activeCtx;
     private final int[] noop = new int[0];
 
-    // панель субтитров
-    private EditText cueEdit;
-    private TextView tvStart, tvEnd;
-    private boolean suppressWatch;
+    private final CaptionPanel captionPanel = new CaptionPanel(this);
     private LinearLayout styleContent;
 
     // прогресс
@@ -408,7 +405,7 @@ public class EditorActivity extends Activity {
                     long lo = cx.off + q.startUs + 1000, hi = cx.off + q.endUs - 1000;
                     setPos(Math.max(lo, Math.min(posUs, hi)), false);
                 }
-                updateCaptionUi();
+                captionPanel.refresh();
                 updateStageText();
             }
             @Override public void onOverlayTrim(AudioItem a, long newIn, long newStart, long newDur) {
@@ -1071,12 +1068,12 @@ public class EditorActivity extends Activity {
         if (q != activeCue || force) {
             activeCue = q;
             timeline.setActiveCue(q);
-            updateCaptionUi();
+            captionPanel.refresh();
         }
         updateStageText();
     }
 
-    private void updateStageText() {
+    void updateStageText() {
         String t = (Project.burn() && activeCue != null) ? activeCue.text : "";
         int word = -1;
         if (!t.trim().isEmpty() && activeCue != null && activeCtx != null) word = activeCue.activeWord(posUs - activeCtx.off);
@@ -1185,7 +1182,7 @@ public class EditorActivity extends Activity {
     private void showToolbar() {
         panel = null;
         stage.mask.show(null);
-        cueEdit = null;
+        captionPanel.close();
         bottomHost.removeAllViews();
         LinearLayout row = new LinearLayout(this);
         row.setPadding(Ui.dp(this, 8), Ui.dp(this, 4), Ui.dp(this, 8), Ui.dp(this, 8));
@@ -1250,13 +1247,13 @@ public class EditorActivity extends Activity {
         panel = name;
         shownClip = clipAt(posUs);
         stage.mask.show("mask".equals(name) ? maskPanel : null);
-        cueEdit = null;
+        captionPanel.close();
         bottomHost.removeAllViews();
         String title;
         View content;
         switch (name) {
             case "video": title = "Видео"; content = videoPanel.build(); break;
-            case "captions": title = "Субтитры"; content = withSubTabs(buildCaptionsPanel(), 0); break;
+            case "captions": title = "Субтитры"; content = withSubTabs(captionPanel.build(), 0); break;
             case "style": title = "Субтитры"; content = withSubTabs(buildStylePanel(), 1); break;
             case "stickers": title = "Стикеры"; content = stickerPanel.build(); break;
             case "text": title = "Текст"; content = titlePanel.build(); break;
@@ -1848,76 +1845,6 @@ public class EditorActivity extends Activity {
     }
 
     // -------------------------------------------------------------- Субтитры
-    private View buildCaptionsPanel() {
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-
-        if (cueCount() == 0) {
-            col.addView(Ui.text(this, "Субтитров пока нет. Приложение распознает речь на телефоне, интернет не нужен.", 13, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 0, 0, 8));
-            col.addView(Ui.primaryButton(this, "Создать субтитры по речи", v -> askRecognize()), Ui.lp(this, -1, Ui.dp(this, 46), 0, 0, 0, 10));
-        }
-        cueEdit = new EditText(this);
-        cueEdit.setTextColor(Ui.TEXT);
-        cueEdit.setHintTextColor(Ui.TEXT2);
-        cueEdit.setHint("Здесь нет субтитра — нажмите «Добавить»");
-        cueEdit.setTextSize(16);
-        cueEdit.setBackground(Ui.round(this, Ui.SURFACE2, 10));
-        cueEdit.setPadding(Ui.dp(this, 12), Ui.dp(this, 8), Ui.dp(this, 12), Ui.dp(this, 8));
-        cueEdit.setMinLines(1);
-        cueEdit.setMaxLines(3);
-        cueEdit.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-        cueEdit.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
-            @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
-            @Override public void afterTextChanged(Editable e) {
-                if (suppressWatch || activeCue == null) return;
-                activeCue.text = e.toString();
-                timeline.invalidate();
-                updateStageText();
-            }
-        });
-        cueEdit.setOnFocusChangeListener((v, has) -> {
-            if (has) {
-                player.pause();
-                updatePlayUi();
-            }
-        });
-        col.addView(cueEdit, new LinearLayout.LayoutParams(-1, -2));
-
-        // главные действия — крупные кнопки в ряд
-        LinearLayout main = new LinearLayout(this);
-        main.addView(bigAction(R.drawable.ic_add, "Добавить", false, v -> addCue()), new LinearLayout.LayoutParams(0, -2, 1));
-        main.addView(bigAction(R.drawable.ic_cut, "Разбить", false, v -> splitCue()), Ui.lp(this, 0, -2, 8, 0, 0, 0, 1));
-        main.addView(bigAction(R.drawable.ic_text, "Склеить", false, v -> mergeCue()), Ui.lp(this, 0, -2, 8, 0, 0, 0, 1));
-        main.addView(bigAction(R.drawable.ic_delete, "Удалить", true, v -> deleteCue()), Ui.lp(this, 0, -2, 8, 0, 0, 0, 1));
-        col.addView(main, Ui.lp(this, -1, -2, 0, 10, 0, 0));
-
-        // время выбранного субтитра: появляется, только когда субтитр выбран
-        timingCard = new LinearLayout(this);
-        timingCard.setOrientation(LinearLayout.VERTICAL);
-        timingCard.setBackground(Ui.round(this, Ui.SURFACE2, 16));
-        timingCard.setPadding(Ui.dp(this, 14), Ui.dp(this, 10), Ui.dp(this, 14), Ui.dp(this, 10));
-        tvStart = Ui.text(this, "", 15, Ui.TEXT, true);
-        tvEnd = Ui.text(this, "", 15, Ui.TEXT, true);
-        timingCard.addView(Ui.text(this, "Время субтитра — тяните края на дорожке пальцем или подправьте кнопками", 11, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 0, 0, 6));
-        timingCard.addView(timingGroup("Начало", tvStart, true));
-        timingCard.addView(timingGroup("Конец", tvEnd, false), Ui.lp(this, -1, -2, 0, 6, 0, 0));
-        col.addView(timingCard, Ui.lp(this, -1, -2, 0, 10, 0, 0));
-        timingCard.setVisibility(activeCue == null ? View.GONE : View.VISIBLE);
-
-        final String[] subNote = {"В готовом видео субтитров не будет.", "Субтитры станут частью картинки.",
-                "Субтитры лягут в файл отдельно: их включают в плеере. На картинке их нет.", "И на картинке, и отдельной дорожкой."};
-        exportTiles(col, "Субтитры в готовом видео", TimedText.MODE_NAMES, null, Project.subMode, k -> {
-            if (TimedText.tracks(k) && !Convert.available()) Toast.makeText(this, "Отдельная дорожка субтитров работает только на 64-битных телефонах", Toast.LENGTH_LONG).show();
-            else setSubtitles(k, Project.subLang);
-        });
-        col.addView(Ui.text(this, subNote[Project.subMode], 12, Ui.TEXT2, false), Ui.lp(this, -1, -2, 0, 6, 0, 0));
-        col.addView(Ui.actionChip(this, R.drawable.ic_list, "Список, весь текст, .srt, сдвиг слов…", false, v -> showCaptionMore()), Ui.lp(this, -1, -2, 0, 10, 0, 0));
-        return col;
-    }
-
-    private LinearLayout timingCard;
-
     /** Ряд равных крупных плиток-действий. */
     View tiles(View... vs) {
         LinearLayout r = new LinearLayout(this);
@@ -1986,275 +1913,6 @@ public class EditorActivity extends Activity {
         return row;
     }
 
-    private void showCaptionMore() {
-        final String[] names = {"Список всех субтитров", "Редактировать весь текст", "Сдвиг подсветки слов", "Сохранить .srt", "Загрузить .srt", "Распознать речь заново", "Очистить все субтитры"};
-        final String[] subs = {"Перейти к любому месту", "Одним полотном", "Подсветка раньше или позже", "Файл субтитров", "Из файла .srt", "Заново по голосу", "Удалить все"};
-        final int[] ics = {R.drawable.ic_list, R.drawable.ic_text, R.drawable.ic_forward, R.drawable.ic_save, R.drawable.ic_download, R.drawable.ic_mic, R.drawable.ic_delete};
-        final boolean[] dg = {false, false, false, false, false, false, true};
-        Ui.sheet(this, "Субтитры", ics, names, subs, dg, -1, i -> {
-            switch (i) {
-                case 0: showCueList(); break;
-                case 1: editAllText(); break;
-                case 2: shiftWordsDialog(); break;
-                case 3: saveSrt(); break;
-                case 4: startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), REQ_IMPORT_SRT); break;
-                case 5: askRecognize(); break;
-                default: clearAllCues();
-            }
-        }, true);
-    }
-
-    private View timingGroup(String label, TextView value, boolean isStart) {
-        LinearLayout g = new LinearLayout(this);
-        g.setGravity(Gravity.CENTER_VERTICAL);
-        g.addView(Ui.text(this, label, 13, Ui.TEXT2, false), Ui.lp(this, Ui.dp(this, 64), -2, 0, 0, 0, 0));
-        g.addView(value, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView minus = Ui.chip(this, "−0,1 с", false, v -> nudge(isStart, -100000));
-        TextView plus = Ui.chip(this, "+0,1 с", false, v -> nudge(isStart, 100000));
-        g.addView(minus);
-        g.addView(plus, Ui.lp(this, -2, -2, 8, 0, 0, 0));
-        return g;
-    }
-
-    private void updateCaptionUi() {
-        if (cueEdit == null) return;
-        if (!cueEdit.hasFocus()) {
-            suppressWatch = true;
-            cueEdit.setText(activeCue == null ? "" : activeCue.text);
-            suppressWatch = false;
-        }
-        cueEdit.setEnabled(activeCue != null);
-        tvStart.setText(activeCue == null ? "—" : Ui.fmtPrecise(activeCue.startUs));
-        tvEnd.setText(activeCue == null ? "—" : Ui.fmtPrecise(activeCue.endUs));
-        if (timingCard != null) timingCard.setVisibility(activeCue == null ? View.GONE : View.VISIBLE);
-    }
-
-    private void nudge(boolean start, long delta) {
-        Project.Ctx cx = activeCtx;
-        if (activeCue == null || cx == null) return;
-        Cue q = activeCue;
-        if (start) q.startUs = Math.max(0, Math.min(q.startUs + delta, q.endUs - 200000));
-        else q.endUs = Math.min(cx.len, Math.max(q.endUs + delta, q.startUs + 200000));
-        long lo = cx.off + q.startUs + 1000, hi = cx.off + q.endUs - 1000;
-        timeline.invalidate();
-        setPos(Math.max(lo, Math.min(posUs, hi)), false);
-        syncActive(true);
-    }
-
-    private void addCue() {
-        Project.Ctx cx = Project.clips.isEmpty() ? null : Project.ctxAt(posUs);
-        if (cx == null) {
-            Toast.makeText(this, "Сначала добавьте видео", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        long local = posUs - cx.off;
-        long end = Math.min(local + 2000000, cx.len);
-        long start = Math.max(0, Math.min(local, end - 500000));
-        Project.push();
-        updateUndoUi();
-        Cue q = new Cue(start, end, "Новый субтитр");
-        cx.list.add(q);
-        Collections.sort(cx.list, (x, y) -> Long.compare(x.startUs, y.startUs));
-        timeline.invalidate();
-        setPos(cx.off + start + 1000, false);
-        syncActive(true);
-        if (cueEdit != null) {
-            cueEdit.requestFocus();
-            cueEdit.selectAll();
-            InputMethodManager im = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
-            im.showSoftInput(cueEdit, 0);
-        }
-    }
-
-    private void splitCue() {
-        Project.Ctx cx = activeCtx;
-        Cue q = activeCue;
-        if (cx == null || q == null) {
-            Toast.makeText(this, "Поставьте линию внутрь субтитра", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        long local = posUs - cx.off;
-        String[] w = q.text.trim().split("\\s+");
-        if (local <= q.startUs + 200000 || local >= q.endUs - 200000 || w.length < 2) {
-            Toast.makeText(this, "Нужна линия внутри субтитра и минимум два слова", Toast.LENGTH_LONG).show();
-            return;
-        }
-        long[] ws = q.wordStarts();
-        int k = 1;   // слов в первой части: те, что начались до линии
-        for (int i = 0; i < ws.length; i++) if (ws[i] < local) k = i + 1;
-        k = Math.max(1, Math.min(w.length - 1, k));
-        Project.push();
-        updateUndoUi();
-        Cue n = q.splitAfterWord(k, local);
-        cx.list.add(cx.list.indexOf(q) + 1, n);
-        timeline.invalidate();
-        syncActive(true);
-    }
-
-    /** Склеивает субтитр под линией со следующим. */
-    private void mergeCue() {
-        Project.Ctx cx = activeCtx;
-        Cue q = activeCue;
-        if (cx == null || q == null) {
-            Toast.makeText(this, "Поставьте линию внутрь субтитра", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        Cue next = Cue.nextOf(cx.list, q);
-        if (next == null) {
-            Toast.makeText(this, "Дальше нет субтитра, с которым можно склеить", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        Project.push();
-        updateUndoUi();
-        q.mergeWith(next);
-        cx.list.remove(next);
-        timeline.invalidate();
-        syncActive(true);
-        scheduleAutosave();
-    }
-
-    private void deleteCue() {
-        if (activeCtx == null || activeCue == null) return;
-        Project.push();
-        updateUndoUi();
-        activeCtx.list.remove(activeCue);
-        timeline.invalidate();
-        syncActive(true);
-    }
-
-    private void clearAllCues() {
-        Ui.dialog(this).setTitle("Удалить все субтитры?")
-                .setPositiveButton("Удалить", (d, w) -> {
-                    Ui.skipReopen();
-                    Project.push();
-                    updateUndoUi();
-                    for (Clip c : Project.clips) c.cues.clear();
-                    for (AudioItem au : Project.audios) au.cues.clear();
-                    timeline.invalidate();
-                    syncActive(true);
-                }).setNegativeButton("Отмена", null).show();
-    }
-
-    /** Сдвигает подсветку слов у всех готовых субтитров: плюс — позже, минус — раньше. */
-    private void shiftWordsDialog() {
-        if (cueCount() == 0) {
-            Toast.makeText(this, "Сначала создайте субтитры", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        final int[] val = {0};
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        int pad = Ui.dp(this, 20);
-        box.setPadding(pad, pad / 2, pad, 0);
-        box.addView(Ui.text(this, "Если выделенное слово бежит раньше голоса, сдвиньте вправо (плюс). Если отстаёт, влево.", 13, Ui.TEXT2, false));
-        box.addView(Ui.sliderFmt(this, "Сдвиг", -500, 500, 0, v -> (v > 0 ? "+" : "") + v + " мс", v -> val[0] = v), Ui.lp(this, -1, -2, 0, 8, 0, 0));
-        Ui.dialog(this).setTitle("Сдвиг подсветки слов").setView(box)
-                .setPositiveButton("Применить", (d, w) -> {
-                    if (val[0] == 0) return;
-                    Project.push();
-                    long dl = val[0] * 1000L;
-                    for (Clip c : Project.clips) for (Cue q : c.cues) shiftWords(q, dl);
-                    for (AudioItem a : Project.audios) for (Cue q : a.cues) shiftWords(q, dl);
-                    updateUndoUi();
-                    syncActive(true);
-                    Toast.makeText(this, "Подсветка сдвинута на " + val[0] + " мс", Toast.LENGTH_SHORT).show();
-                }).setNegativeButton("Отмена", null).show();
-    }
-
-    private static void shiftWords(Cue q, long d) {
-        if (q.wordStartUs == null) return;
-        long prev = q.startUs;
-        for (int i = 0; i < q.wordStartUs.length; i++) {
-            long v = Math.max(prev, Math.min(q.endUs - 1, q.wordStartUs[i] + d));
-            q.wordStartUs[i] = v;
-            prev = v;
-        }
-    }
-
-    /** Весь текст субтитров одним полем: быстро поправить опечатки. Строки нельзя добавлять и удалять, только менять. */
-    private void editAllText() {
-        final List<Cue> all = new ArrayList<>();
-        for (Clip c : Project.clips) all.addAll(c.cues);
-        if (all.isEmpty()) {
-            Toast.makeText(this, "Субтитров пока нет", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        StringBuilder sb = new StringBuilder();
-        for (Cue q : all) sb.append(q.text.replace('\n', ' ')).append('\n');
-        final EditText et = new EditText(this);
-        et.setText(sb.toString().trim());
-        et.setTextColor(Ui.TEXT);
-        et.setTextSize(15);
-        et.setMinLines(8);
-        et.setGravity(Gravity.TOP);
-        et.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        int pad = Ui.dp(this, 16);
-        box.setPadding(pad, pad / 2, pad, 0);
-        box.addView(Ui.text(this, "Одна строка текста = один субтитр. Меняйте слова, но не добавляйте и не удаляйте строки.", 12, Ui.TEXT2, false));
-        box.addView(et, Ui.lp(this, -1, -2, 0, 6, 0, 0));
-        Ui.dialog(this).setTitle("Весь текст (" + all.size() + ")").setView(box)
-                .setPositiveButton("Сохранить", (d, w) -> {
-                    String[] lines = et.getText().toString().split("\n", -1);
-                    int n = lines.length;
-                    while (n > 0 && lines[n - 1].trim().isEmpty()) n--;
-                    if (n != all.size()) {
-                        Toast.makeText(this, "Число строк изменилось (" + n + " вместо " + all.size() + "), ничего не сохранила", Toast.LENGTH_LONG).show();
-                        return;
-                    }
-                    Project.push();
-                    for (int i = 0; i < n; i++) {
-                        String t = lines[i].trim();
-                        Cue q = all.get(i);
-                        if (!t.equals(q.text.trim())) q.text = t;
-                    }
-                    updateUndoUi();
-                    timeline.invalidate();
-                    syncActive(true);
-                }).setNegativeButton("Отмена", null).show();
-    }
-
-    /** Загружает субтитры из .srt: они заменяют текущие, времена считаются от начала всего видео. */
-    private void importSrt(Uri u) {
-        try (InputStream in = getContentResolver().openInputStream(u)) {
-            java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
-            byte[] b = new byte[8192];
-            int n;
-            while ((n = in.read(b)) > 0) bo.write(b, 0, n);
-            List<Cue> cues = Srt.parse(bo.toString("UTF-8"));
-            if (cues.isEmpty()) {
-                Toast.makeText(this, "В файле нет субтитров в формате .srt", Toast.LENGTH_LONG).show();
-                return;
-            }
-            Project.push();
-            for (Clip c : Project.clips) c.cues = new ArrayList<>();
-            int placed = 0;
-            for (Cue q : cues) {
-                long mid = (q.startUs + q.endUs) / 2;
-                long off = 0;
-                for (Clip c : Project.clips) {
-                    if (mid < off + c.durationUs) {
-                        long s0 = Math.max(0, q.startUs - off), e0 = Math.min(c.durationUs, q.endUs - off);
-                        if (e0 > s0) {
-                            c.cues.add(new Cue(s0, e0, q.text));
-                            placed++;
-                        }
-                        break;
-                    }
-                    off += c.durationUs;
-                }
-            }
-            updateUndoUi();
-            timeline.invalidate();
-            syncActive(true);
-            showPanel("captions");
-            Toast.makeText(this, "Загружено строк: " + placed + " из " + cues.size(), Toast.LENGTH_LONG).show();
-        } catch (Throwable t) {
-            Toast.makeText(this, "Не открыть файл: " + t.getMessage(), Toast.LENGTH_LONG).show();
-        }
-    }
-
     private void saveMyStyle() {
         final EditText et = new EditText(this);
         et.setSingleLine();
@@ -2275,43 +1933,6 @@ public class EditorActivity extends Activity {
                     renderStyleTab();
                     Toast.makeText(this, "Сохранено. Долгое нажатие на стиль — удалить.", Toast.LENGTH_SHORT).show();
                 }).setNegativeButton("Отмена", null).show();
-    }
-
-    private void showCueList() {
-        final List<Long> times = new ArrayList<>();
-        final List<String> lines = new ArrayList<>();
-        long off = 0;
-        for (Clip c : Project.clips) {
-            for (Cue q : c.cues) {
-                times.add(off + q.startUs);
-                lines.add(Ui.fmtPrecise(off + q.startUs) + "   " + q.text.replace('\n', ' '));
-            }
-            off += c.durationUs;
-        }
-        for (AudioItem au : Project.audios) {
-            for (Cue q : au.cues) {
-                times.add(au.startUs + q.startUs);
-                lines.add(Ui.fmtPrecise(au.startUs + q.startUs) + "  ♪ " + q.text.replace('\n', ' '));
-            }
-        }
-        if (lines.isEmpty()) {
-            Toast.makeText(this, "Субтитров пока нет", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        final String[] nm = new String[lines.size()];
-        final String[] sb = new String[lines.size()];
-        for (int i = 0; i < nm.length; i++) {
-            String l = lines.get(i);
-            int sp = l.indexOf("   ");
-            if (sp < 0) sp = l.indexOf("  ♪ ");
-            nm[i] = l.substring(sp < 0 ? 0 : sp).trim();
-            sb[i] = sp < 0 ? null : l.substring(0, sp);
-        }
-        Ui.sheet(this, "Все субтитры (" + lines.size() + ")", null, nm, sb, null, -1, which -> {
-            player.pause();
-            updatePlayUi();
-            setPos(times.get(which) + 1000, false);
-        });
     }
 
     // ------------------------------------------------------------------ Стиль
@@ -2928,7 +2549,7 @@ public class EditorActivity extends Activity {
         } else if (req == REQ_FONT && data.getData() != null) {
             importFont(data.getData());
         } else if (req == REQ_IMPORT_SRT && data.getData() != null) {
-            importSrt(data.getData());
+            captionPanel.importSrt(data.getData());
         }
     }
 
@@ -3095,7 +2716,7 @@ public class EditorActivity extends Activity {
     }
 
     /** «Авто»: если субтитры уже есть — спрашиваем, что делать. */
-    private void askRecognize() {
+    void askRecognize() {
         if (Project.clips.isEmpty()) {
             Toast.makeText(this, "Сначала добавьте видео", Toast.LENGTH_SHORT).show();
             pickVideo();
@@ -3223,7 +2844,7 @@ public class EditorActivity extends Activity {
         return out;
     }
 
-    private void saveSrt() {
+    void saveSrt() {
         if (globalCues().isEmpty()) {
             Toast.makeText(this, "Нет субтитров", Toast.LENGTH_SHORT).show();
             return;
@@ -3289,7 +2910,7 @@ public class EditorActivity extends Activity {
     }
 
     /** Режим субтитров — часть проекта: одно изменение, один шаг отмены. */
-    private void setSubtitles(int mode, String lang) {
+    void setSubtitles(int mode, String lang) {
         if (mode == Project.subMode && lang.equals(Project.subLang)) return;
         Project.push();
         Project.subMode = mode;
