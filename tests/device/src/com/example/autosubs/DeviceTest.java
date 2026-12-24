@@ -273,9 +273,12 @@ public class DeviceTest extends Device {
     }
 
     /** An emulator without a graphics card stumbles now and then: three attempts, the last one counts. */
-    private void play(double seconds, int tolerance, String what) {
+    private void play(double seconds, int tolerance, String what) { play(seconds, () -> tolerance, what); }
+
+    /** The tolerance is asked before every attempt: the app may switch to separate frames in the middle of one. */
+    private void play(double seconds, java.util.function.IntSupplier tolerance, String what) {
         long at = get(() -> e.posUs);
-        for (int i = 1; !playOnce(seconds, tolerance, what, i == 3); i++) at(at);
+        for (int i = 1; !playOnce(seconds, tolerance.getAsInt(), what, i == 3); i++) at(at);
     }
 
     /** Plays for a while: does the line move at the right pace, and does the picture follow it? */
@@ -538,7 +541,7 @@ public class DeviceTest extends Device {
                 say("      " + v + "x: separate frames " + Project.clips.get(0).tooFast);
                 at(100_000);
             }
-            play(Math.min(3, Project.total() / 1e6 - 1.2), Project.clips.get(0).tooFast ? Math.round(FPS * v) : Math.max(4, Math.round(5 * v)), "speed " + SpeedPanel.name(v));
+            play(Math.min(3, Project.total() / 1e6 - 1.2), () -> Project.clips.get(0).tooFast ? Math.round(FPS * v) : Math.max(4, Math.round(5 * v)), "speed " + SpeedPanel.name(v));
         }
         tapDesc("Скорость: " + SpeedPanel.name(10f));
         at(0);
