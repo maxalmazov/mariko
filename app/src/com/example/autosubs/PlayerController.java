@@ -20,6 +20,8 @@ public final class PlayerController {
         default void onInterrupted() { }
         /** Кадр видео под линией показан: слой с фото можно убрать. */
         default void onVideoReady() { }
+        /** Декодер не успевает за скоростью части: дальше показываются отдельные кадры, звук нужен готовый. */
+        default void onTooFast() { }
     }
 
     // ---- аудиофокус: не играем поверх звонка и чужой музыки, встаём на паузу при «шумной» ситуации
@@ -144,11 +146,25 @@ public final class PlayerController {
     private boolean skipping(int i) {
         if (i < 0 || i >= clips().size()) return false;
         Clip c = clips().get(i);
-        return !c.photo && c.curve == null && c.speed > MAX_SMOOTH + 0.01f;
+        return !c.photo && c.curve == null && (c.speed > MAX_SMOOTH + 0.01f || c.tooFast);
     }
 
     /** Под линией часть, у которой просмотр показывает не все кадры. */
     boolean skipping() { return skipping(idx); }
+
+    /** Сколько ждать нового кадра, прежде чем решить, что декодер не успевает. */
+    private static final long FROZEN_NS = 1_200_000_000L;
+    private long calmNs;   // последний миг, когда видео не должно было идти
+
+    /** Ускоренная часть играет, а картинка стоит: декодер не успевает (4K, старый телефон). Берём кадры перемоткой, как при 8×. */
+    private boolean frozen(Clip c, boolean running) {
+        long now = nano.getAsLong();
+        if (!running || c.curve != null || c.speed < 1.5f || clock.seenNs == 0) calmNs = now;
+        if (now - Math.max(calmNs, clock.seenNs) < FROZEN_NS) return false;
+        c.tooFast = true;
+        PerfMon.event("Декодер не успевает за скоростью " + c.speed + ": просмотр берёт отдельные кадры");
+        return true;
+    }
 
     /** Часть начнётся с места localUs: часы стоят, пока кадр не готов. */
     private void arm(long localUs) {
@@ -520,7 +536,13 @@ public final class PlayerController {
             if (prepared) {
                 long srcUs = mp.getCurrentPosition() * 1000L;
                 local = Math.max(0, cur.map().local(srcUs));
-                if (wantPlay && !seeking && mp.isPlaying()) {
+                boolean running = wantPlay && !seeking && mp.isPlaying();
+                if (frozen(cur, running)) {
+                    seekGlobal(Math.min(total() - 1, offset(idx) + Math.min(local, cur.durationUs - 1)));
+                    if (listener != null) listener.onTooFast();
+                    return lastPos;
+                }
+                if (running) {
                     if (cur.curve != null) pace(cur, local, srcUs);
                     clock.run(srcUs, nano.getAsLong(), mpSpeed);
                 }

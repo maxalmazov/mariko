@@ -18,6 +18,9 @@ final class FrameClock {
 
     private volatile Mark m = new Mark(0, 0, 0);
 
+    /** Когда плеер в последний раз прислал новый кадр; 0 — ещё ни разу. */
+    volatile long seenNs;
+
     /** Видео стоит на этом месте. */
     void hold(long srcUs) { m = new Mark(srcUs, 0, 0); }
 

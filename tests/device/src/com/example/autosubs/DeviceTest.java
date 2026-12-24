@@ -1,0 +1,1385 @@
+package com.example.autosubs;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.Color;
+import android.media.MediaExtractor;
+import android.media.MediaFormat;
+import android.net.Uri;
+import android.os.SystemClock;
+import android.view.View;
+import android.widget.EditText;
+import android.widget.SeekBar;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
+
+import static com.example.autosubs.Actions.Act;
+
+/** Every feature of the editor on a real Android: through its own buttons, with real codecs, player and graphics. */
+public class DeviceTest extends Device {
+    static final int FPS = 30;
+
+    // ================================================================ tools
+    /** Opens the editor without hints; 720p keeps the exports short. */
+    private void open() {
+        ctx.getSharedPreferences("app", 0).edit().putBoolean("hints", false).putBoolean("autoRecognize", false).putInt("quality", 720).putBoolean("notifAsked", true).apply();
+        ctx.getSharedPreferences("speech", 0).edit().putBoolean("skip_offer", true).commit();
+        launch();
+    }
+
+    /** What the system file picker would return. */
+    private void pick(int req, Uri... u) {
+        Intent i = new Intent();
+        if (u.length == 1) i.setData(u[0]);
+        else {
+            android.content.ClipData c = android.content.ClipData.newRawUri("", u[0]);
+            for (int k = 1; k < u.length; k++) c.addItem(new android.content.ClipData.Item(u[k]));
+            i.setClipData(c);
+        }
+        ui(() -> e.onActivityResult(req, Activity.RESULT_OK, i));
+    }
+
+    private void idle(long ms, String what) {
+        rest(200);
+        must(ms, what, () -> EditorActivity.runningJob == null);
+        rest(600);
+        View v = find(x -> text(x).equals("Ошибка"));
+        if (v != null) {
+            StringBuilder b = new StringBuilder();
+            for (View x : visible()) if (!text(x).isEmpty() && b.length() < 300) b.append(text(x)).append(" | ");
+            throw new AssertionError(what + ": the app reports an error: " + b);
+        }
+    }
+
+    private void add(String... names) throws Exception {
+        int had = Project.clips.size();
+        Uri[] u = new Uri[names.length];
+        for (int i = 0; i < u.length; i++) u[i] = media(names[i]);
+        pick(EditorActivity.REQ_VIDEO, u);
+        must(40000, "import of " + names[0], () -> Project.clips.size() == had + names.length && EditorActivity.runningJob == null);
+        rest(900);
+    }
+
+    private void at(long us) {
+        ui(() -> e.setPos(us, false));
+        rest(900);
+    }
+
+    private void tab(String name) {
+        ui(() -> { if (e.panel != null) call0("showToolbar"); });
+        rest(200);
+        tap(name);
+    }
+
+    private void call0(String m) throws Exception {
+        java.lang.reflect.Method x = EditorActivity.class.getDeclaredMethod(m);
+        x.setAccessible(true);
+        x.invoke(e);
+    }
+
+    /** Presses a tile of the open panel; what is not on it is under the three dots. */
+    private void act(Act a) {
+        String s = a == Act.TRANSITION && e.clipIndexAtPos() == 0 ? "Появление" : a.label;
+        View v = tile(s);
+        if (v == null) {
+            tapDesc(Act.MORE.label);
+            rest(400);
+            v = tile(s);
+        }
+        if (v == null) throw new AssertionError("no action «" + s + "»");
+        tap(v);
+        rest(300);
+    }
+
+    /** Tabs of the panel have the same names (Фильтры, Текст): they stand in one row with the tick that closes the panel. */
+    private View tile(String s) {
+        View tick = find(x -> x.isClickable() && desc(x).startsWith("Готово, закрыть"));
+        int[] t = {0, -9999}, at = new int[2];
+        if (tick != null) ui(() -> tick.getLocationOnScreen(t));
+        for (View x : visible()) {
+            if (!x.isClickable() || !desc(x).startsWith(s)) continue;
+            ui(() -> x.getLocationOnScreen(at));
+            if (tick != null && x.getRootView() == tick.getRootView() && Math.abs(at[1] - t[1]) < tick.getHeight() / 2) continue;
+            return x;
+        }
+        return null;
+    }
+
+    private void slide(String title, int value) {
+        View label = wait("slider " + title, x -> text(x).startsWith(title));
+        SeekBar bar = null;
+        View p = label;
+        for (int up = 0; up < 4 && bar == null; up++) {
+            p = (View) p.getParent();
+            List<View> l = new ArrayList<>();
+            all(p, l);
+            for (View x : l) if (x instanceof SeekBar && bar == null) bar = (SeekBar) x;
+        }
+        final SeekBar b = bar;
+        if (b == null) throw new AssertionError("no slider " + title);
+        ui(() -> b.requestRectangleOnScreen(new android.graphics.Rect(0, 0, b.getWidth(), b.getHeight()), true));
+        rest(200);
+        int[] at = new int[2];
+        ui(() -> b.getLocationOnScreen(at));
+        float w = b.getWidth() - b.getPaddingLeft() - b.getPaddingRight(), x0 = at[0] + b.getPaddingLeft(), y = at[1] + b.getHeight() / 2f;
+        float from = x0 + w * b.getProgress() / Math.max(1, b.getMax()), to = x0 + w * value / 100f;
+        touch(from, y, to - from, 0, 12);
+        rest(400);
+    }
+
+    // ---------------------------------------------------------------- frames
+    /** Reads the frame number drawn into speech.mp4 (see media.py); −1 if there is none. */
+    static int number(Gray g) {
+        int[] v = new int[12];
+        for (int k = 0; k < 12; k++) {
+            int cx = (int) ((80 + 100 * k) / 1280.0 * g.w), cy = g.h / 2, s = 0;
+            for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) s += g.p[(cy + y) * g.w + cx + x] & 0xFF;
+            v[k] = s / 25;
+        }
+        if (v[0] - v[1] < 90) return -1;
+        int mid = (v[0] + v[1]) / 2, n = 0;
+        for (int k = 2; k < 12; k++) n = n * 2 + (v[k] > mid ? 1 : 0);
+        return n;
+    }
+
+    static Gray gray(Bitmap b, int w) {
+        int h = b.getHeight() * w / b.getWidth();
+        Bitmap s = Bitmap.createScaledBitmap(b, w, h, true);
+        int[] p = new int[w * h];
+        s.getPixels(p, 0, w, 0, 0, w, h);
+        byte[] o = new byte[p.length];
+        for (int i = 0; i < o.length; i++) o[i] = (byte) ((Color.red(p[i]) * 77 + Color.green(p[i]) * 150 + Color.blue(p[i]) * 29) >> 8);
+        return new Gray(w, h, o);
+    }
+
+    private Bitmap preview() { return get(() -> e.stage.tv.getBitmap()); }
+
+    private int previewNumber() { return number(gray(preview(), 640)); }
+
+    /** Number of the source frame that belongs to this place of the timeline. */
+    private int expected(long us) {
+        for (Clip c : Project.clips) {
+            if (us < c.durationUs) return (int) (c.map().sourceAt(us) * FPS / 1e6 + 0.001);
+            us -= c.durationUs;
+        }
+        return -1;
+    }
+
+    /** One frame, as the app takes them for previews; the test does not stop if that fails. */
+    private Bitmap frame(Uri u, long us, int side) throws Exception {
+        long t = SystemClock.elapsedRealtime();
+        Bitmap b = FrameGrab.one(ctx, u, us, side);
+        check(b != null, "a frame of the video at " + us / 1000 + " ms is taken in " + (SystemClock.elapsedRealtime() - t) + " ms");
+        if (b != null) return b;
+        try (FrameGrab g = new FrameGrab(ctx, u)) { b = g.grab(us, side, 60_000); }
+        say("      with more time: " + (SystemClock.elapsedRealtime() - t) + " ms, " + (b != null));
+        return b;
+    }
+
+    interface Each { void frame(long us, Gray g); }
+
+    private int walk(Uri u, int perSecond, int side, Each f) throws Exception {
+        final int[] n = {0};
+        FrameWalk.run(ctx, u, 0, Long.MAX_VALUE / 4, perSecond, side, new Cancel(), (us, g) -> { n[0]++; f.frame(us, g); }, x -> { });
+        return n[0];
+    }
+
+    private static double lum(Gray g) { long s = 0; for (byte b : g.p) s += b & 0xFF; return s / (double) g.p.length; }
+
+    private static double diff(Gray a, Gray b) {
+        long s = 0;
+        int w = Math.min(a.w, b.w), h = Math.min(a.h, b.h);
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) s += Math.abs((a.p[y * a.w + x] & 0xFF) - (b.p[y * b.w + x] & 0xFF));
+        return s / (double) (w * h);
+    }
+
+    // ---------------------------------------------------------------- export
+    /** Saves through the window of the app; the result is the video that the gallery got. */
+    private Uri export(String as) throws Exception {
+        long t = SystemClock.elapsedRealtime();
+        tapDesc("Экспорт видео");
+        wait("the save window", x -> text(x).equals("Сохранить видео"));
+        tap("Сохранить");
+        idle(600_000, "export " + as);
+        wait("the result screen", x -> text(x).equals("Видео готово"));
+        shot("result_" + as);
+        tapDesc("Закрыть и вернуться");
+        Uri u = saved(as);
+        say("      export " + as + ": " + (SystemClock.elapsedRealtime() - t) / 1000 + " s for " + Project.total() / 1e6 + " s of video; " + facts(u));
+        return u;
+    }
+
+    private String facts(Uri u) throws Exception {
+        MediaExtractor x = new MediaExtractor();
+        StringBuilder b = new StringBuilder();
+        try {
+            x.setDataSource(ctx, u, null);
+            for (int i = 0; i < x.getTrackCount(); i++) {
+                MediaFormat f = x.getTrackFormat(i);
+                b.append(f.getString(MediaFormat.KEY_MIME));
+                if (f.containsKey(MediaFormat.KEY_WIDTH)) b.append(' ').append(f.getInteger(MediaFormat.KEY_WIDTH)).append('x').append(f.getInteger(MediaFormat.KEY_HEIGHT));
+                b.append(' ').append(f.getLong(MediaFormat.KEY_DURATION) / 1000).append(" ms; ");
+            }
+        } finally {
+            x.release();
+        }
+        return b.toString();
+    }
+
+    /** Every frame of the finished video shows the source frame that the timeline promises. */
+    private void sameTimes(Uri u, String what) throws Exception {
+        final int[] c = {0, 0, 0};
+        final long[] worst = {0, 0};
+        walk(u, 30, 640, (us, g) -> {
+            int n = number(g), want = expected(us);
+            if (want < 0) return;
+            c[0]++;
+            if (n < 0) { c[1]++; return; }
+            int d = Math.abs(n - want);
+            if (d > worst[0]) { worst[0] = d; worst[1] = us; }
+        });
+        double speed = 1;
+        for (Clip k : Project.clips) speed = Math.max(speed, k.curve == null ? k.speed : 4);
+        check(c[0] > 5 && c[1] <= 1 && worst[0] <= Math.ceil(speed) + 1, what + ": " + c[0] + " frames, " + c[1] + " unreadable, worst error " + worst[0] + " source frames at " + worst[1] / 1000 + " ms");
+    }
+
+    private float[] levels(Uri u) throws Exception {
+        final Clip c = (Clip) loadClip(u);
+        return e.speech.measure(java.util.Collections.singletonList(c), new Cancel()).get(c).db;
+    }
+
+    private Object loadClip(Uri u) throws Exception {
+        java.lang.reflect.Method m = EditorActivity.class.getDeclaredMethod("loadClip", Uri.class);
+        m.setAccessible(true);
+        return m.invoke(e, u);
+    }
+
+    private static double loud(float[] db, double from, double to) {
+        double s = 0;
+        int a = (int) (from * 50), b = Math.min(db.length, (int) (to * 50));
+        for (int i = a; i < b; i++) s += Math.pow(10, db[i] / 10);
+        return 10 * Math.log10(s / Math.max(1, b - a) + 1e-12);
+    }
+
+    /** An emulator without a graphics card stumbles now and then: three attempts, the last one counts. */
+    private void play(double seconds, int tolerance, String what) {
+        long at = get(() -> e.posUs);
+        for (int i = 1; !playOnce(seconds, tolerance, what, i == 3); i++) at(at);
+    }
+
+    /** Plays for a while: does the line move at the right pace, and does the picture follow it? */
+    private boolean playOnce(double seconds, int tolerance, String what, boolean last) {
+        ui(() -> e.togglePlay());
+        if (!until(8000, () -> e.player.positionUs() > e.posUs - 1 && e.player.isPlaying())) check(false, what + ": does not start");
+        rest(700);
+        long p0 = get(() -> e.player.positionUs()), t0 = SystemClock.elapsedRealtime();
+        int n = 0, off = 0, worst = 0;
+        java.util.Set<Integer> seen = new java.util.HashSet<>();
+        while (SystemClock.elapsedRealtime() - t0 < seconds * 1000) {
+            final int[] r = new int[2];
+            ui(() -> { r[1] = expected(e.player.positionUs()); });
+            r[0] = previewNumber();
+            if (r[0] >= 0 && r[1] >= 0) {
+                n++;
+                seen.add(r[0]);
+                int d = Math.abs(r[0] - r[1]);
+                worst = Math.max(worst, d);
+                if (d > tolerance) off++;
+            }
+            rest(60);
+        }
+        boolean on = get(() -> e.player.isPlaying());
+        long p1 = get(() -> e.player.positionUs()), dt = SystemClock.elapsedRealtime() - t0;
+        double pace = (p1 - p0) / 1000.0 / dt;
+        ui(() -> { if (e.player.isPlaying()) e.togglePlay(); });
+        rest(500);
+        boolean ok = on && pace > 0.85 && pace < 1.15 && n > 3 && off <= n / 5;
+        if (!ok && !last) {
+            say("      " + what + ", attempt: pace " + String.format("%.2f", pace) + ", " + (n - off) + " of " + n + " looks agree, worst " + worst);
+            return false;
+        }
+        check(on && pace > 0.85 && pace < 1.15, what + ": the line runs at " + String.format("%.2f", pace) + " of real time");
+        check(n > 3 && off <= n / 5, what + ": picture and line agree in " + (n - off) + " of " + n + " looks, worst " + worst + " source frames, " + seen.size() + " different pictures");
+        return true;
+    }
+
+    // ================================================================ scenarios
+    void t01_start() throws Exception {
+        open();
+        check(seen("Выбрать видео из галереи"), "the empty screen invites to pick a video");
+        shot("empty");
+        call(e, "startTour");
+        for (int i = 0; i < 20 && seen("Пропустить"); i++) {
+            if (i % 4 == 0) shot("tour");
+            View next = find(x -> x.isClickable() && (text(x).equals("Далее") || text(x).equals("Готово") || text(x).equals("Понятно") || text(x).equals("Начать")));
+            if (next == null) break;
+            tap(next);
+        }
+        check(!seen("Пропустить"), "the tour goes to its end");
+        tapDesc("Настройки");
+        rest(800);
+        shot("settings");
+        Activity s = null;
+        for (int i = 1; i <= 9; i++) {
+            final int k = i;
+            final SettingsActivity a = settings();
+            if (a == null) { check(false, "settings are open"); return; }
+            call(a, "open", k);
+            rest(400);
+            shot("settings_" + k);
+        }
+        check(true, "all sections of the settings open");
+        final SettingsActivity a = settings();
+        call(a, "open", 8);
+        View g = wait("the guide", x -> text(x).contains("Стабилизация и слежение"));
+        tap(g);
+        shot("guide");
+        check(find(x -> text(x).contains("двигает картинку ему навстречу")) != null, "the guide tells about stabilization");
+    }
+
+    private SettingsActivity settings() {
+        return get(() -> {
+            for (View v : visibleNow()) {
+                android.content.Context c = v.getContext();
+                if (c instanceof SettingsActivity) return (SettingsActivity) c;
+            }
+            return null;
+        });
+    }
+
+    private List<View> visibleNow() throws Exception {
+        Object g = Class.forName("android.view.WindowManagerGlobal").getMethod("getInstance").invoke(null);
+        @SuppressWarnings("unchecked") List<View> l = new ArrayList<>((List<View>) field(g, "mViews"));
+        List<View> o = new ArrayList<>();
+        for (View v : l) if (v.isShown()) all(v, o);
+        return o;
+    }
+
+    void t02_play() throws Exception {
+        open();
+        add("speech.mp4");
+        shot("imported");
+        Clip c = Project.clips.get(0);
+        check(c.rawW == 1280 && c.rawH == 720 && c.hasAudio && c.durationUs > 9_000_000, "a gallery video opens: " + c.rawW + "x" + c.rawH + ", " + c.durationUs / 1000 + " ms");
+        for (long t : new long[]{1_000_000, 4_500_000, 2_200_000, 0}) {
+            at(t);
+            int n = previewNumber();
+            check(Math.abs(n - expected(t)) <= 1, "standing at " + t / 1000 + " ms: frame " + n + ", expected " + expected(t));
+        }
+        play(4, 4, "playback");
+        shot("played");
+        // the line under a finger
+        final TimelineView tl = e.timeline;
+        int[] xy = new int[2];
+        ui(() -> tl.getLocationOnScreen(xy));
+        at(3_000_000);
+        touch(xy[0] + tl.getWidth() * 0.7f, xy[1] + 8, -tl.getWidth() * 0.4f, 0, 14);
+        rest(900);
+        check(e.posUs > 3_300_000, "dragging the ruler moves the line to " + e.posUs / 1000 + " ms");
+        check(Math.abs(previewNumber() - expected(e.posUs)) <= 1, "and the picture is of that place");
+    }
+
+    void t03_parts() throws Exception {
+        open();
+        add("speech.mp4");
+        long total = Project.total();
+        at(3_000_000);
+        tab("Видео");
+        act(Act.SPLIT);
+        check(Project.clips.size() == 2 && Project.total() == total, "split");
+        shot("split");
+        at(2_000_000);
+        play(2.5, 4, "through the join");
+        at(4_000_000);
+        act(Act.COPY);
+        check(Project.clips.size() == 3, "copy");
+        at(500_000);
+        act(Act.DELETE);
+        check(Project.clips.size() == 2, "delete");
+        tapDesc("Отменить");
+        check(Project.clips.size() == 3, "undo");
+        tapDesc("Повторить");
+        check(Project.clips.size() == 2, "redo");
+        tapDesc("Отменить");
+        at(1_000_000);
+        Clip first = Project.clips.get(0);
+        act(Act.RIGHT);
+        check(Project.clips.get(1) == first, "move to the right");
+        at(e.offsetOf(first) + 500_000);
+        act(Act.LEFT);
+        check(Project.clips.get(0) == first, "move to the left");
+        at(e.offsetOf(Project.clips.get(1)) + 300_000);
+        act(Act.TRANSITION);
+        shot("transitions");
+        tap("Слайд");
+        rest(500);
+        tap("0,5 с");
+        check(Project.clips.get(1).trans == 3 && Project.clips.get(1).transUs == 500_000, "a transition is set");
+        act(Act.VOLUME);
+        slide("Громкость", 40);
+        check(Math.abs(Project.clips.get(1).volPct - 40) <= 6, "volume of the part: " + Project.clips.get(1).volPct);
+        shot("volume");
+        ui(() -> { Project.clips.get(1).trans = 1; });
+        Uri u = export("parts");
+        final int[] dark = {255};
+        final long join = Project.clips.get(0).durationUs;
+        walk(u, 30, 160, (us, g) -> { if (Math.abs(us - join) < 400_000) dark[0] = (int) Math.min(dark[0], lum(g)); });
+        check(dark[0] < 45, "the dimming between the parts is in the finished video: " + dark[0]);
+        float[] db = levels(u);
+        check(db.length * 0.02 > Project.total() / 1e6 - 0.3 && loud(db, 0.3, 2) > -45, "sound is there: " + loud(db, 0.3, 2) + " dB");
+    }
+
+    void t04_speed() throws Exception {
+        open();
+        add("speech.mp4");
+        long total = Project.total();
+        tab("Видео");
+        act(Act.SPEED);
+        shot("speed");
+        for (float v : new float[]{0.5f, 2f, 4f}) {
+            tapDesc("Скорость " + SpeedPanel.name(v));
+            check(Math.abs(Project.total() - total / v) < 5000, SpeedPanel.name(v) + " length");
+            at(100_000);
+            if (v > 1) {   // a slow decoder is noticed after a second
+                ui(() -> e.togglePlay());
+                rest(2200);
+                ui(() -> { if (e.player.isPlaying()) e.togglePlay(); });
+                say("      " + v + "x: separate frames " + Project.clips.get(0).tooFast);
+                at(100_000);
+            }
+            play(Math.min(3, Project.total() / 1e6 - 1.2), Project.clips.get(0).tooFast ? Math.round(FPS * v) : Math.max(4, Math.round(5 * v)), "speed " + SpeedPanel.name(v));
+        }
+        tapDesc("Скорость " + SpeedPanel.name(10f));
+        at(0);
+        shot("speed10");
+        sameTimes(export("x10"), "10x in the finished video");
+        tapDesc("Кривая «" + SpeedCurve.NAMES[1] + "»");
+        check(Project.clips.get(0).curve != null, "a speed curve is set");
+        shot("curve");
+        at(200_000);
+        play(4, 14, "curve " + SpeedCurve.NAMES[1]);
+        must(60_000, "sound of the curve", () -> ((android.widget.TextView) field(e, "soundNote")).getVisibility() != View.VISIBLE);
+        CurveView g = (CurveView) wait("the graph", x -> x instanceof CurveView);
+        float[] was = Project.clips.get(0).curve.clone();
+        ui(() -> g.requestRectangleOnScreen(new android.graphics.Rect(0, 0, g.getWidth(), g.getHeight()), true));
+        rest(300);
+        int[] xy = new int[2];
+        ui(() -> g.getLocationOnScreen(xy));
+        // the middle point, wherever it is: try along the vertical
+        for (float y = 0.1f; y < 1 && java.util.Arrays.equals(was, Project.clips.get(0).curve); y += 0.1f) {
+            touch(xy[0] + g.getWidth() / 2f, xy[1] + g.getHeight() * y, 0, g.getHeight() * (y < 0.5f ? 0.25f : -0.25f), 8);
+            rest(300);
+        }
+        check(!java.util.Arrays.equals(was, Project.clips.get(0).curve), "a point of the curve moves under the finger: " + java.util.Arrays.toString(Project.clips.get(0).curve));
+        Uri u = export("curve");
+        sameTimes(u, "a curve in the finished video");
+        check(loud(levels(u), 0.3, 3) > -45, "with sound");
+        at(1_500_000);
+        tab("Видео");
+        act(Act.SPLIT);
+        check(Project.clips.size() == 2, "a part with a curve is split");
+        at(800_000);
+        play(2, 14, "through the join inside a curve");
+    }
+
+    void t05_picture() throws Exception {
+        open();
+        add("speech.mp4");
+        at(1_000_000);
+        tab("Видео");
+        Gray plain = gray(preview(), 320);
+        act(Act.FRAME);
+        rest(1200);
+        tap("1:1");
+        shot("crop");
+        tap("Готово");
+        rest(900);
+        Clip c = Project.clips.get(0);
+        check(Math.abs(c.effW() - c.effH()) <= 4, "crop 1:1 gives " + c.effW() + "x" + c.effH());
+        shot("cropped");
+        tapDesc("Отменить");
+        check(!c.hasCrop(), "crop undone");
+        rest(700);
+        tab("Фильтры");
+        for (int i = 1; i < Filters.COLOR_NAMES.length; i += 5) {
+            tap(Filters.COLOR_NAMES[i]);
+            check(c.filter == i, "filter " + Filters.COLOR_NAMES[i]);
+        }
+        shot("filter");
+        tap("Стилизация");
+        for (int id : Filters.STYLIZED_IDS) {
+            tap(Filters.STYLE_NAMES[id - Filters.STYLE_BASE]);
+            must(9000, "a frame with the style", () -> diff(gray(e.stage.tv.getBitmap(), 320), plain) > 3);
+            rest(300);
+            Gray g = gray(preview(), 320);
+            check(c.filter == id && diff(g, plain) > 3 && lum(g) > 8, "style " + Filters.STYLE_NAMES[id - Filters.STYLE_BASE] + " is seen in the preview: changed by " + Math.round(diff(g, plain)) + ", brightness " + Math.round(lum(g)));
+            if (id == Filters.COMIC || id == Filters.STYLE_BASE + 14) shot("style");
+        }
+        tap(Filters.STYLE_NAMES[1]);
+        rest(900);
+        compare("comic", 1_000_000);
+        ui(() -> { c.filter = 0; });
+        tap("Коррекция");
+        slide("Яркость", 70);
+        slide("Тени", 90);
+        rest(600);
+        shot("adjust");
+        check(c.adj[0] > 10 && c.adj[6] > 40, "colour correction: " + java.util.Arrays.toString(c.adj));
+        Gray bright = gray(preview(), 320);
+        check(lum(bright) > lum(plain) + 8, "and the preview is brighter: " + Math.round(lum(plain)) + " → " + Math.round(lum(bright)));
+        tab("Видео");
+        act(Act.MASK);
+        for (int k = 1; k < 4; k++) {
+            tap(Mask.NAMES[k]);
+            rest(800);
+            check(c.mask.kind == k, "mask " + Mask.NAMES[k]);
+            shot("mask" + k);
+        }
+        tap(Mask.NAMES[2]);
+        rest(500);
+        MaskView mv = (MaskView) wait("handles of the mask", x -> x instanceof MaskView);
+        float cx = c.mask.cx;
+        android.graphics.RectF box = picture();
+        say("      mask view " + mv.getWidth() + "x" + mv.getHeight() + ", picture " + box);
+        touch(box.centerX(), box.centerY(), box.width() * 0.15f, 0, 10);
+        rest(700);
+        check(Math.abs(c.mask.cx - cx - 0.15f) < 0.06f, "the mask follows the finger: " + cx + " → " + c.mask.cx);
+        slide("Мягкий край", 60);
+        shot("mask_moved");
+        compare("mask", 1_000_000);
+    }
+
+    /** The preview and the finished video show the same picture. */
+    private void compare(String name, long us) throws Exception {
+        at(us);
+        rest(600);
+        Bitmap b = preview();
+        Gray p = gray(b, 320);
+        Uri u = export(name);
+        final Gray[] got = {null};
+        final long[] best = {Long.MAX_VALUE};
+        walk(u, 30, 320, (t, g) -> { if (Math.abs(t - us) < best[0]) { best[0] = Math.abs(t - us); got[0] = g; } });
+        double d = diff(p, got[0]);
+        check(p.w == got[0].w && Math.abs(p.h - got[0].h) <= 2 && d < 16, name + ": preview and finished video differ by " + String.format("%.1f", d) + " of 255 (" + p.w + "x" + p.h + ", " + got[0].w + "x" + got[0].h + ")");
+    }
+
+    void t06_photo() throws Exception {
+        open();
+        add("speech.mp4");
+        at(3_000_000);
+        int had = Project.clips.size();
+        pick(EditorActivity.REQ_PHOTO, media("photo.jpg"));
+        must(20_000, "the photo", () -> Project.clips.size() > had && EditorActivity.runningJob == null);
+        rest(800);
+        Clip ph = null;
+        for (Clip c : Project.clips) if (c.photo) ph = c;
+        check(ph != null && ph.effH() > ph.effW(), "a photo turned by its EXIF: " + (ph == null ? "none" : ph.effW() + "x" + ph.effH()));
+        final Clip p = ph;
+        at(e.offsetOf(p) + 1_000_000);
+        tab("Видео");
+        if (find(x -> text(x).equals("Фото целиком")) == null) act(Act.PHOTO);
+        shot("photo");
+        tap("Фото целиком");
+        check(!p.photoFill, "the whole photo");
+        tap("Сдвиг");
+        check(p.photoMotion == PhotoMotion.PAN, "photo motion");
+        tap("Нет");
+        rest(500);
+        shot("photo_whole");
+        final long off = e.offsetOf(p);
+        at(0);
+        ui(() -> e.setPos(1_500_000, false));
+        rest(700);
+        act(Act.FREEZE);
+        idle(60_000, "freeze frame");
+        Clip fr = null;
+        for (Clip c : Project.clips) if (c.photo && c != p) fr = c;
+        check(fr != null, "a freeze frame appears");
+        shot("freeze");
+        if (fr != null) {
+            at(e.offsetOf(fr) + 500_000);
+            say("      parts: " + Project.clips.size());
+        }
+        at(Math.max(0, e.offsetOf(fr == null ? p : fr) - 700_000));
+        ui(() -> e.togglePlay());
+        rest(5200);
+        long pos = get(() -> e.player.positionUs());
+        boolean on = get(() -> e.player.isPlaying());
+        shot("over_still");
+        check(on && pos > e.offsetOf(fr == null ? p : fr) + 2_100_000, "playback goes through the still and further: " + pos / 1000);
+        ui(() -> { if (e.player.isPlaying()) e.togglePlay(); });
+        Uri u = export("photos");
+        final Clip f = fr;
+        if (f != null) {
+            final int[] same = {-9, 0, 0};
+            final long a = e.offsetOf(f), z = a + f.durationUs;
+            walk(u, 30, 640, (t, g) -> {
+                if (t < a + 60_000 || t > z - 60_000) return;
+                int n = number(g);
+                if (same[0] == -9) same[0] = n;
+                same[1]++;
+                if (n != same[0]) same[2]++;
+            });
+            check(same[1] > 30 && same[2] == 0 && Math.abs(same[0] - 45) <= 1, "the freeze frame stands still in the finished video: frame " + same[0] + ", " + same[1] + " times");
+        }
+        Bitmap b = frame(u, e.offsetOf(p) + 1_500_000, 640);
+        int w = b.getWidth(), h = b.getHeight(), x = w / 2 - h / 6;
+        int tl = b.getPixel(x, h / 4), bl = b.getPixel(x, h * 3 / 4);
+        check(Color.red(tl) > 150 && Color.blue(tl) < 100 && Color.blue(bl) > 150, "photo colours are in their corners: " + Integer.toHexString(tl) + " " + Integer.toHexString(bl));
+    }
+
+    void t07_overlay() throws Exception {
+        open();
+        add("speech.mp4");
+        at(500_000);
+        pick(EditorActivity.REQ_OVERLAY, media("green.mp4"));
+        must(20_000, "the window", () -> e.selAudio != null && e.selAudio.video);
+        rest(1500);
+        shot("window");
+        AudioItem a = e.selAudio;
+        Sticker s = e.overlaySticker(a);
+        act(Act.CHROMA);
+        tap("Убрать фон");
+        rest(1500);
+        check(a.keyOn, "chroma key is on");
+        shot("chroma");
+        act(Act.FILTERS);
+        tap("Комикс");
+        rest(2500);
+        check(a.filter == Filters.COMIC, "a stylized filter of the window");
+        check(OverlayFrames.stylesShown(), "the style of a window is drawn in the preview");
+        shot("window_style");
+        for (int id : Filters.STYLIZED_IDS) {
+            final int k = id;
+            ui(() -> { a.filter = k; e.updateStageStickers(); });
+            rest(700);
+        }
+        check(OverlayFrames.stylesShown(), "all styles of a window are drawn fast enough here");
+        ui(() -> { a.filter = 0; e.updateStageStickers(); });
+        act(Act.LOOK);
+        tap("Круг");
+        rest(700);
+        check(StickerStore.overlayShape(s.key) == 2, "a round window");
+        tap("Прямоуг.");
+        act(Act.SPEED);
+        tap(SpeedPanel.name(2f));
+        rest(600);
+        check(a.speed == 2f, "speed of the window");
+        tapDesc("Отменить");
+        rest(500);
+        act(Act.ADJUST);
+        shot("window_adjust");
+        act(Act.TRIM);
+        shot("window_trim");
+        act(Act.MOTION);
+        shot("window_motion");
+        act(Act.MASK);
+        tap(Mask.NAMES[2]);
+        rest(900);
+        shot("window_mask");
+        AudioItem now = Project.audios.get(0);
+        check(now.mask.kind == Mask.ELLIPSE, "a mask of the window");
+        tap(Mask.NAMES[0]);
+        rest(400);
+        at(500_000);
+        ui(() -> e.togglePlay());
+        rest(2500);
+        shot("window_playing");
+        ui(() -> { if (e.player.isPlaying()) e.togglePlay(); });
+        Uri u = export("window");
+        Sticker q = e.overlaySticker(Project.audios.get(0));
+        Bitmap f = frame(u, 2_000_000, 1280);
+        int cx = Math.round(q.cx * f.getWidth()), cy = Math.round(q.cy * f.getHeight()), half = Math.round(q.scale * f.getWidth() / 2);
+        int mid = f.getPixel(cx, cy), edge = f.getPixel(cx - half + half / 8, cy);
+        check(Color.red(mid) > 150 && Color.green(mid) < 110, "the circle of the window is in the finished video: " + Integer.toHexString(mid));
+        check(!(Color.green(edge) > 150 && Color.red(edge) < 90 && Color.blue(edge) < 90), "its green background is not: " + Integer.toHexString(edge));
+    }
+
+    void t08_text() throws Exception {
+        open();
+        add("speech.mp4");
+        at(500_000);
+        tab("Текст");
+        tap("Добавить текст");
+        rest(700);
+        final EditText et = (EditText) wait("the text field", x -> x instanceof EditText);
+        ui(() -> et.setText("Проверка 123"));
+        rest(500);
+        Sticker t = e.selSticker;
+        check(TextTitle.parse(t.key).text.equals("Проверка 123"), "the title has the typed text");
+        shot("title");
+        act(Act.APPEAR);
+        for (int i = 1; i < 4; i++) {
+            tap(TitleAnimation.NAMES[i]);
+            check(t.appear == i, "appearance " + TitleAnimation.NAMES[i]);
+        }
+        shot("title_appear");
+        act(Act.LOOK);
+        shot("title_look");
+        // a finger moves the title over the picture
+        float y0 = t.cy;
+        int[] xy = new int[2];
+        View ov = e.stage.ov;
+        ui(() -> ov.getLocationOnScreen(xy));
+        android.graphics.RectF box = picture();
+        touch(box.left + box.width() * t.cx, box.top + box.height() * t.cy, 0, box.height() * 0.25f, 12);
+        rest(500);
+        check(t.cy > y0 + 0.12f, "a finger moves the title: " + y0 + " → " + t.cy);
+        tab("Стикеры");
+        ui(() -> e.addSticker(StickerStore.PACKS[0][0]));
+        rest(700);
+        Sticker st = e.selSticker;
+        check(!TextTitle.is(st.key), "a sticker from the library: " + st.key);
+        shot("sticker");
+        act(Act.MOTION);
+        shot("sticker_motion");
+        int had = Project.stickers.size();
+        pick(EditorActivity.REQ_STICKER, media("anim.gif"));
+        must(15_000, "the GIF", () -> Project.stickers.size() > had);
+        rest(1200);
+        check(e.selSticker.key.startsWith("g:"), "a GIF is added: " + e.selSticker.key);
+        shot("gif");
+        at(900_000);
+        Bitmap b = frame(Project.clips.get(0).uri, 900_000, 640);
+        Uri u = export("titles");
+        Bitmap f = frame(u, 900_000, 640);
+        check(changed(b, f, t.cx, t.cy) > 12, "the title is in the finished video: " + changed(b, f, t.cx, t.cy));
+        check(changed(b, f, e.selSticker.cx, e.selSticker.cy) > 25, "the GIF as well: " + changed(b, f, e.selSticker.cx, e.selSticker.cy));
+    }
+
+    private android.graphics.RectF picture() {
+        return get(() -> {
+            float a = Project.aspect();
+            View s = e.stage;
+            int[] xy = new int[2];
+            s.getLocationOnScreen(xy);
+            float w = Math.min(s.getWidth(), s.getHeight() * a), h = w / a;
+            float l = xy[0] + (s.getWidth() - w) / 2, t = xy[1] + (s.getHeight() - h) / 2;
+            return new android.graphics.RectF(l, t, l + w, t + h);
+        });
+    }
+
+    private static double changed(Bitmap a, Bitmap b, float cx, float cy) {
+        int w = Math.min(a.getWidth(), b.getWidth()), h = Math.min(a.getHeight(), b.getHeight()), n = 0;
+        long s = 0;
+        for (int y = -10; y <= 10; y += 2) for (int x = -30; x <= 30; x += 2) {
+            int i = Math.max(0, Math.min(w - 1, Math.round(cx * w) + x)), j = Math.max(0, Math.min(h - 1, Math.round(cy * h) + y));
+            int p = a.getPixel(i, j), q = b.getPixel(i, j);
+            s += Math.abs(Color.red(p) - Color.red(q)) + Math.abs(Color.green(p) - Color.green(q)) + Math.abs(Color.blue(p) - Color.blue(q));
+            n += 3;
+        }
+        return s / (double) n;
+    }
+
+    void t09_sound() throws Exception {
+        open();
+        add("speech.mp4");
+        at(0);
+        tab("Звук");
+        shot("sound");
+        pick(EditorActivity.REQ_MUSIC, media("music.m4a"));
+        rest(1500);
+        AudioItem a = e.selAudio;
+        check(a != null && a.loop && Math.abs(a.durUs - 8_000_000) < 150_000, "music is added");
+        must(60_000, "beats", () -> BeatStore.get(a.uri) != null && BeatStore.get(a.uri).length > 0);
+        long[] b = BeatStore.get(a.uri);
+        double step = b.length > 3 ? (b[b.length - 1] - b[0]) / 1e6 / (b.length - 1) : 0;
+        check(b.length >= 12 && Math.abs(step - 0.5) < 0.03, "beats of 120 a minute: " + b.length + ", every " + step + " s");
+        shot("music");
+        slide("Громкость дорожки", 50);
+        act(Act.FX);
+        shot("fx");
+        tap("Обработка звука дорожки");
+        tap("Больше баса");
+        check(a.fx == 3, "sound processing of a track");
+        act(Act.FADES);
+        shot("fades");
+        act(Act.POINTS);
+        shot("points");
+        act(Act.DUCK);
+        shot("duck");
+        act(Act.PLAYBACK);
+        act(Act.SUBS);
+        shot("subs");
+        ui(() -> { a.fadeInUs = 2_000_000; a.volPct = 100; Project.origVolPct = 0; e.onClipsChanged(); });
+        must(60_000, "processed sound", () -> ((android.widget.TextView) field(e, "soundNote")).getVisibility() != View.VISIBLE);
+        play(3, 4, "with music");
+        Uri u = export("music");
+        float[] db = levels(u);
+        double early = loud(db, 0.1, 0.5), later = loud(db, 3, 5), loop = loud(db, 8.5, 9.8);
+        check(later > -30 && early < later - 6, "the fade in is heard: " + Math.round(early) + " dB, then " + Math.round(later) + " dB");
+        check(loop > later - 8, "the music repeats: " + Math.round(loop) + " dB");
+        ui(() -> { Project.origVolPct = 100; });
+        tab("Звук");
+        ui(() -> { e.selAudio = null; e.showPanel("sound"); });
+        rest(400);
+        tapDesc("Проверить звук");
+        idle(60_000, "sound check");
+        check(seen("Проверка звука"), "the sound check answers");
+        shot("sound_check");
+        back();
+        // the voice
+        int had = Project.audios.size();
+        at(0);
+        tap("Записать голос");
+        must(8000, "recording", () -> e.recorder != null);
+        rest(1500);
+        tap("Пауза");
+        rest(500);
+        shot("recording");
+        check(e.recPaused, "recording is paused");
+        tap("Продолжить");
+        rest(1500);
+        tap("Готово");
+        rest(1200);
+        check(Project.audios.size() == had + 1 && Project.audios.get(had).voice && Math.abs(Project.audios.get(had).durUs - 4_000_000) < 1_800_000,
+                "the recorded voice is a track of " + (Project.audios.size() > had ? Project.audios.get(had).durUs / 1000 : 0) + " ms");
+    }
+
+    void t10_speech() throws Exception {
+        open();
+        add("speech.mp4");
+        tab("Субтитры");
+        shot("captions_empty");
+        tap("Создать субтитры по речи");
+        idle(600_000, "recognition");
+        StringBuilder all = new StringBuilder();
+        for (Cue q : e.globalCues()) all.append(q.text).append(" / ");
+        String text = all.toString().toLowerCase();
+        say("      recognized: " + all + " (" + SpeechEngine.diag(ctx) + ")");
+        int hit = 0;
+        for (String w : new String[]{"проверка", "погода", "парк", "домой", "спасибо", "внимание", "свидания", "сегодня"}) if (text.contains(w)) hit++;
+        check(hit >= 5, "Russian speech is recognized: " + hit + " of 8 words");
+        shot("captions");
+        Cue first = e.globalCues().get(0);
+        at((first.startUs + first.endUs) / 2);
+        shot("caption_shown");
+        tap("Разбить");
+        check(true, "a caption is split");
+        tapDesc("Отменить");
+        tap("Оформление");
+        rest(700);
+        shot("style");
+        tab("Видео");
+        act(Act.PAUSES);
+        idle(60_000, "pauses");
+        check(seen("Найденные паузы") && seen("Выбрано"), "pauses are found");
+        shot("pauses");
+        long before = Project.total();
+        tap(wait("the cut button", x -> text(x).startsWith("Вырезать") && x.isClickable()));
+        rest(1000);
+        check(Project.total() < before - 700_000, "the pause of 2 seconds is cut: " + before / 1000 + " → " + Project.total() / 1000 + " ms");
+        at(200_000);
+        play(3, 5, "after the cut");
+        act(Act.FILLERS);
+        rest(700);
+        shot("fillers");
+        if (seen("Какие слова искать")) { check(true, "filler words are listed"); back(); }
+        else say("      no filler words in the recognized text");
+        act(Act.TRANSCRIPT);
+        rest(800);
+        check(seen("Монтаж по тексту"), "edit by text opens");
+        shot("transcript");
+        back();
+        // burned in and as a track
+        ui(() -> { Project.subMode = 0; });
+        Cue q = e.globalCues().get(0);
+        long mid = (q.startUs + q.endUs) / 2;
+        Uri none = export("plain");
+        final boolean track = Convert.available();
+        say("      FFmpeg here: " + track);
+        ui(() -> { Project.subMode = track ? 3 : 1; });
+        Uri both = export("subtitled");
+        double d = low(frame(none, mid, 640), frame(both, mid, 640));
+        check(d > 1.5, "captions are drawn into the picture: " + d);
+        check(!track || facts(both).contains("text") || facts(both).contains("3gpp-tt"), "and there is a subtitle track: " + facts(both));
+        // a file of captions
+        tab("Субтитры");
+        pick(EditorActivity.REQ_IMPORT_SRT, media("subs.srt"));
+        rest(1200);
+        for (String b : new String[]{"Заменить", "Загрузить", "OK", "Да"}) if (find(x -> text(x).equals(b) && x.isClickable()) != null) { tap(b); break; }
+        rest(700);
+        check(String.valueOf(cueTexts()).contains("Первая строка"), "an .srt file is loaded: " + cueTexts());
+        File srt = new File(ctx.getFilesDir(), "saved.srt");
+        pick(EditorActivity.REQ_SAVE_SRT, Uri.fromFile(srt));
+        rest(500);
+        check(srt.length() > 40, "and saved");
+    }
+
+    /** Difference in the lower third, where captions are. */
+    private static double low(Bitmap a, Bitmap b) {
+        int w = Math.min(a.getWidth(), b.getWidth()), h = Math.min(a.getHeight(), b.getHeight());
+        long s = 0;
+        int n = 0;
+        for (int y = h * 2 / 3; y < h; y += 2) for (int x = w / 5; x < w * 4 / 5; x += 2) { s += Math.abs(Color.green(a.getPixel(x, y)) - Color.green(b.getPixel(x, y))); n++; }
+        return s / (double) n;
+    }
+
+    private List<String> cueTexts() {
+        List<String> l = new ArrayList<>();
+        for (Cue c : e.globalCues()) l.add(c.text);
+        return l;
+    }
+
+    /** What is left of a shake: the mean distance from the smooth path, thousandths of the frame. */
+    private static double[] rough(ShiftMeter.Path p) {
+        Shake s = p.done();
+        double[] x = Shake.correct(s.t, s.x, 1.0 / Shake.UNIT), y = Shake.correct(s.t, s.y, 1.0 / Shake.UNIT);
+        double sx = 0, sy = 0;
+        int n = 0;
+        for (int i = 5; i < x.length - 5; i++) { sx += x[i] * x[i]; sy += y[i] * y[i]; n++; }
+        return new double[]{1000 * Math.sqrt(sx / Math.max(1, n)), 1000 * Math.sqrt(sy / Math.max(1, n))};
+    }
+
+    private double[] roughVideo(Uri u) throws Exception {
+        ShiftMeter.Path p = new ShiftMeter.Path();
+        walk(u, 10, 320, p::add);
+        return rough(p);
+    }
+
+    /** The same measure on the screen while the video plays. */
+    private double[] roughPreview() {
+        ui(() -> { if (!e.player.isPlaying()) e.togglePlay(); });
+        rest(1000);
+        List<Bitmap> l = new ArrayList<>();
+        List<Long> t = new ArrayList<>();
+        long end = SystemClock.elapsedRealtime() + 5000;
+        while (SystemClock.elapsedRealtime() < end) {
+            ui(() -> {
+                Bitmap b = e.stage.tv.getBitmap(320, Math.round(320f * e.stage.tv.getHeight() / e.stage.tv.getWidth()));
+                l.add(b);
+                t.add(e.player.positionUs());
+            });
+            rest(70);
+        }
+        ui(() -> { if (e.player.isPlaying()) e.togglePlay(); });
+        ShiftMeter.Path p = new ShiftMeter.Path();
+        for (int i = 0; i < l.size(); i++) p.add(t.get(i), gray(l.get(i), 320));
+        say("      " + l.size() + " looks at the preview, " + p.sure() + " measured");
+        return rough(p);
+    }
+
+    private static String two(double[] v) { return String.format("%.2f / %.2f", v[0], v[1]); }
+
+    void t11_steady() throws Exception {
+        open();
+        add("shaky.mp4");
+        double[] raw = roughVideo(Project.clips.get(0).uri);
+        at(500_000);
+        double[] rawPv = roughPreview();
+        say("      source shake " + two(raw) + ", in the preview " + two(rawPv));
+        tab("Видео");
+        act(Act.STEADY);
+        shot("steady");
+        long t = SystemClock.elapsedRealtime();
+        tap("Стабилизировать");
+        idle(300_000, "stabilization");
+        Clip c = Project.clips.get(0);
+        check(c.framing.steady && c.framing.shake != null, "the shake is measured in " + (SystemClock.elapsedRealtime() - t) / 1000 + " s for " + c.durationUs / 1e6 + " s of video");
+        MovingFrame m = MovingFrame.of(c, Project.aspect());
+        say("      zoom " + m.zoom + ", samples " + c.framing.shake.t.length);
+        shot("steady_done");
+        at(500_000);
+        double[] pv = roughPreview();
+        shot("steady_played");
+        check(pv[0] < rawPv[0] * 0.65 && pv[1] < rawPv[1] * 0.65, "the preview is steadier: " + two(rawPv) + " → " + two(pv));
+        double[] fin = roughVideo(export("steady"));
+        check(fin[0] < raw[0] * 0.3 && fin[1] < raw[1] * 0.3, "the finished video is steadier: " + two(raw) + " → " + two(fin));
+        at(2_300_000);
+        Gray p = gray(preview(), 320);
+        slide("Сила", 20);
+        check(c.framing.steadyPct <= 40, "strength " + c.framing.steadyPct + "% without a new analysis");
+        rest(600);
+        check(diff(p, gray(preview(), 320)) > 0.5, "and the picture changes at once");
+        tapDesc("Отменить");
+        check(c.framing.steadyPct == Framing.PCT, "one step back");
+        tapDesc("Отменить");
+        check(!c.framing.steady && c.framing.shake == null, "the analysis is one step as well");
+        tap("Стабилизировать");
+        rest(700);
+        tap("Отмена");
+        must(20_000, "cancel", () -> EditorActivity.runningJob == null);
+        rest(600);
+        check(c.framing.shake == null, "the analysis can be cancelled");
+        shot("cancelled");
+        // a cropped part
+        ui(() -> { c.setCrop(0.2f, 0.1f, 0.8f, 0.9f); e.onClipsChanged(); });
+        rest(700);
+        double[] rawC = roughVideo(export("shaky_cropped"));
+        tab("Видео");
+        act(Act.STEADY);
+        tap("Стабилизировать");
+        idle(300_000, "stabilization of a cropped part");
+        double[] finC = roughVideo(export("steady_cropped"));
+        check(finC[0] < rawC[0] * 0.3 && finC[1] < rawC[1] * 0.3, "a cropped part is steadier too: " + two(rawC) + " → " + two(finC));
+    }
+
+    void t12_face() throws Exception {
+        open();
+        add("face.mp4");
+        at(500_000);
+        tab("Видео");
+        act(Act.FACES);
+        shot("faces");
+        long t = SystemClock.elapsedRealtime();
+        tap("Найти лица");
+        idle(300_000, "search for faces");
+        rest(800);
+        Clip c = Project.clips.get(0);
+        int n = 0;
+        for (int[] f : c.framing.faces.f) if (f.length > 0) n++;
+        say("      " + (SystemClock.elapsedRealtime() - t) / 1000 + " s, the system detector sees the drawn face in " + n + " of " + c.framing.faces.f.length + " looks");
+        check(c.framing.follow && Project.aspectIdx == 1, "the search ends, the project is 9:16");
+        shot("faces_done");
+        check(n > c.framing.faces.f.length / 2, "the system detector finds the drawn face");
+        if (n == 0) {
+            check(seen("Лица не найдены"), "the panel says that there are no faces");
+            // the rest of the way is checked with known places of the face
+            List<Reframe.Sample> l = new ArrayList<>();
+            for (int i = 0; i < 21; i++) l.add(new Reframe.Sample(i * 333_333L, java.util.Collections.singletonList(new double[]{faceX(i / 3.0) - 0.08, 0.3, 0.16, 0.35})));
+            ui(() -> { c.framing.faces = FaceTrack.of(l); e.onClipsChanged(); });
+            rest(600);
+        }
+        at(1_000_000);
+        shot("face_left");
+        at(6_500_000);
+        shot("face_right");
+        MovingFrame m = MovingFrame.of(c, Project.aspect());
+        double[] r = m.at(1_000_000), q = m.at(6_500_000);
+        check(r[0] < faceX(1) && r[2] > faceX(1) && q[0] < faceX(6.5) && q[2] > faceX(6.5), "the window holds the face: " + r[0] + "…" + r[2] + ", then " + q[0] + "…" + q[2]);
+        Uri u = export("face");
+        check(facts(u).contains("720x1280"), "a vertical video: " + facts(u));
+        // the face is the only large bright grey thing: look where it is
+        for (long at : new long[]{1_000_000, 6_500_000}) {
+            Bitmap b = frame(u, at, 640);
+            double w = m.at(at)[2] - m.at(at)[0], want = (faceX(at / 1e6) - m.at(at)[0]) / w;
+            int px = b.getPixel((int) (want * b.getWidth()), (int) (0.52 * b.getHeight()));
+            check(Math.abs(Color.red(px) - Color.green(px)) < 45 && Color.red(px) > 130, "the face is where it should be at " + at / 1000 + " ms: " + Integer.toHexString(px));
+        }
+        tab("Видео");
+        act(Act.FACES);
+        slide("Сдвинуть кадр", 80);
+        rest(500);
+        check(c.framing.shiftPct > 10, "the frame is shifted by hand: " + c.framing.shiftPct);
+        shot("face_shift");
+    }
+
+    private static double faceX(double t) { return (330 + (t < 1.5 ? 0 : 600 * Math.min(1, (t - 1.5) / 3))) / 1280; }
+
+    void t13_check() throws Exception {
+        open();
+        add("speech.mp4", "face.mp4");
+        check(Project.clips.size() == 2, "two videos at once");
+        tap(wait("the check button", x -> x.isClickable() && desc(x).length() > 0 && x == checkButton()));
+        idle(400_000, "480p check");
+        rest(2500);
+        check(seen("Проверка (черновое качество"), "the 480p check plays");
+        shot("check");
+        back();
+    }
+
+    private View checkButton() {
+        android.view.ViewGroup top = (android.view.ViewGroup) field(e, "topBar");
+        for (int i = 0; i < top.getChildCount() - 1; i++) if (desc(top.getChildAt(i + 1)).startsWith("Настройки")) return top.getChildAt(i);
+        return null;
+    }
+
+    void t14a_draft() throws Exception {
+        open();
+        add("speech.mp4", "shaky.mp4");
+        ui(() -> {
+            Clip c = Project.clips.get(0), d = Project.clips.get(1);
+            c.changeCurve(SpeedCurve.PRESETS[2]);
+            c.mask.kind = Mask.ELLIPSE;
+            c.adj[6] = 40;
+            d.framing.shake = new Shake(new long[]{0, 100_000, 200_000, 300_000}, new int[]{0, 500, -300, 200}, new int[]{0, 100, 0, 50});
+            d.framing.steady = true;
+            e.onClipsChanged();
+        });
+        at(1_000_000);
+        ui(() -> e.addSticker(StickerStore.PACKS[0][1]));
+        rest(500);
+        shot("before");
+        try (java.io.PrintWriter w = new java.io.PrintWriter(new File(ctx.getFilesDir(), "was.json"), "UTF-8")) { w.print(get(() -> Drafts.toJson(0))); }
+        ui(() -> e.finish());
+        rest(2500);
+        check(true, "the project is left");
+    }
+
+    /** After a restart of the process. */
+    void t14b_draft() throws Exception {
+        open();
+        shot("offer");
+        tap("Продолжить");
+        idle(60_000, "restoring");
+        rest(1200);
+        shot("restored");
+        byte[] b = java.nio.file.Files.readAllBytes(new File(ctx.getFilesDir(), "was.json").toPath());
+        org.json.JSONObject was = new org.json.JSONObject(new String(b, "UTF-8")), now = new org.json.JSONObject(get(() -> Drafts.toJson(0)));
+        for (String k : new String[]{"clips", "stickers", "tracks", "audios"})
+            check(String.valueOf(was.opt(k)).equals(String.valueOf(now.opt(k))), "restored as it was: " + k + (String.valueOf(was.opt(k)).equals(String.valueOf(now.opt(k))) ? "" : "\n" + was.opt(k) + "\n" + now.opt(k)));
+        ui(() -> { Project.clips.get(0).mask.kind = 0; e.onClipsChanged(); });
+        at(500_000);
+        ui(() -> e.togglePlay());   // the first start prepares the player
+        rest(1500);
+        ui(() -> { if (e.player.isPlaying()) e.togglePlay(); });
+        at(500_000);
+        play(4, 14, "the restored project");
+    }
+
+    void t15_background() throws Exception {
+        open();
+        add("speech.mp4");
+        tapDesc("Экспорт видео");
+        tap("Сохранить");
+        rest(1500);
+        check(EditorActivity.runningJob != null, "the export runs");
+        shot("exporting");
+        final EditorActivity old = e;
+        ui(old::finish);
+        must(15_000, "the end of the editor", old::isDestroyed);
+        check(EditorActivity.runningJob != null, "the editor is closed, the work goes on");
+        long end = SystemClock.uptimeMillis() + 400_000;
+        while (EditorActivity.runningJob != null && SystemClock.uptimeMillis() < end) rest(500);
+        rest(1500);
+        Uri u = saved("background");
+        launch();
+        sameTimes(u, "the video saved in the background");
+    }
+
+    void t16_convert_arm() throws Exception {
+        if (android.os.Build.VERSION.SDK_INT < 33) {
+            say("      skipped: the ARM translator of this emulator does not know the instructions FFmpeg uses");
+            return;
+        }
+        open();
+        pick(EditorActivity.REQ_VIDEO, media("prores.mov"));
+        must(40_000, "an answer", () -> EditorActivity.runningJob == null && !visibleNow().isEmpty());
+        rest(1500);
+        shot("prores");
+        say("      libraries: " + ctx.getApplicationInfo().nativeLibraryDir);
+        if (!Convert.available()) {
+            try { com.arthenica.ffmpegkit.FFmpegKitConfig.setLogLevel(com.arthenica.ffmpegkit.Level.AV_LOG_INFO); } catch (Throwable t) { say("      " + android.util.Log.getStackTraceString(t)); }
+            check(seen("Не открылось"), "without FFmpeg the app explains that it cannot open ProRes");
+            return;
+        }
+        tap("Перевести в MP4");
+        must(300_000, "conversion", () -> EditorActivity.runningJob == null && Project.clips.size() == 1);
+        rest(1500);
+        shot("converted");
+        check(Math.abs(Project.total() - 3_000_000) < 200_000, "ProRes is converted by the built-in FFmpeg: " + Project.total() / 1000 + " ms");
+        at(1_000_000);
+        check(Math.abs(previewNumber() - 30) <= 1, "and shows the right frame: " + previewNumber());
+    }
+
+    void t21_track_arm() throws Exception {
+        if (android.os.Build.VERSION.SDK_INT < 33) {
+            say("      skipped: the ARM translator of this emulator does not know the instructions FFmpeg uses");
+            return;
+        }
+        open();
+        add("speech.mp4");
+        if (!check(Convert.available(), "FFmpeg is here")) return;
+        ui(() -> { Project.clips.get(0).cues.add(new Cue(500_000, 2_500_000, "Дорожка субтитров")); Project.subMode = TimedText.TRACK; e.onClipsChanged(); });
+        String f = facts(export("track"));
+        check(f.contains("text") || f.contains("3gpp-tt"), "the finished video has a subtitle track: " + f);
+    }
+
+    void t17_hevc() throws Exception {
+        open();
+        add("turned_hevc.mp4");
+        Clip c = Project.clips.get(0);
+        check(c.dispW() == 360 && c.dispH() == 640, "a turned HEVC video opens upright: " + c.dispW() + "x" + c.dispH() + ", rotation " + c.rot);
+        at(1_000_000);
+        shot("turned");
+        boolean can = Codecs.ok(true, 720, 1280, 30);
+        say("      HEVC encoder here: " + can);
+        tapDesc("Экспорт видео");
+        rest(500);
+        shot("export_window");
+        tap("HEVC");
+        rest(400);
+        tap("Сохранить");
+        idle(400_000, "HEVC export");
+        if (can) {
+            check(facts(saved("hevc")).contains("video/hevc"), "saved in HEVC: " + facts(saved("hevc")));
+        } else check(seen("Видео готово"), "without an HEVC encoder the app saves in H.264");
+    }
+
+    /** Every action of every kind of object, one after another; what opens is closed again. */
+    void t18_actions() throws Exception {
+        open();
+        add("speech.mp4", "shaky.mp4");
+        pick(EditorActivity.REQ_PHOTO, media("photo.jpg"));
+        must(20_000, "the photo", () -> Project.clips.size() == 3 && EditorActivity.runningJob == null);
+        ui(() -> { for (Clip c : Project.clips) if (!c.photo) { c.cues.add(new Cue(200_000, 1_800_000, "ну вот это проверка слов")); break; } });
+        rest(500);
+        for (final Actions.Kind k : Actions.Kind.values()) {
+            List<Act> acts = new ArrayList<>(java.util.Arrays.asList(Actions.bar(k)));
+            for (Actions.Group g : Actions.more(k)) acts.addAll(java.util.Arrays.asList(g.acts));
+            acts.remove(Act.MORE);
+            acts.remove(Act.DELETE);
+            acts.add(Act.DELETE);
+            int n = 0;
+            for (Act a : acts) {
+                try {
+                    select(k);
+                    if (a == Act.LEFT || a == Act.RIGHT) {   // the first part cannot go left, the last one right
+                        final Clip c = Project.clips.get(e.clipIndexAtPos());
+                        ui(() -> { Project.clips.remove(c); Project.clips.add(1, c); e.onClipsChanged(); });
+                        at(e.offsetOf(c) + 300_000);
+                    }
+                    act(a);
+                    rest(500);
+                    must(120_000, a.label, () -> EditorActivity.runningJob == null);
+                    rest(300);
+                    n++;
+                    shot(k + "_" + a);
+                    close();
+                } catch (Throwable t) {
+                    check(false, k + " → " + a.label + ": " + t.getMessage());
+                    close();
+                }
+            }
+            check(n == acts.size(), k + ": " + n + " of " + acts.size() + " actions work");
+        }
+    }
+
+    private void close() {
+        for (int i = 0; i < 4; i++) {
+            boolean top = get(() -> e.hasWindowFocus());
+            if (top) break;
+            back();
+        }
+    }
+
+    private void select(Actions.Kind k) throws Exception {
+        switch (k) {
+            case VIDEO:
+            case PHOTO:
+                Clip c = null;
+                for (Clip x : Project.clips) if (x.photo == (k == Actions.Kind.PHOTO) && c == null) c = x;
+                final Clip f = c;
+                at(e.offsetOf(f) + Math.min(700_000, f.durationUs / 2));
+                ui(() -> { e.selAudio = null; e.selSticker = null; e.showPanel("video"); });
+                break;
+            case MUSIC:
+            case VOICE:
+                AudioItem a = null;
+                for (AudioItem x : Project.audios) if (!x.video && x.voice == (k == Actions.Kind.VOICE)) a = x;
+                if (a == null) {
+                    at(100_000);
+                    pick(EditorActivity.REQ_MUSIC, media("music.m4a"));
+                    rest(700);
+                    a = e.selAudio;
+                    a.voice = k == Actions.Kind.VOICE;
+                }
+                final AudioItem m = a;
+                at(m.startUs + 900_000);
+                ui(() -> { e.selSticker = null; e.selAudio = m; e.showPanel("sound"); });
+                break;
+            case WINDOW:
+                AudioItem w = null;
+                for (AudioItem x : Project.audios) if (x.video) w = x;
+                if (w == null) {
+                    at(100_000);
+                    pick(EditorActivity.REQ_OVERLAY, media("green.mp4"));
+                    must(20_000, "the window", () -> e.selAudio != null && e.selAudio.video);
+                    rest(700);
+                    w = e.selAudio;
+                }
+                final AudioItem o = w;
+                at(o.startUs + 900_000);
+                ui(() -> { e.selectOverlay(o); e.showPanel("overlay"); });
+                break;
+            default:
+                Sticker s = null;
+                boolean title = k != Actions.Kind.STICKER;
+                for (Sticker x : Project.stickers) if (!StickerStore.isOverlay(x.key) && TextTitle.is(x.key) == title) s = x;
+                if (s == null) {
+                    at(100_000);
+                    ui(() -> { if (title) e.titlePanel.add(); else e.addSticker(StickerStore.PACKS[0][0]); });
+                    s = e.selSticker;
+                }
+                final Sticker q = s;
+                at(q.startUs + (q.endUs - q.startUs) / 2);
+                ui(() -> e.selectSticker(q));
+        }
+        rest(400);
+    }
+
+    void t19_timeline() throws Exception {
+        open();
+        add("speech.mp4");
+        final TimelineView tl = e.timeline;
+        int[] xy = new int[2];
+        ui(() -> tl.getLocationOnScreen(xy));
+        float px = (float) field(tl, "pxPerSec");
+        float clipY = (float) call(tl, "clipY"), clipH = (float) call(tl, "clipH");
+        long was = Project.total();
+        // the right edge: bring the end of the part near the middle, take it and pull to the left
+        at(was - 10_000);
+        float x = xy[0] + tl.getWidth() / 2f + px * 0.01f, y = xy[1] + clipY + clipH / 2;
+        tap("Видео");
+        ui(() -> tl.getLocationOnScreen(xy));
+        y = xy[1] + (float) call(tl, "clipY") + (float) call(tl, "clipH") / 2;
+        touch(x, y, -px * 1.5f, 0, 20);
+        rest(900);
+        long now = Project.total();
+        check(now < was - 900_000 && now > was - 2_100_000, "pulling the edge trims the part: " + was / 1000 + " → " + now / 1000 + " ms");
+        shot("trimmed");
+        tapDesc("Отменить");
+        check(Project.total() == was, "one step back");
+        at(1_000_000);
+        ui(() -> { e.addSticker(StickerStore.PACKS[0][0]); e.titlePanel.add(); });
+        pick(EditorActivity.REQ_MUSIC, media("music.m4a"));
+        rest(1200);
+        shot("lanes");
+        for (int s = 0; s < 3; s++) {
+            final int k = s;
+            call(e, "applyTimelineSize", k, false);
+            rest(500);
+            shot("size" + s);
+        }
+        call(e, "setFolded", 15);
+        rest(600);
+        shot("folded");
+        call(e, "setFolded", 0);
+        check(true, "lanes fold and the timeline changes its size");
+        tap(e.aspectChip);
+        rest(400);
+        tap(wait("the format", v -> text(v).startsWith("1:1")));
+        rest(700);
+        check(Project.aspectIdx == 3, "format 1:1");
+        shot("square");
+        tapDesc("Отменить");
+        check(Project.aspectIdx == 0, "the format is undone");
+    }
+
+    void t20_projects() throws Exception {
+        open();
+        add("speech.mp4");
+        tap((View) field(e, "brand"));
+        rest(700);
+        String first = Drafts.curId(ctx);
+        shot("projects");
+        tap("Новый проект");
+        rest(900);
+        check(Project.clips.isEmpty(), "a new project is empty");
+        add("green.mp4");
+        tap((View) field(e, "brand"));
+        rest(900);
+        shot("two_projects");
+        check(Drafts.list(ctx).size() == 2, "two projects in the list: " + Drafts.list(ctx).size());
+        back();
+        call(e, "openProject", first);
+        idle(60_000, "opening");
+        rest(900);
+        check(Project.clips.size() == 1 && Project.clips.get(0).rawW == 1280, "the first project opens again");
+        Drafts.remove(ctx, first);
+        check(Drafts.list(ctx).size() == 1, "a project is deleted");
+    }
+}

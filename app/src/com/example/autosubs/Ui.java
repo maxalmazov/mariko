@@ -232,11 +232,12 @@ final class Ui {
 
     /** Подпись в одну строку по центру; длинная («Наложение») чуть уменьшается, а не обрезается. */
     static void fitLabel(TextView t, int minSp, int maxSp) {
-        t.setSingleLine();
         t.setGravity(Gravity.CENTER);
         if (android.os.Build.VERSION.SDK_INT >= 26) {
+            t.setMaxLines(1);   // не setSingleLine: с ней строка считается бесконечной и размер не подбирается
             t.setAutoSizeTextTypeUniformWithConfiguration(minSp, maxSp, 1, TypedValue.COMPLEX_UNIT_SP);
         } else {
+            t.setSingleLine();
             t.setEllipsize(android.text.TextUtils.TruncateAt.END);
         }
     }

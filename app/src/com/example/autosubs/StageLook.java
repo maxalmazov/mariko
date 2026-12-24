@@ -74,7 +74,9 @@ final class StageLook implements TextureView.SurfaceTextureListener {
         return true;
     }
 
-    @Override public void onSurfaceTextureUpdated(SurfaceTexture st) { }
+    @Override public void onSurfaceTextureUpdated(SurfaceTexture st) {
+        if (gl == null) e.player.clock.seenNs = System.nanoTime();   // с шейдером о кадрах сообщает он сам
+    }
 
     /** Подвижный кадр части или null. Без шейдера его не нарисовать: на таком телефоне в просмотре видна вся картинка. */
     private MovingFrame moving(Clip c) { return failed ? null : MovingFrame.of(c, Project.aspect()); }

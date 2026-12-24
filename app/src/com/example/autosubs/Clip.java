@@ -38,6 +38,8 @@ public class Clip {
     public Mask mask = new Mask();
     /** Стабилизация и слежение за лицом. */
     Framing framing = new Framing();
+    /** Декодер телефона не успевает за этой скоростью: просмотр берёт отдельные кадры. В проект не пишется. */
+    boolean tooFast;
     /** Готовый подвижный кадр, см. MovingFrame.of. */
     volatile MovingFrame moving;
 
@@ -107,7 +109,7 @@ public class Clip {
         n.hasAudio = hasAudio;
         n.thumb = thumb;
         n.setCrop(cropL, cropT, cropR, cropB);
-        n.speed = speed; n.curve = curve; n.curveSrcUs = curveSrcUs; n.curveSpanUs = curveSpanUs; n.filter = filter; n.filterPct = filterPct; n.adj = adj.clone(); n.mask = mask.copy(); n.framing = framing.copy(); n.fx = fx; n.transUs = transUs; n.volPct = volPct;
+        n.speed = speed; n.curve = curve; n.curveSrcUs = curveSrcUs; n.curveSpanUs = curveSpanUs; n.filter = filter; n.filterPct = filterPct; n.adj = adj.clone(); n.mask = mask.copy(); n.framing = framing.copy(); n.tooFast = tooFast; n.fx = fx; n.transUs = transUs; n.volPct = volPct;
         n.photo = photo; n.photoFill = photoFill; n.photoMotion = photoMotion; n.motionUs = motionUs; n.motionOffUs = motionOffUs;
         return n;
     }
@@ -154,6 +156,7 @@ public class Clip {
         long dur = Math.round((curve == null ? durationUs * (double) speed : srcSpanUs()) / ns);
         curve = null;
         curveSrcUs = curveSpanUs = 0;
+        if (speed != ns) tooFast = false;
         speed = ns;
         retime(was, dur);
     }
@@ -171,6 +174,7 @@ public class Clip {
         TimeMap was = map();
         long span = Math.max(1, srcSpanUs());
         curve = n;
+        tooFast = false;
         curveSrcUs = srcStartUs;
         curveSpanUs = span;
         retime(was, map().local(srcStartUs + span));

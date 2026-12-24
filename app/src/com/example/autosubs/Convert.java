@@ -46,13 +46,24 @@ final class Convert {
         return new File(dir, "v" + Integer.toHexString(u.toString().hashCode()) + ".mp4");
     }
 
+    /** Почему телефон не откроет готовый файл; null — откроет. */
+    private static String unreadable(Context c, File f) {
+        if (f.length() == 0) return "пустой файл";
+        try {
+            Media.probe(c, Uri.fromFile(f));
+            return null;
+        } catch (Throwable t) {
+            return String.valueOf(t.getMessage());
+        }
+    }
+
     private static final Pattern DUR = Pattern.compile("Duration: (\\d+):(\\d+):(\\d+(?:\\.\\d+)?)");
 
     static File convert(Context c, Uri u, Cancel cancel, SpeechEngine.ProgressCb cb) throws Exception {
         if (!available()) throw new Exception("конвертация доступна только на 64-битных телефонах");
         File out = outFile(c, u);
-        if (out.isFile() && out.length() > 0) return out;
-        String in = "file".equals(u.getScheme()) ? u.getPath() : FFmpegKitConfig.getSafParameterForRead(c, u);
+        if (out.isFile() && unreadable(c, out) == null) return out;
+        out.delete();
         File tmp = new File(out.getPath() + ".part.mp4");
         // не больше 1920 по длинной стороне, размеры чётные — так любой кодер примет кадр
         String scale = "scale='if(gte(iw,ih),min(1920,iw),-2)':'if(gte(iw,ih),-2,min(1920,ih))',format=yuv420p";
@@ -63,6 +74,8 @@ final class Convert {
         };
         for (String[] v : video) {
             cancel.check();
+            // ссылка FFmpegKit на файл одноразовая: каждой попытке нужна своя, иначе запасная всегда падает
+            String in = "file".equals(u.getScheme()) ? u.getPath() : FFmpegKitConfig.getSafParameterForRead(c, u);
             List<String> a = new ArrayList<>(Arrays.asList("-y", "-hide_banner", "-i", in, "-map", "0:v:0", "-map", "0:a:0?", "-vf", scale));
             a.addAll(Arrays.asList(v));
             a.addAll(Arrays.asList("-c:a", "aac", "-b:a", "192k", "-ac", "2", "-movflags", "+faststart", tmp.getAbsolutePath()));
@@ -93,12 +106,16 @@ final class Convert {
                     cancel.check();
                 }
             }
-            if (ReturnCode.isSuccess(s.getReturnCode()) && tmp.length() > 0) {
+            boolean done0 = ReturnCode.isSuccess(s.getReturnCode());
+            // кодер телефона может отчитаться об успехе и записать файл, который телефон не прочитает: тогда берём запасной
+            String bad = done0 ? unreadable(c, tmp) : null;
+            if (done0 && bad == null) {
                 if (!tmp.renameTo(out)) throw new Exception("не удалось сохранить результат");
                 return out;
             }
             String logs = s.getAllLogsAsString();
-            last = logs == null ? "" : logs.substring(Math.max(0, logs.length() - 300));
+            last = bad != null ? bad : logs == null ? "" : logs.substring(Math.max(0, logs.length() - 300));
+            PerfMon.event("FFmpeg, кодер " + enc + ": " + last);
             tmp.delete();
         }
         throw new Exception("FFmpeg не смог перевести файл. " + last.trim());

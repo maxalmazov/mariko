@@ -7,6 +7,9 @@ package com.arthenica.smartexception.java;
 public final class Exceptions {
     private Exceptions() {}
 
+    /** FFmpegKit вызывает его при загрузке: без этого метода не загрузится весь FFmpegKit. */
+    public static void registerRootPackage(String name) { }
+
     public static String getStackTraceString(Throwable t) {
         return android.util.Log.getStackTraceString(t);
     }

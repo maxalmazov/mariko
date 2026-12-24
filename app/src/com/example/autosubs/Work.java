@@ -35,13 +35,25 @@ public class Work extends Service {
         }
     }
 
+    /**
+     * Запуски, до которых служба ещё не дошла. Остановить её в это время нельзя: Android ждёт startForeground
+     * после каждого startForegroundService и иначе роняет приложение. Короткая работа успевает закончиться раньше.
+     */
+    private static int pending;
+    private static boolean stopLater;
+
     public static void start(Context c, String title) {
+        synchronized (Work.class) {
+            pending++;
+            stopLater = false;
+        }
         try {
             channel(c);
             Intent i = new Intent(c, Work.class).putExtra("title", title);
             if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i);
             else c.startService(i);
-        } catch (Throwable ignored) {
+        } catch (Throwable refused) {
+            synchronized (Work.class) { pending--; }
         }
     }
 
@@ -53,6 +65,12 @@ public class Work extends Service {
     }
 
     public static void stop(Context c) {
+        synchronized (Work.class) {
+            if (pending > 0) {
+                stopLater = true;   // остановится сама, как только покажет уведомление
+                return;
+            }
+        }
         try {
             c.stopService(new Intent(c, Work.class));
         } catch (Throwable ignored) {
@@ -68,6 +86,16 @@ public class Work extends Service {
             if (Build.VERSION.SDK_INT >= 29) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
             else startForeground(ID, n);
         } catch (Throwable ignored) {
+        }
+        boolean over;
+        synchronized (Work.class) {
+            if (pending > 0) pending--;
+            over = pending == 0 && stopLater;
+            if (over) stopLater = false;
+        }
+        if (over) {
+            stopForeground(true);
+            stopSelf();
         }
         return START_NOT_STICKY;
     }
