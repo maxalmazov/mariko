@@ -110,7 +110,13 @@ abstract class Device extends Instrumentation {
         return false;
     }
 
-    void must(long ms, String what, Callable<Boolean> c) { if (!until(ms, c)) throw new AssertionError("waited " + ms + " ms for: " + what); }
+    void must(long ms, String what, Callable<Boolean> c) { if (!until(ms, c)) {
+        if (ms >= 60_000) for (java.util.Map.Entry<Thread, StackTraceElement[]> t : Thread.getAllStackTraces().entrySet()) {
+            String s = java.util.Arrays.toString(t.getValue());
+            if (s.contains("autosubs") || s.contains("MediaCodec") || s.contains("ffmpeg")) say("      thread " + t.getKey().getName() + ": " + s);
+        }
+        throw new AssertionError("waited " + ms + " ms for: " + what);
+    } }
 
     /** Private methods and fields of the app. */
     Object call(Object o, String name, Object... args) {
