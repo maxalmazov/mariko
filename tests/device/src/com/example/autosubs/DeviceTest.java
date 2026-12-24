@@ -1166,6 +1166,12 @@ public class DeviceTest extends Device {
             check(seen("Не открылось"), "without FFmpeg the app explains that it cannot open ProRes");
             return;
         }
+        // the phone's own encoder, called the way the app calls it: its file and log go to the results
+        java.io.File raw = new java.io.File(out, "prores_h264.mp4");
+        com.arthenica.ffmpegkit.FFmpegSession fs = com.arthenica.ffmpegkit.FFmpegKit.executeWithArguments(new String[]{"-y", "-hide_banner", "-i",
+                com.arthenica.ffmpegkit.FFmpegKitConfig.getSafParameterForRead(ctx, media("prores.mov")), "-map", "0:v:0", "-map", "0:a:0?", "-vf", "format=yuv420p",
+                "-c:v", "h264_mediacodec", "-b:v", "8M", "-g", "60", "-c:a", "aac", "-movflags", "+faststart", raw.getPath()});
+        say("      h264_mediacodec: " + fs.getReturnCode() + ", " + raw.length() + " bytes\n" + fs.getAllLogsAsString());
         tap("Перевести в MP4");
         must(300_000, "conversion", () -> EditorActivity.runningJob == null && Project.clips.size() == 1);
         rest(1500);
