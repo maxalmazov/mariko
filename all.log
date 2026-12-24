@@ -1,0 +1,339 @@
+ok    the empty screen invites to pick a video
+ok    the tour goes to its end
+ok    all sections of the settings open
+ok    the guide tells about stabilization
+DONE t01_start: 4 ok, 0 bad
+ok    crop 1:1 gives 720x720
+ok    crop undone
+ok    filter Ярко
+ok    filter Сепия
+ok    filter Золотой час
+ok    filter Неон
+ok    style Комикс is seen in the preview: changed by 26, brightness 91
+ok    style Эскиз is seen in the preview: changed by 111, brightness 218
+ok    style Поп-арт is seen in the preview: changed by 23, brightness 99
+ok    style Неон-контур is seen in the preview: changed by 93, brightness 19
+ok    style Акварель is seen in the preview: changed by 17, brightness 127
+ok    style Масло is seen in the preview: changed by 9, brightness 112
+ok    style Глитч is seen in the preview: changed by 9, brightness 106
+ok    style Рельеф is seen in the preview: changed by 33, brightness 106
+ok    style Дуотон is seen in the preview: changed by 31, brightness 82
+ok    style Манга is seen in the preview: changed by 82, brightness 114
+      export comic: 191 s for 18.6 s of video; video/avc 1280x720 18600 ms; audio/mp4a-latm 18599 ms; 
+ok    comic: preview and finished video differ by 13.2 of 255 (320x180, 320x180)
+ok    colour correction: [40, 0, 0, 0, 0, 0, 80]
+ok    and the preview is brighter: 112 → 157
+ok    mask Прямоуг.
+ok    mask Эллипс
+ok    mask Граница
+      mask view 1024x576, picture RectF(172.88889, 237.0, 907.1111, 650.0)
+ok    the mask follows the finger: 0.5 → 0.6500454
+      export mask: 153 s for 18.6 s of video; video/avc 1280x720 18600 ms; audio/mp4a-latm 18599 ms; 
+ok    mask: preview and finished video differ by 14.5 of 255 (320x180, 320x180)
+DONE t05_picture: 24 ok, 0 bad
+ok    music is added
+ok    beats of 120 a minute: 14, every 0.5001220769230769 s
+ok    sound processing of a track
+      with music, attempt: pace 0.83, 17 of 19 looks agree, worst 11
+ok    with music: the line runs at 1.00 of real time
+ok    with music: picture and line agree in 19 of 23 looks, worst 16 source frames, 18 different pictures
+      export music: 187 s for 18.6 s of video; video/avc 1280x720 18600 ms; audio/mp4a-latm 18599 ms; 
+ok    the fade in is heard: -38 dB, then -15 dB
+ok    the music repeats: -15 dB
+ok    the sound check answers
+ok    recording is paused
+ok    the recorded voice is a track of 3077 ms
+DONE t09_sound: 10 ok, 0 bad
+ok    two videos at once
+ok    the 480p check plays
+DONE t13_check: 2 ok, 0 bad
+      skipped: the ARM translator of this emulator does not know the instructions FFmpeg uses
+DONE t21_track_arm: 0 ok, 0 bad
+ok    the keyboard is open
+ok    ordinary, a new subtitle: the whole field is above the keyboard: 851–983, visible 132 of 132, the keyboard from 1463
+ok    ordinary: TimelineView steps aside
+ok    ordinary: ControlsBar steps aside
+ok    ordinary: ToolTabs steps aside
+ok    ordinary: the preview stays, 149 dp
+ok    ordinary: there is «Готово»
+ok    adding is one step
+ok    typing replaces the sample: one
+ok    the cursor stays at the end while typing
+ok    the field has grown: 2 lines
+ok    ordinary, several lines: the whole field is above the keyboard: 851–1013, visible 162 of 162, the keyboard from 1463
+ok    typing is one step more: 2
+ok    the keyboard is closed
+ok    the lanes are back, the line is where it was
+ok    the panel and the selected subtitle are still there
+ok    the keyboard is open
+ok    ordinary, a tap on the field: the whole field is above the keyboard: 817–979, visible 162 of 162, the keyboard from 1463
+ok    the keyboard is closed
+ok    Back closes the keyboard only
+ok    and then the panel
+ok    the keyboard is open
+ok    ordinary, a title: the whole field is above the keyboard: 851–983, visible 132 of 132, the keyboard from 1463
+ok    a rebuilt panel keeps the cursor: 3
+ok    without a step
+ok    ordinary, a rebuilt panel: the whole field is above the keyboard: 851–983, visible 132 of 132, the keyboard from 1463
+ok    the keyboard is closed
+ok    the keyboard is open
+ok    all the text: the whole field is above the keyboard: 359–1281, visible 922 of 922, the keyboard from 1463
+ok    all the text: «Сохранить» is above the keyboard
+ok    the keyboard is open
+ok    the name of a style: the whole field is above the keyboard: 697–829, visible 132 of 132, the keyboard from 1463
+ok    the name of a style: «Сохранить» is above the keyboard
+ok    the keyboard is open
+ok    the code of a colour: the whole field is above the keyboard: 731–863, visible 132 of 132, the keyboard from 1463
+ok    the code of a colour: «Применить» is above the keyboard
+ok    the keyboard is open
+ok    the name of a project: the whole field is above the keyboard: 697–829, visible 132 of 132, the keyboard from 1463
+ok    the name of a project: «Сохранить» is above the keyboard
+ok    the keyboard is open
+ok    the address in the settings: the whole field is above the keyboard: 747–879, visible 132 of 132, the keyboard from 1463
+ok    the address in the settings: «Сохранить» is above the keyboard
+DONE t22_keyboard: 42 ok, 0 bad
+ok    without subtitles it offers to create them
+ok    every second phrase is closer, one step: [0:1.0@0.5,0.5/0*, 2000000:1.2@0.4166666666666667,0.477/0*, 4000000:1.0@0.5,0.5/0*]
+      the centre 0.4166666666666667, the face is at 0.4166666666666667
+ok    it looks at the face
+ok    the second run changes nothing
+      export auto_zoom: 76 s for 7.0 s of video; video/avc 1280x720 7000 ms; audio/mp4a-latm 6989 ms; 
+ok    a frame of the video at 1000 ms is taken in 132 ms
+ok    the usual size: the preview and the finished video differ by 1.1 of 255
+ok    a frame of the video at 2700 ms is taken in 238 ms
+ok    closer: the preview and the finished video differ by 1.3 of 255
+ok    one step back
+DONE t26_auto_zoom: 9 ok, 0 bad
+ok    360x640, font 1.0, gestural, empty: nothing is cut, broken or too small
+ok    360x640, font 1.0, gestural, overlay: nothing is cut, broken or too small
+ok    360x640, font 1.0, gestural, overlay: the video is 150 dp high
+ok    360x640, font 1.0, gestural, text: nothing is cut, broken or too small
+ok    360x640, font 1.0, gestural, text: the video is 150 dp high
+ok    360x640, font 1.0, gestural, stickers: nothing is cut, broken or too small
+ok    360x640, font 1.0, gestural, stickers: the video is 150 dp high
+ok    360x640, font 1.0, gestural, video: nothing is cut, broken or too small
+ok    360x640, font 1.0, gestural, video: the video is 150 dp high
+ok    360x640, font 1.0, gestural, captions: nothing is cut, broken or too small
+ok    360x640, font 1.0, gestural, captions: the video is 150 dp high
+ok    360x640, font 1.0, gestural, style: nothing is cut, broken or too small
+ok    360x640, font 1.0, gestural, style: the video is 150 dp high
+ok    360x640, font 1.0, gestural, sound: nothing is cut, broken or too small
+ok    360x640, font 1.0, gestural, sound: the video is 150 dp high
+ok    360x640, font 1.0, gestural, layers: nothing is cut, broken or too small
+ok    360x640, font 1.0, gestural, layers: the video is 150 dp high
+ok    360x640, font 1.0, gestural, filters: nothing is cut, broken or too small
+ok    360x640, font 1.0, gestural, filters: the video is 150 dp high
+ok    360x640, font 1.0, gestural, speed: nothing is cut, broken or too small
+ok    360x640, font 1.0, gestural, speed: the video is 150 dp high
+ok    360x640, font 1.0, gestural, zoom: nothing is cut, broken or too small
+ok    360x640, font 1.0, gestural, zoom: the video is 150 dp high
+ok    360x640, font 1.0, gestural, mask: nothing is cut, broken or too small
+ok    360x640, font 1.0, gestural, mask: the video is 150 dp high
+ok    360x640, font 1.0, gestural: the folding chosen by the user is the same
+ok    360x640, font 1.0, gestural, other actions: nothing is cut, broken or too small
+ok    360x640, font 1.0, gestural, view of the timeline: nothing is cut, broken or too small
+ok    360x640, font 1.0, gestural, main: nothing is cut, broken or too small
+ok    360x640, font 1.0, threebutton, empty: nothing is cut, broken or too small
+ok    360x640, font 1.0, threebutton, overlay: nothing is cut, broken or too small
+ok    360x640, font 1.0, threebutton, overlay: the video is 150 dp high
+ok    360x640, font 1.0, threebutton, text: nothing is cut, broken or too small
+ok    360x640, font 1.0, threebutton, text: the video is 150 dp high
+ok    360x640, font 1.0, threebutton, stickers: nothing is cut, broken or too small
+ok    360x640, font 1.0, threebutton, stickers: the video is 150 dp high
+ok    360x640, font 1.0, threebutton, video: nothing is cut, broken or too small
+ok    360x640, font 1.0, threebutton, video: the video is 150 dp high
+ok    360x640, font 1.0, threebutton, captions: nothing is cut, broken or too small
+ok    360x640, font 1.0, threebutton, captions: the video is 150 dp high
+ok    360x640, font 1.0, threebutton, style: nothing is cut, broken or too small
+ok    360x640, font 1.0, threebutton, style: the video is 150 dp high
+ok    360x640, font 1.0, threebutton, sound: nothing is cut, broken or too small
+ok    360x640, font 1.0, threebutton, sound: the video is 150 dp high
+ok    360x640, font 1.0, threebutton, layers: nothing is cut, broken or too small
+ok    360x640, font 1.0, threebutton, layers: the video is 150 dp high
+ok    360x640, font 1.0, threebutton, filters: nothing is cut, broken or too small
+ok    360x640, font 1.0, threebutton, filters: the video is 150 dp high
+ok    360x640, font 1.0, threebutton, speed: nothing is cut, broken or too small
+ok    360x640, font 1.0, threebutton, speed: the video is 150 dp high
+ok    360x640, font 1.0, threebutton, zoom: nothing is cut, broken or too small
+ok    360x640, font 1.0, threebutton, zoom: the video is 150 dp high
+ok    360x640, font 1.0, threebutton, mask: nothing is cut, broken or too small
+ok    360x640, font 1.0, threebutton, mask: the video is 150 dp high
+ok    360x640, font 1.0, threebutton: the folding chosen by the user is the same
+ok    360x640, font 1.0, threebutton, other actions: nothing is cut, broken or too small
+ok    360x640, font 1.0, threebutton, view of the timeline: nothing is cut, broken or too small
+ok    360x640, font 1.0, threebutton, main: nothing is cut, broken or too small
+ok    360x640, font 1.3, gestural, empty: nothing is cut, broken or too small
+ok    360x640, font 1.3, gestural, overlay: nothing is cut, broken or too small
+ok    360x640, font 1.3, gestural, overlay: the video is 150 dp high
+ok    360x640, font 1.3, gestural, text: nothing is cut, broken or too small
+ok    360x640, font 1.3, gestural, text: the video is 150 dp high
+ok    360x640, font 1.3, gestural, stickers: nothing is cut, broken or too small
+ok    360x640, font 1.3, gestural, stickers: the video is 150 dp high
+ok    360x640, font 1.3, gestural, video: nothing is cut, broken or too small
+ok    360x640, font 1.3, gestural, video: the video is 150 dp high
+ok    360x640, font 1.3, gestural, captions: nothing is cut, broken or too small
+ok    360x640, font 1.3, gestural, captions: the video is 150 dp high
+ok    360x640, font 1.3, gestural, style: nothing is cut, broken or too small
+ok    360x640, font 1.3, gestural, style: the video is 150 dp high
+ok    360x640, font 1.3, gestural, sound: nothing is cut, broken or too small
+ok    360x640, font 1.3, gestural, sound: the video is 150 dp high
+ok    360x640, font 1.3, gestural, layers: nothing is cut, broken or too small
+ok    360x640, font 1.3, gestural, layers: the video is 150 dp high
+ok    360x640, font 1.3, gestural, filters: nothing is cut, broken or too small
+ok    360x640, font 1.3, gestural, filters: the video is 150 dp high
+ok    360x640, font 1.3, gestural, speed: nothing is cut, broken or too small
+ok    360x640, font 1.3, gestural, speed: the video is 150 dp high
+ok    360x640, font 1.3, gestural, zoom: nothing is cut, broken or too small
+ok    360x640, font 1.3, gestural, zoom: the video is 150 dp high
+ok    360x640, font 1.3, gestural, mask: nothing is cut, broken or too small
+ok    360x640, font 1.3, gestural, mask: the video is 150 dp high
+ok    360x640, font 1.3, gestural: the folding chosen by the user is the same
+ok    360x640, font 1.3, gestural, other actions: nothing is cut, broken or too small
+ok    360x640, font 1.3, gestural, view of the timeline: nothing is cut, broken or too small
+ok    360x640, font 1.3, gestural, main: nothing is cut, broken or too small
+ok    360x640, font 1.3, threebutton, empty: nothing is cut, broken or too small
+ok    360x640, font 1.3, threebutton, overlay: nothing is cut, broken or too small
+ok    360x640, font 1.3, threebutton, overlay: the video is 150 dp high
+ok    360x640, font 1.3, threebutton, text: nothing is cut, broken or too small
+ok    360x640, font 1.3, threebutton, text: the video is 150 dp high
+ok    360x640, font 1.3, threebutton, stickers: nothing is cut, broken or too small
+ok    360x640, font 1.3, threebutton, stickers: the video is 150 dp high
+ok    360x640, font 1.3, threebutton, video: nothing is cut, broken or too small
+ok    360x640, font 1.3, threebutton, video: the video is 150 dp high
+ok    360x640, font 1.3, threebutton, captions: nothing is cut, broken or too small
+ok    360x640, font 1.3, threebutton, captions: the video is 150 dp high
+ok    360x640, font 1.3, threebutton, style: nothing is cut, broken or too small
+ok    360x640, font 1.3, threebutton, style: the video is 150 dp high
+ok    360x640, font 1.3, threebutton, sound: nothing is cut, broken or too small
+ok    360x640, font 1.3, threebutton, sound: the video is 150 dp high
+ok    360x640, font 1.3, threebutton, layers: nothing is cut, broken or too small
+ok    360x640, font 1.3, threebutton, layers: the video is 150 dp high
+ok    360x640, font 1.3, threebutton, filters: nothing is cut, broken or too small
+ok    360x640, font 1.3, threebutton, filters: the video is 150 dp high
+ok    360x640, font 1.3, threebutton, speed: nothing is cut, broken or too small
+ok    360x640, font 1.3, threebutton, speed: the video is 150 dp high
+ok    360x640, font 1.3, threebutton, zoom: nothing is cut, broken or too small
+ok    360x640, font 1.3, threebutton, zoom: the video is 150 dp high
+ok    360x640, font 1.3, threebutton, mask: nothing is cut, broken or too small
+ok    360x640, font 1.3, threebutton, mask: the video is 150 dp high
+ok    360x640, font 1.3, threebutton: the folding chosen by the user is the same
+ok    360x640, font 1.3, threebutton, other actions: nothing is cut, broken or too small
+ok    360x640, font 1.3, threebutton, view of the timeline: nothing is cut, broken or too small
+ok    360x640, font 1.3, threebutton, main: nothing is cut, broken or too small
+ok    412x915, font 1.0, gestural, empty: nothing is cut, broken or too small
+ok    412x915, font 1.0, gestural, overlay: nothing is cut, broken or too small
+ok    412x915, font 1.0, gestural, overlay: the video is 150 dp high
+ok    412x915, font 1.0, gestural, text: nothing is cut, broken or too small
+ok    412x915, font 1.0, gestural, text: the video is 150 dp high
+ok    412x915, font 1.0, gestural, stickers: nothing is cut, broken or too small
+ok    412x915, font 1.0, gestural, stickers: the video is 150 dp high
+ok    412x915, font 1.0, gestural, video: nothing is cut, broken or too small
+ok    412x915, font 1.0, gestural, video: the video is 150 dp high
+ok    412x915, font 1.0, gestural, captions: nothing is cut, broken or too small
+ok    412x915, font 1.0, gestural, captions: the video is 150 dp high
+ok    412x915, font 1.0, gestural, style: nothing is cut, broken or too small
+ok    412x915, font 1.0, gestural, style: the video is 150 dp high
+ok    412x915, font 1.0, gestural, sound: nothing is cut, broken or too small
+ok    412x915, font 1.0, gestural, sound: the video is 150 dp high
+ok    412x915, font 1.0, gestural, layers: nothing is cut, broken or too small
+ok    412x915, font 1.0, gestural, layers: the video is 150 dp high
+ok    412x915, font 1.0, gestural, filters: nothing is cut, broken or too small
+ok    412x915, font 1.0, gestural, filters: the video is 150 dp high
+ok    412x915, font 1.0, gestural, speed: nothing is cut, broken or too small
+ok    412x915, font 1.0, gestural, speed: the video is 150 dp high
+ok    412x915, font 1.0, gestural, zoom: nothing is cut, broken or too small
+ok    412x915, font 1.0, gestural, zoom: the video is 150 dp high
+ok    412x915, font 1.0, gestural, mask: nothing is cut, broken or too small
+ok    412x915, font 1.0, gestural, mask: the video is 150 dp high
+ok    412x915, font 1.0, gestural: the folding chosen by the user is the same
+ok    412x915, font 1.0, gestural, other actions: nothing is cut, broken or too small
+ok    412x915, font 1.0, gestural, view of the timeline: nothing is cut, broken or too small
+ok    412x915, font 1.0, gestural, main: nothing is cut, broken or too small
+ok    412x915, font 1.0, threebutton, empty: nothing is cut, broken or too small
+ok    412x915, font 1.0, threebutton, overlay: nothing is cut, broken or too small
+ok    412x915, font 1.0, threebutton, overlay: the video is 150 dp high
+ok    412x915, font 1.0, threebutton, text: nothing is cut, broken or too small
+ok    412x915, font 1.0, threebutton, text: the video is 150 dp high
+ok    412x915, font 1.0, threebutton, stickers: nothing is cut, broken or too small
+ok    412x915, font 1.0, threebutton, stickers: the video is 150 dp high
+ok    412x915, font 1.0, threebutton, video: nothing is cut, broken or too small
+ok    412x915, font 1.0, threebutton, video: the video is 150 dp high
+ok    412x915, font 1.0, threebutton, captions: nothing is cut, broken or too small
+ok    412x915, font 1.0, threebutton, captions: the video is 150 dp high
+ok    412x915, font 1.0, threebutton, style: nothing is cut, broken or too small
+ok    412x915, font 1.0, threebutton, style: the video is 150 dp high
+ok    412x915, font 1.0, threebutton, sound: nothing is cut, broken or too small
+ok    412x915, font 1.0, threebutton, sound: the video is 150 dp high
+ok    412x915, font 1.0, threebutton, layers: nothing is cut, broken or too small
+ok    412x915, font 1.0, threebutton, layers: the video is 150 dp high
+ok    412x915, font 1.0, threebutton, filters: nothing is cut, broken or too small
+ok    412x915, font 1.0, threebutton, filters: the video is 150 dp high
+ok    412x915, font 1.0, threebutton, speed: nothing is cut, broken or too small
+ok    412x915, font 1.0, threebutton, speed: the video is 150 dp high
+ok    412x915, font 1.0, threebutton, zoom: nothing is cut, broken or too small
+ok    412x915, font 1.0, threebutton, zoom: the video is 150 dp high
+ok    412x915, font 1.0, threebutton, mask: nothing is cut, broken or too small
+ok    412x915, font 1.0, threebutton, mask: the video is 150 dp high
+ok    412x915, font 1.0, threebutton: the folding chosen by the user is the same
+ok    412x915, font 1.0, threebutton, other actions: nothing is cut, broken or too small
+ok    412x915, font 1.0, threebutton, view of the timeline: nothing is cut, broken or too small
+ok    412x915, font 1.0, threebutton, main: nothing is cut, broken or too small
+ok    412x915, font 1.3, gestural, empty: nothing is cut, broken or too small
+ok    412x915, font 1.3, gestural, overlay: nothing is cut, broken or too small
+ok    412x915, font 1.3, gestural, overlay: the video is 150 dp high
+ok    412x915, font 1.3, gestural, text: nothing is cut, broken or too small
+ok    412x915, font 1.3, gestural, text: the video is 150 dp high
+ok    412x915, font 1.3, gestural, stickers: nothing is cut, broken or too small
+ok    412x915, font 1.3, gestural, stickers: the video is 150 dp high
+ok    412x915, font 1.3, gestural, video: nothing is cut, broken or too small
+ok    412x915, font 1.3, gestural, video: the video is 150 dp high
+ok    412x915, font 1.3, gestural, captions: nothing is cut, broken or too small
+ok    412x915, font 1.3, gestural, captions: the video is 150 dp high
+ok    412x915, font 1.3, gestural, style: nothing is cut, broken or too small
+ok    412x915, font 1.3, gestural, style: the video is 150 dp high
+ok    412x915, font 1.3, gestural, sound: nothing is cut, broken or too small
+ok    412x915, font 1.3, gestural, sound: the video is 150 dp high
+ok    412x915, font 1.3, gestural, layers: nothing is cut, broken or too small
+ok    412x915, font 1.3, gestural, layers: the video is 150 dp high
+ok    412x915, font 1.3, gestural, filters: nothing is cut, broken or too small
+ok    412x915, font 1.3, gestural, filters: the video is 150 dp high
+ok    412x915, font 1.3, gestural, speed: nothing is cut, broken or too small
+ok    412x915, font 1.3, gestural, speed: the video is 150 dp high
+ok    412x915, font 1.3, gestural, zoom: nothing is cut, broken or too small
+ok    412x915, font 1.3, gestural, zoom: the video is 150 dp high
+ok    412x915, font 1.3, gestural, mask: nothing is cut, broken or too small
+ok    412x915, font 1.3, gestural, mask: the video is 150 dp high
+ok    412x915, font 1.3, gestural: the folding chosen by the user is the same
+ok    412x915, font 1.3, gestural, other actions: nothing is cut, broken or too small
+ok    412x915, font 1.3, gestural, view of the timeline: nothing is cut, broken or too small
+ok    412x915, font 1.3, gestural, main: nothing is cut, broken or too small
+ok    412x915, font 1.3, threebutton, empty: nothing is cut, broken or too small
+ok    412x915, font 1.3, threebutton, overlay: nothing is cut, broken or too small
+ok    412x915, font 1.3, threebutton, overlay: the video is 150 dp high
+ok    412x915, font 1.3, threebutton, text: nothing is cut, broken or too small
+ok    412x915, font 1.3, threebutton, text: the video is 150 dp high
+ok    412x915, font 1.3, threebutton, stickers: nothing is cut, broken or too small
+ok    412x915, font 1.3, threebutton, stickers: the video is 150 dp high
+ok    412x915, font 1.3, threebutton, video: nothing is cut, broken or too small
+ok    412x915, font 1.3, threebutton, video: the video is 150 dp high
+ok    412x915, font 1.3, threebutton, captions: nothing is cut, broken or too small
+ok    412x915, font 1.3, threebutton, captions: the video is 150 dp high
+ok    412x915, font 1.3, threebutton, style: nothing is cut, broken or too small
+ok    412x915, font 1.3, threebutton, style: the video is 150 dp high
+ok    412x915, font 1.3, threebutton, sound: nothing is cut, broken or too small
+ok    412x915, font 1.3, threebutton, sound: the video is 150 dp high
+ok    412x915, font 1.3, threebutton, layers: nothing is cut, broken or too small
+ok    412x915, font 1.3, threebutton, layers: the video is 150 dp high
+ok    412x915, font 1.3, threebutton, filters: nothing is cut, broken or too small
+ok    412x915, font 1.3, threebutton, filters: the video is 150 dp high
+ok    412x915, font 1.3, threebutton, speed: nothing is cut, broken or too small
+ok    412x915, font 1.3, threebutton, speed: the video is 150 dp high
+ok    412x915, font 1.3, threebutton, zoom: nothing is cut, broken or too small
+ok    412x915, font 1.3, threebutton, zoom: the video is 150 dp high
+ok    412x915, font 1.3, threebutton, mask: nothing is cut, broken or too small
+ok    412x915, font 1.3, threebutton, mask: the video is 150 dp high
+ok    412x915, font 1.3, threebutton: the folding chosen by the user is the same
+ok    412x915, font 1.3, threebutton, other actions: nothing is cut, broken or too small
+ok    412x915, font 1.3, threebutton, view of the timeline: nothing is cut, broken or too small
+ok    412x915, font 1.3, threebutton, main: nothing is cut, broken or too small
+DONE t30_sizes: 232 ok, 0 bad

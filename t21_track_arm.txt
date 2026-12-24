@@ -1,0 +1,2 @@
+      skipped: the ARM translator of this emulator does not know the instructions FFmpeg uses
+DONE t21_track_arm: 0 ok, 0 bad

@@ -1,0 +1,13 @@
+ok    music is added
+ok    beats of 120 a minute: 14, every 0.5001220769230769 s
+ok    sound processing of a track
+      with music, attempt: pace 0.83, 17 of 19 looks agree, worst 11
+ok    with music: the line runs at 1.00 of real time
+ok    with music: picture and line agree in 19 of 23 looks, worst 16 source frames, 18 different pictures
+      export music: 187 s for 18.6 s of video; video/avc 1280x720 18600 ms; audio/mp4a-latm 18599 ms; 
+ok    the fade in is heard: -38 dB, then -15 dB
+ok    the music repeats: -15 dB
+ok    the sound check answers
+ok    recording is paused
+ok    the recorded voice is a track of 3077 ms
+DONE t09_sound: 10 ok, 0 bad
