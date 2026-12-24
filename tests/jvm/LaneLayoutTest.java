@@ -9,7 +9,7 @@ public class LaneLayoutTest {
 
     static LaneLayout lay(int mask, int... used) {
         LaneLayout l = new LaneLayout();
-        l.set(100, 1, 40, 22, mask, used, HINTS);
+        l.set(100, 1, 40, 22, mask, used, HINTS, false);
         return l;
     }
 
@@ -37,6 +37,9 @@ public class LaneLayoutTest {
         }
         check(!lay(15, 0, 0, 0, 0).folded(1) && lay(15, 0, 0, 0, 0).rows[1] == 1, "nothing to fold in an empty group");
         check(LaneLayout.toggle(LaneLayout.toggle(5, 1), 1) == 5 && LaneLayout.toggle(0, 3) == 8, "toggle");
+        LaneLayout t = new LaneLayout();
+        t.set(100, 1, 40, 22, 0b0111, new int[]{1, 2, 1, 1}, HINTS, true);
+        check(t.rows[0] == 0 && t.rows[1] == 0 && t.rows[2] == 0 && t.rows[3] == 1 && t.top[3] == 100 && t.at(110) == 3, "no room: folded groups take none");
         System.out.println("LaneLayoutTest ok: " + ok);
     }
 }

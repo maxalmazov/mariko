@@ -26,9 +26,8 @@ final class PanelRoom {
     }
 
     /** Какие группы дорожек свёрнуты: на маленьком экране с открытой панелью — все, кроме той, где выбранный объект. */
-    static int folded(int user, boolean small, boolean open, int selected, int unfolded) {
+    static int folded(int user, boolean small, boolean open, int selected) {
         if (!small || !open) return user;
-        int all = (1 << LaneLayout.COUNT) - 1, keep = unfolded | (selected < 0 ? 0 : 1 << selected);
-        return (user | all) & ~keep;
+        return (1 << LaneLayout.COUNT) - 1 & ~(selected < 0 ? 0 : 1 << selected);
     }
 }

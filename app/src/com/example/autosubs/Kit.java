@@ -56,7 +56,9 @@ final class Kit {
     private static void capsule(View v, Drawable bg, int h) {
         Context c = v.getContext();
         int in = Ui.dp(c, Math.max(0, TOUCH - h) / 2f);
+        int l = v.getPaddingLeft(), r = v.getPaddingRight();
         v.setBackground(in == 0 ? bg : new InsetDrawable(bg, 0, in, 0, in));
+        v.setPadding(l, 0, r, 0);   // фон с полями подменяет собственные отступы кнопки
         v.setMinimumHeight(Ui.dp(c, Math.max(TOUCH, h)));
         if (v instanceof TextView) ((TextView) v).setMinHeight(Ui.dp(c, Math.max(TOUCH, h)));
         states(v);
@@ -161,7 +163,8 @@ final class Kit {
                 face = Ui.icon(c, icon, 22, color);
                 addView(face);
             }
-            label = text == null ? null : Ui.text(c, text, LABEL, color, false);
+            // после дефиса переносить можно, внутри слова — никогда
+            label = text == null ? null : Ui.text(c, text.replace("-", "-\u200B"), LABEL, color, false);
             if (label != null) {
                 label.setGravity(Gravity.CENTER);
                 label.setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE);
@@ -186,7 +189,7 @@ final class Kit {
             if (label == null) return true;
             int w = width - getPaddingLeft() - getPaddingRight();
             TextPaint p = label.getPaint();
-            for (String s : label.getText().toString().split("(?<=-)| ")) if (p.measureText(s) > w) return false;
+            for (String s : label.getText().toString().split("[\u200B ]")) if (p.measureText(s) > w) return false;
             return w > 0 && new StaticLayout(label.getText(), p, w, Layout.Alignment.ALIGN_CENTER, 1, 0, true).getLineCount() <= 2;
         }
     }
@@ -268,7 +271,10 @@ final class Kit {
             TextView t = Ui.text(c, names[i], CHIP, i == on ? Ui.ON_ACCENT : Ui.TEXT, i == on);
             t.setGravity(Gravity.CENTER);
             t.setMaxLines(1);
-            if (i == on) t.setBackground(new InsetDrawable(Ui.round(c, Ui.ACCENT, 13), 0, p, 0, p));
+            if (i == on) {
+                t.setBackground(new InsetDrawable(Ui.round(c, Ui.ACCENT, 13), 0, p, 0, p));
+                t.setPadding(0, 0, 0, 0);
+            }
             t.setSelected(i == on);
             t.setOnClickListener(v -> cb.on(k));
             if (off != null && off[i]) t.setAlpha(0.4f);
@@ -412,7 +418,7 @@ final class Kit {
         t.setHint(hint);
         t.setBackground(Ui.round(c, Ui.SURFACE2, CARD));
         t.setPadding(Ui.dp(c, SIDE), Ui.dp(c, 10), Ui.dp(c, SIDE), Ui.dp(c, 10));
-        t.setMinHeight(Ui.dp(c, TOUCH));
+        t.setMinimumHeight(Ui.dp(c, TOUCH));   // не setMinHeight: число строк его отменяет
         return t;
     }
 

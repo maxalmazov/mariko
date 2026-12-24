@@ -19,14 +19,14 @@ final class LaneLayout {
 
     /**
      * mask — свёрнутые группы (бит на группу), used — сколько строк нужно каждой, empty — строка-подсказка у пустой группы,
-     * windowH и laneH — высота строки окошек и остальных.
+     * windowH и laneH — высота строки окошек и остальных, tight — свёрнутым группам нет места даже на тонкую строку.
      */
-    void set(float y, float dp, float windowH, float laneH, int mask, int[] used, boolean[] empty) {
+    void set(float y, float dp, float windowH, float laneH, int mask, int[] used, boolean[] empty, boolean tight) {
         this.dp = dp;
         for (int g = 0; g < COUNT; g++) {
             folded[g] = (mask >> g & 1) != 0 && used[g] > 0;
-            row[g] = folded[g] ? THIN * dp : g == WINDOWS ? windowH : laneH;
-            rows[g] = folded[g] ? 1 : used[g] > 0 ? Math.min(MAX_ROWS[g], used[g]) : empty[g] ? 1 : 0;
+            row[g] = folded[g] ? tight ? 0 : THIN * dp : g == WINDOWS ? windowH : laneH;
+            rows[g] = folded[g] ? tight ? 0 : 1 : used[g] > 0 ? Math.min(MAX_ROWS[g], used[g]) : empty[g] ? 1 : 0;
             top[g] = y;
             if (rows[g] > 0) y += rows[g] * (row[g] + GAP * dp) + GAP * dp;
         }

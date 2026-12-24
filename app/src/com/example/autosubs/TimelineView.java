@@ -182,13 +182,16 @@ public class TimelineView extends View {
     private int[] ovLane = {}, auLane = {}, stLane = {}, tiLane = {};
     /** Свёрнутые группы дорожек, бит на группу (см. LaneLayout). */
     private int foldMask;
-    /** Места мало: пустая дорожка звука с подсказкой тоже не показывается. */
+    /** На маленьком экране открыта панель: дорожки компактные, свёрнутые не видны вовсе, подсказок нет. */
     private boolean tight;
+    /** Видна дорожка субтитров. */
+    private boolean subs = true;
 
-    void setFolded(int mask, boolean noHints) {
-        if (mask == foldMask && noHints == tight) return;
+    void setFolded(int mask, boolean small, boolean cues) {
+        if (mask == foldMask && small == tight && cues == subs) return;
         foldMask = mask;
-        tight = noHints;
+        tight = small;
+        subs = cues;
         refreshLanes();
     }
 
@@ -198,7 +201,7 @@ public class TimelineView extends View {
         stLane = stickerLane(false);
         tiLane = stickerLane(true);
         int[] used = {maxOf(ovLane) + 1, maxOf(stLane) + 1, maxOf(tiLane) + 1, maxOf(auLane) + 1};
-        lay.set(subY() + subH() + 6 * dp, dp, ovH(), laneH(), foldMask, used, new boolean[]{false, false, false, !tight && !Project.clips.isEmpty()});
+        lay.set(subs ? subY() + subH() + 6 * dp : subY(), dp, ovH(), laneH(), foldMask, used, new boolean[]{false, false, false, !tight && !Project.clips.isEmpty()}, tight);
     }
 
     static int groupOf(Sticker st) { return TextTitle.is(st.key) ? LaneLayout.TITLES : LaneLayout.STICKERS; }
@@ -376,11 +379,12 @@ public class TimelineView extends View {
 
     float trackScale() { return trackScale; }
 
-    private float clipH() { return 52 * dp * trackScale; }
+    private float scale() { return tight ? Math.min(trackScale, 0.72f) : trackScale; }
+    private float clipH() { return 52 * dp * scale(); }
     private float subY() { return clipY() + clipH() + 6 * dp; }
-    private float subH() { return 28 * dp * Math.max(0.85f, trackScale); }
-    private float ovH() { return 40 * dp * trackScale; }
-    private float laneH() { return 22 * dp * Math.max(0.85f, trackScale); }
+    private float subH() { return 28 * dp * Math.max(0.85f, scale()); }
+    private float ovH() { return 40 * dp * scale(); }
+    private float laneH() { return 22 * dp * Math.max(0.85f, scale()); }
     @Override
     protected void onDraw(Canvas cv) {
         layoutLanes();
@@ -504,7 +508,7 @@ public class TimelineView extends View {
 
         // дорожка субтитров
         off = 0;
-        for (Clip c : dragKind == 1 ? new ArrayList<Clip>() : Project.clips) {
+        for (Clip c : dragKind == 1 || !subs ? new ArrayList<Clip>() : Project.clips) {
             for (Cue q : c.cues) {
                 float x0 = xOf(off + q.startUs), x1 = xOf(off + Math.min(q.endUs, c.durationUs));
                 if (x1 < 0 || x0 > w) continue;
@@ -522,9 +526,9 @@ public class TimelineView extends View {
             }
             off += c.durationUs;
         }
-        if ((showPauses || showFillers) && dragKind != 1) drawSpeechMarks(cv, w);
+        if (subs && (showPauses || showFillers) && dragKind != 1) drawSpeechMarks(cv, w);
         for (AudioItem a : Project.audios) {   // субтитры звуковых дорожек — на той же дорожке, другим цветом
-            if (!a.subs) continue;
+            if (!a.subs || !subs) continue;
             for (Cue q : a.cues) {
                 float x0 = xOf(a.startUs + q.startUs), x1 = xOf(a.startUs + q.endUs);
                 if (x1 < 0 || x0 > w) continue;
@@ -540,14 +544,14 @@ public class TimelineView extends View {
                 cv.restore();
             }
         }
-        if (active != null && dragKind != 1 && findActiveCtx()) {
+        if (subs && active != null && dragKind != 1 && findActiveCtx()) {
             float x0 = xOf(cueOff + active.startUs), x1 = xOf(cueOff + active.endUs);
             if (x1 > 0 && x0 < w) {
                 drawHandle(cv, x0 + dp, subY(), subY() + subH(), true);
                 drawHandle(cv, x1 - dp, subY(), subY() + subH(), false);
             }
         }
-        if (total > 0 && countCues() == 0 && dragKind != 1) {
+        if (subs && total > 0 && countCues() == 0 && dragKind != 1) {
             hint(cv, "Нет субтитров · создать", subY(), subH(), w);
         }
 
@@ -705,7 +709,7 @@ public class TimelineView extends View {
     /** Свёрнутые группы: тонкая строка с отрезками всех элементов, стрелка — «развернуть». */
     private void drawFolded(Canvas cv, int w, long total) {
         for (int g = 0; g < LaneLayout.COUNT; g++) {
-            if (!lay.folded(g)) continue;
+            if (!lay.folded(g) || lay.rows[g] == 0) continue;
             float y = lay.top[g], h = lay.row[g];
             p.setColor(0x14FFFFFF);
             r.set(0, y, w, y + h);
@@ -1003,7 +1007,7 @@ public class TimelineView extends View {
             cueEdge = 0;
             if (active == null || listener == null || !findActiveCtx()) return false;
             float x = e.getX(), y = e.getY();
-            if (y < subY() - 8 * dp || y > subY() + subH() + 8 * dp) return false;
+            if (!subs || y < subY() - 8 * dp || y > subY() + subH() + 8 * dp) return false;
             float x0 = xOf(cueOff + active.startUs), x1 = xOf(cueOff + active.endUs);
             boolean nearL = x >= x0 - 14 * dp && x <= x0 + 22 * dp;
             boolean nearR = x >= x1 - 22 * dp && x <= x1 + 14 * dp;
@@ -1045,7 +1049,7 @@ public class TimelineView extends View {
 
     private boolean activeCueAt(float x, float y) {
         if (active == null || !findActiveCtx()) return false;
-        if (y < subY() || y > subY() + subH()) return false;
+        if (!subs || y < subY() || y > subY() + subH()) return false;
         return x >= xOf(cueOff + active.startUs) && x <= xOf(cueOff + active.endUs);
     }
 
@@ -1229,7 +1233,7 @@ public class TimelineView extends View {
             else if (g == LaneLayout.AUDIO && maxOf(auLane) < 0 && !Project.clips.isEmpty()) listener.onEmptySoundTap();
             return;
         }
-        if (y >= subY() && y <= subY() + subH()) {
+        if (subs && y >= subY() && y <= subY() + subH()) {
             for (AudioItem a : Project.audios) {
                 if (!a.subs) continue;
                 for (Cue q : a.cues) {

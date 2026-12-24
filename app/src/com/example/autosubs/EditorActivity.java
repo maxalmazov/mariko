@@ -431,15 +431,17 @@ public class EditorActivity extends Activity implements Message.Host {
         l.setBackgroundColor(Ui.BG);
         ImageView logo = new ImageView(this);
         logo.setImageResource(R.drawable.ic_launcher);
-        l.addView(logo, new LinearLayout.LayoutParams(Ui.dp(this, 96), Ui.dp(this, 96)));
+        android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+        int side = Ui.dp(this, dm.heightPixels / dm.density < PanelRoom.SHORT ? 40 : 96);   // на маленьком экране место нужно кнопкам
+        l.addView(logo, new LinearLayout.LayoutParams(side, side));
         TextView brand = Ui.text(this, "Mariko", Kit.LOGO, Ui.TEXT, true);
         brand.setTypeface(Ui.brandFont());
         l.addView(brand, Ui.lp(this, -2, -2, 0, 10, 0, 0));
         TextView sub = Ui.text(this, "Субтитры по голосу, монтаж и музыка.\nВсё на телефоне, без интернета.", Kit.BODY, Ui.TEXT2, false);
         sub.setGravity(Gravity.CENTER);
         l.addView(sub, Ui.lp(this, -2, -2, 24, 8, 24, 0));
-        l.addView(Kit.primary(this, "Выбрать видео из галереи", v -> pickVideo()), Ui.lp(this, -2, -2, 0, 22, 0, 0));
-        l.addView(Kit.secondary(this, R.drawable.ic_photo, "Собрать из фото", v -> pickPhotos()), Ui.lp(this, -2, -2, 0, 10, 0, 0));
+        l.addView(Kit.primary(this, "Выбрать видео из галереи", v -> pickVideo()), Ui.lp(this, -2, -2, 0, side > Ui.dp(this, 40) ? 22 : 8, 0, 0));
+        l.addView(Kit.secondary(this, R.drawable.ic_photo, "Собрать из фото", v -> pickPhotos()), Ui.lp(this, -2, -2, 0, side > Ui.dp(this, 40) ? 10 : 2, 0, 0));
         return l;
     }
 

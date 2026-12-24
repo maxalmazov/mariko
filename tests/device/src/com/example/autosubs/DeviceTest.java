@@ -1961,7 +1961,7 @@ tapDesc("Экспорт видео");
             int[] at = new int[2];
             v.getLocationOnScreen(at);
             boolean strip = false;
-            for (Object p = v.getParent(); p instanceof View; p = ((View) p).getParent()) if (p instanceof android.widget.HorizontalScrollView) strip = true;
+            for (Object p = v.getParent(); p instanceof View; p = ((View) p).getParent()) if (p instanceof android.widget.HorizontalScrollView || p instanceof StageView) strip = true;
             String name = text(v).isEmpty() ? desc(v) : text(v);
             if (!strip && !name.isEmpty() && (at[0] < 0 || at[0] + v.getWidth() > W)) bad.append("\n        beyond the edge: ").append(name);
             if (v.isClickable() && !strip && !(v instanceof TimelineView) && v.getHeight() > 0) {
@@ -1969,6 +1969,7 @@ tapDesc("Экспорт видео");
                 boolean row = false;   // rows whose height is given by the spec: 46, 44 and the handle
                 for (Object q = p; q instanceof View; q = ((View) q).getParent()) if (q instanceof ControlsBar) row = true;
                 if (desc(v).startsWith("Готово, закрыть") || desc(v).equals("Назад") || desc(v).startsWith("Размер таймлайна")) row = true;
+                if (v instanceof android.widget.Switch && p instanceof View && ((View) p).isClickable()) row = true;   // the whole row is pressed
                 if (!row && (dp(v.getHeight()) < 47 || dp(v.getWidth()) < 44)) bad.append("\n        small: ").append(name).append(' ').append(Math.round(dp(v.getWidth()))).append('x').append(Math.round(dp(v.getHeight())));
             }
             if (!(v instanceof android.widget.TextView) || v instanceof EditText || text(v).trim().isEmpty() || "message".equals(v.getTag())) return;
@@ -1977,7 +1978,7 @@ tapDesc("Экспорт видео");
             boolean own = v.getParent() != null && v.getParent().getParent() instanceof Kit.Row;   // names of files and projects may be long
             for (int i = 0; i < l.getLineCount(); i++) {
                 if (l.getEllipsisCount(i) > 0 && !own) bad.append("\n        cut: ").append(name);
-                if (l.getLineWidth(i) > v.getWidth() - v.getPaddingLeft() - v.getPaddingRight() + 2) bad.append("\n        too wide: ").append(name);
+                if (l.getLineMax(i) > v.getWidth() - v.getPaddingLeft() - v.getPaddingRight() + 2) bad.append("\n        too wide: ").append(name);
                 int end = l.getLineEnd(i);
                 if (i + 1 < l.getLineCount() && end > 0 && end < l.getText().length() && Character.isLetter(l.getText().charAt(end - 1)) && Character.isLetter(l.getText().charAt(end))) bad.append("\n        broken word: ").append(name);
             }
@@ -1998,6 +1999,15 @@ tapDesc("Экспорт видео");
     private void theme(int i) {
         ctx.getSharedPreferences("ui", 0).edit().putInt("theme", i).commit();
         open();
+    }
+
+    /** The next start of the editor is empty and asks about nothing. */
+    private void fresh() {
+        ui(() -> {
+            Drafts.startNew(ctx);
+            Project.clearAll();
+            Project.cleared = false;
+        });
     }
 
     private void lines() {
@@ -2091,6 +2101,7 @@ tapDesc("Экспорт видео");
     }
 
     void t29_screens() throws Exception {
+        shell("settings put secure show_ime_with_hard_keyboard 1");
         open();
         add("speech.mp4", "shaky.mp4");
         lines();
@@ -2106,7 +2117,6 @@ tapDesc("Экспорт видео");
         tap("Оформление");
         screen("09-subtitle-style");
         tap("Текст и время");
-        shell("settings put secure show_ime_with_hard_keyboard 1");
         tap(fieldIn("cue"));
         keyboard(true);
         screen("08-subtitles-typing");
@@ -2131,9 +2141,8 @@ tapDesc("Экспорт видео");
         for (Object[] t : new Object[][]{{3, "forest"}, {5, "cream"}}) {
             ui(() -> e.finish());
             rest(1000);
+            fresh();
             theme((int) t[0]);
-            Project.clearAll();
-            Project.cleared = false;
             add("speech.mp4", "shaky.mp4");
             lines();
             at(1_000_000);
@@ -2155,8 +2164,7 @@ tapDesc("Экспорт видео");
                 shell("settings put system font_scale " + font);
                 shell("cmd overlay enable-exclusive --category com.android.internal.systemui.navbar." + nav);
                 rest(4000);
-                Project.clearAll();
-                Project.cleared = false;
+                fresh();
                 open();
                 whole(name + ", empty");
                 add("speech.mp4");
@@ -2171,6 +2179,7 @@ tapDesc("Экспорт видео");
                     rest(500);
                     whole(name + ", " + k);
                     float h = dp(e.stage.getHeight());
+                    if (h < 149) shot("low_" + k);
                     check(h >= 149, name + ", " + k + ": the video is " + Math.round(h) + " dp high");
                     if (k.equals("video") || k.equals("captions") || k.equals("sound")) shot(z[2] + "_" + font + "_" + nav + "_" + k);
                 }

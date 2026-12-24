@@ -19,8 +19,6 @@ final class TimelineOptions {
     private int size = 1;
     private ValueAnimator anim;
     private FrameLayout grip;
-    /** Развёрнутые касанием, пока открыта панель на маленьком экране. */
-    private int peek;
 
     TimelineOptions(EditorActivity e) { this.e = e; }
 
@@ -50,20 +48,16 @@ final class TimelineOptions {
 
     /** Нажали на свёрнутую группу. */
     void unfold(int g) {
-        int mask = prefs().getInt("tlFold", 0);
-        if ((mask >> g & 1) != 0) mask = LaneLayout.toggle(mask, g);
-        peek |= 1 << g;
-        setFolded(mask);
+        setFolded(prefs().getInt("tlFold", 0) & ~(1 << g));
     }
 
     /** Настройка пользователя и то, чему на маленьком экране сейчас нет места. */
     void fold() {
         boolean open = e.panel != null;
-        if (!open) peek = 0;
         android.util.DisplayMetrics d = e.getResources().getDisplayMetrics();
         boolean small = d.heightPixels / d.density < PanelRoom.SHORT;
         int sel = e.selAudio != null ? e.selAudio.video ? LaneLayout.WINDOWS : LaneLayout.AUDIO : e.selSticker != null ? TimelineView.groupOf(e.selSticker) : -1;
-        e.timeline.setFolded(PanelRoom.folded(prefs().getInt("tlFold", 0), small, open, sel, peek), small && open);
+        e.timeline.setFolded(PanelRoom.folded(prefs().getInt("tlFold", 0), small, open, sel), small && open, !small || !open || "captions".equals(e.panel) || "style".equals(e.panel));
     }
 
     // ---------------------------------------------------------------- размер
