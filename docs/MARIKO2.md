@@ -402,8 +402,10 @@ for Android; their projects are not migrated.
 - Tests: `TypingRoomTest`, `KeywordsTest`, `PreviewPlaybackTest`, `UndoRedoTest`, `DraftRoundTripTest`; on the emulator
   `t22_keyboard`, `t23_keyboard_small` (360 x 640 dp), `t24_keywords`.
 - **Cuts in the preview:** a jump inside the open file is a seek while playing. Before, `openClip` opened the file again. In four
-  emulators of each Android version "after the cut" passed in 1 of 8 runs with 4.9.24 and in 8 of 8 with 4.9.25.
+  emulators of each Android version "after the cut" passed in 1 of 8 runs with 4.9.24 and in 9 of 10 with 4.9.25.
 - A playback check that is too slow is compared with a bare `MediaPlayer` that plays the same pieces under the same load.
+  Open question: on Android 11 the preview at normal speed runs at 0.6-0.8 of real time on some emulators (picture and line agree),
+  while the bare player reaches 0.98. 4.9.24 does the same, in 3 of 4 runs against 2 of 4. The cause is not known.
 - Visual problems found on the way are listed in `docs/design-notes.md` and were left as they are.
 
 ## 4. Acceptance status

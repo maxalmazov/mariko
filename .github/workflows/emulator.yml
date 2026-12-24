@@ -3,8 +3,6 @@ name: Emulator
 # Builds the app, starts Android emulators and runs tests/device: every feature through the real screens, codecs,
 # player and graphics. Results (logs, screenshots, saved videos) are attached to the run. Publishes nothing.
 on:
-  push:
-    branches: ['keywords']
   workflow_dispatch:
     inputs:
       only:
@@ -132,7 +130,7 @@ jobs:
           retention-days: 14
 
       - name: Put logs and screenshots into a branch
-        if: always() && (inputs.branches || github.event_name == 'push')
+        if: always() && (inputs.branches)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
