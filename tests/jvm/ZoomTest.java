@@ -189,13 +189,6 @@ public class ZoomTest {
     }
 
     static void pick() {
-        MaskEdit p = new MaskEdit();
-        p.place(100, 100, 80, 40, 90);   // turned: its right side looks down
-        float[] u = ColorPick.inside(p, 100, 139);
-        check(u != null && near(u[0], 0.9875, 1e-4) && near(u[1], 0.5, 1e-4), "a turned window");
-        u = ColorPick.inside(p, 119, 100);
-        check(u != null && near(u[1], 0.025, 1e-4), "its top is on the right");
-        check(ColorPick.inside(p, 139, 100) == null && ColorPick.inside(p, 100, 141) == null, "beside it");
         int[] px = new int[400];
         Arrays.fill(px, 0xFF102030);
         px[10 * 20 + 10] = 0xFF102030 + 49 * 0x010000;

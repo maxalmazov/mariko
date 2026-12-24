@@ -58,8 +58,6 @@ import java.util.concurrent.Executors;
 
 public class EditorActivity extends Activity implements Message.Host {
     static final int REQ_VIDEO = 1, REQ_MUSIC = 2, REQ_SAVE_VIDEO = 3, REQ_SAVE_SRT = 4, REQ_FONT = 5, REQ_MODEL = 6, REQ_STICKER = 7, REQ_PERM = 8, REQ_IMPORT_SRT = 10, REQ_OVERLAY = 13, REQ_PHOTO = 14;
-    private static final String[] ASPECT_DESC = {"Авто (как первое видео)", "9:16 (Reels, TikTok, Shorts)",
-            "16:9 (YouTube, горизонтальное)", "1:1 (квадрат)", "4:5 (Instagram-пост)"};
 
     /** Признак уничтоженного экрана: фоновые задачи после этого ничего не делают с его интерфейсом. */
     private volatile boolean destroyed;
@@ -86,6 +84,12 @@ public class EditorActivity extends Activity implements Message.Host {
     /** Обработанный звук для просмотра. */
     SoundPrep soundPrep;
     private final SoundPanel soundPanel = new SoundPanel(this);
+    private final StageTouch touch = new StageTouch(this);
+    /** Части экрана, которые сейчас уступили место. */
+    final Aside aside = new Aside();
+    FocusMode focus;
+    SmallWindow small;
+    private View expand;
     final LookPanel lookPanel = new LookPanel(this);
     final MaskPanel maskPanel = new MaskPanel(this);
     final VideoPanel videoPanel = new VideoPanel(this);
@@ -205,39 +209,7 @@ public class EditorActivity extends Activity implements Message.Host {
         Kit.video(stageFrame);
         stage = new StageView(this);
         stage.ov.style = style;
-        stage.setCallback(new StageView.Callback() {
-            @Override public void onTap() { togglePlay(); }
-            @Override public void onSubtitleTap() {
-                player.pause();
-                updatePlayUi();
-                if (!"captions".equals(panel)) showPanel("captions");
-            }
-            @Override public void onStickerStart(Sticker st) {
-                Project.push();
-                updateUndoUi();
-            }
-            @Override public void onStickerTap(Sticker st) {
-                player.pause();
-                updatePlayUi();
-                selectSticker(st);
-            }
-            @Override public void onStickerChanged(Sticker st) {
-                if (!st.keys.isEmpty()) st.setKey(posUs - st.startUs);
-                timeline.invalidate();
-            }
-            @Override public void onStickerDragEnd(Sticker st) { timeline.invalidate(); }
-            @Override public void onTransformStart() {   // до первого изменения стиля пальцами
-                Project.beginGesture();
-                Project.gestureStep();
-                updateUndoUi();
-            }
-            @Override public void onTransforming() { }
-            @Override public void onDragEnd() {
-                endSettingsGesture();
-                style.save(EditorActivity.this);
-                if ("style".equals(panel)) stylePanel.render();
-            }
-        });
+        stage.setCallback(touch);
         stage.tv.setSurfaceTextureListener(stageLook);
         stageFrame.addView(stage, new FrameLayout.LayoutParams(-1, -1));
         soundNote = Kit.overVideo(this);
@@ -246,7 +218,10 @@ public class EditorActivity extends Activity implements Message.Host {
         FrameLayout.LayoutParams np = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
         np.topMargin = Ui.dp(this, 10);
         stageFrame.addView(soundNote, np);
-        emptyState = buildEmptyState();
+        expand = Kit.onVideo(this, R.drawable.ic_expand, "Развернуть видео, чтобы двигать слои", v -> focus.start(new ArrangeTool(this)));
+        expand.setVisibility(View.GONE);
+        stageFrame.addView(expand, new FrameLayout.LayoutParams(Ui.dp(this, Kit.TOUCH), Ui.dp(this, Kit.TOUCH), Gravity.BOTTOM | Gravity.RIGHT));
+        emptyState = EmptyState.build(this);
         stageFrame.addView(emptyState, new FrameLayout.LayoutParams(-1, -1));
         root.addView(stageFrame, Ui.lp(this, -1, 0, 10, 0, 10, 6));
         ((LinearLayout.LayoutParams) stageFrame.getLayoutParams()).weight = 1;
@@ -267,13 +242,13 @@ public class EditorActivity extends Activity implements Message.Host {
                 player.pause();
                 updatePlayUi();
                 setPos(offsetOf(c) + q.startUs + 1000, false);
-                if (!"captions".equals(panel)) showPanel("captions");
+                pickCue();
             }
             @Override public void onAudioCueTap(AudioItem a, Cue q) {
                 player.pause();
                 updatePlayUi();
                 setPos(a.startUs + q.startUs + 1000, false);
-                if (!"captions".equals(panel)) showPanel("captions");
+                pickCue();
             }
             @Override public void onAddClip() { pickVideo(); }
             @Override public void onSeekTap(long us) {
@@ -286,6 +261,7 @@ public class EditorActivity extends Activity implements Message.Host {
                 updatePlayUi();
                 setPos(us, false);
                 // выбор части видео открывает её инструменты (как дорожка звука, стикер или субтитр)
+                foldPanel(false);
                 if (!"video".equals(panel) && !partTool(panel)) showPanel("video");
             }
             @Override public void onEmptyCuesTap() { askRecognize(); }
@@ -318,10 +294,12 @@ public class EditorActivity extends Activity implements Message.Host {
                 updateUndoUi();
             }
             @Override public void onAudioSelect(AudioItem a) {
+                if (a != selAudio) soundPanel.reset();
                 selAudio = a;
                 selSticker = null;
                 timeline.setSelection(selAudio, selSticker);
                 forceTop = true;
+                foldPanel(false);
                 showPanel("sound");
             }
             @Override public void onAudioMoved(AudioItem a) {
@@ -330,7 +308,7 @@ public class EditorActivity extends Activity implements Message.Host {
                     updateStageStickers();
                 }
             }
-            @Override public void onOverlaySelect(AudioItem a) { selectOverlay(a); }
+            @Override public void onOverlaySelect(AudioItem a) { selectOverlay(a); foldPanel(false); }
             @Override public void onCueEdited(Cue q) {
                 if (q.wordStartUs != null) {
                     for (int i = 0; i < q.wordStartUs.length; i++) q.wordStartUs[i] = Math.max(q.startUs, Math.min(q.endUs - 1, q.wordStartUs[i]));
@@ -373,16 +351,14 @@ public class EditorActivity extends Activity implements Message.Host {
             }
             @Override public void onUnfold(int group) { timelineView.unfold(group); }
             @Override public void onEmptySoundTap() { switchTo("sound"); }
-            @Override public void onStickerSelect(Sticker st) { selectSticker(st); }
+            @Override public void onStickerSelect(Sticker st) { selectSticker(st); foldPanel(false); }
             @Override public void onStickerMoved(Sticker st) { updateStageStickers(); }
             @Override public boolean videoKeysEditable() { return "sound".equals(panel); }
-            @Override public Clip zoomClip() { return zoomPanel.opened() ? zoomPanel.clip() : null; }
-            @Override public void onZoomMoved() { zoomPanel.moved(); }
             @Override public void onItemDragEnd() {
                 Project.endGesture();
                 updateUndoUi();
                 scheduleAutosave();
-                if ("sound".equals(panel) || "stickers".equals(panel) || "overlay".equals(panel) || "text".equals(panel) || zoomPanel.opened()) showPanel(panel);
+                if ("sound".equals(panel) || "stickers".equals(panel) || "overlay".equals(panel) || "text".equals(panel)) showPanel(panel);
             }
             @Override public void onTrimEnd(Clip c, boolean left) {
                 Project.endGesture();
@@ -394,7 +370,7 @@ public class EditorActivity extends Activity implements Message.Host {
             }
         });
         View grip = timelineView.grip();
-        root.addView(grip, new LinearLayout.LayoutParams(-1, Ui.dp(this, 20)));
+        root.addView(grip, new LinearLayout.LayoutParams(-1, Ui.dp(this, TimelineOptions.GRIP)));
         FrameLayout lanes = new FrameLayout(this);
         lanes.addView(timeline, new FrameLayout.LayoutParams(-1, -2));
         root.addView(lanes, new LinearLayout.LayoutParams(-1, -2));
@@ -406,11 +382,13 @@ public class EditorActivity extends Activity implements Message.Host {
         bottom.setOrientation(LinearLayout.VERTICAL);
         bottom.setBackground(Kit.sheet(this));
         tabs = new ToolTabs(this, this::pickTab);
-        host = new PanelHost(this, topBar, controls, grip, timeline, tabs);
+        host = new PanelHost(this, topBar, controls, grip, tabs, timeline);
         bottom.addView(host, new LinearLayout.LayoutParams(-1, -2));
         bottom.addView(tabs, new LinearLayout.LayoutParams(-1, Ui.dp(this, ToolTabs.HEIGHT)));
         root.addView(bottom, new LinearLayout.LayoutParams(-1, -2));
-        typing = new TypingMode(this, root, controls, grip, lanes, tabs);
+        typing = new TypingMode(this, root, controls, grip, lanes, tabs, expand);
+        small = new SmallWindow(this, root, grip, lanes, bottom);
+        focus = new FocusMode(this, root, stageFrame, topBar, controls, grip, lanes, bottom, expand);
         // дорожек стало больше или меньше: панель под ними меряется заново
         timeline.addOnLayoutChangeListener((v, l, t, r, bot, ol, ot, or, ob) -> {
             if (bot - t != ob - ot) ui.post(host::relayout);
@@ -422,27 +400,6 @@ public class EditorActivity extends Activity implements Message.Host {
         player.refreshAudio();
         Project.onChange = this::scheduleAutosave;
         ui.post(this::offerRestore);
-    }
-
-    private View buildEmptyState() {
-        LinearLayout l = new LinearLayout(this);
-        l.setOrientation(LinearLayout.VERTICAL);
-        l.setGravity(Gravity.CENTER);
-        l.setBackgroundColor(Ui.BG);
-        ImageView logo = new ImageView(this);
-        logo.setImageResource(R.drawable.ic_launcher);
-        android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
-        boolean small = dm.heightPixels / dm.density < PanelRoom.SHORT;   // место нужно кнопкам, а знак есть и в верхней панели
-        if (!small || getResources().getConfiguration().fontScale < 1.15f) l.addView(logo, new LinearLayout.LayoutParams(Ui.dp(this, small ? 40 : 96), Ui.dp(this, small ? 40 : 96)));
-        TextView brand = Ui.text(this, "Mariko", Kit.LOGO, Ui.TEXT, true);
-        brand.setTypeface(Ui.brandFont());
-        l.addView(brand, Ui.lp(this, -2, -2, 0, 10, 0, 0));
-        TextView sub = Ui.text(this, "Субтитры по голосу, монтаж и музыка.\nВсё на телефоне, без интернета.", Kit.BODY, Ui.TEXT2, false);
-        sub.setGravity(Gravity.CENTER);
-        l.addView(sub, Ui.lp(this, -2, -2, 24, 8, 24, 0));
-        l.addView(Kit.primary(this, "Выбрать видео из галереи", v -> pickVideo()), Ui.lp(this, -2, -2, 0, small ? 8 : 22, 0, 0));
-        l.addView(Kit.secondary(this, R.drawable.ic_photo, "Собрать из фото", v -> pickPhotos()), Ui.lp(this, -2, -2, 0, small ? 2 : 10, 0, 0));
-        return l;
     }
 
     // ====================================================================================
@@ -632,7 +589,7 @@ public class EditorActivity extends Activity implements Message.Host {
         dlg.show();
     }
 
-    private final Runnable autosave = () -> Drafts.save(this, posUs);
+    private final Runnable autosave = () -> { if (touch.comparing()) scheduleAutosave(); else Drafts.save(this, posUs); };
 
     void scheduleAutosave() {
         ui.removeCallbacks(autosave);
@@ -677,6 +634,8 @@ public class EditorActivity extends Activity implements Message.Host {
 
     @Override protected void onPause() {
         super.onPause();
+        touch.stop();
+        Spotlight.release();
         Drafts.save(this, posUs);
         if (recorder != null && !recPaused) pauseRecording();
         player.pause();
@@ -802,9 +761,12 @@ public class EditorActivity extends Activity implements Message.Host {
         if (!fromPlayer) player.seekGlobal(posUs);
         syncActive(false);
         // линия перешла на другую часть — панель показывает её скорость и громкость
-        if (!fromPlayer && c != null && c != shownClip && ("video".equals(panel) || "filters".equals(panel) || partTool(panel) || ("mask".equals(panel) && !maskPanel.forWindow()))) showPanel(panel);
+        if (!fromPlayer && c != null && c != shownClip && ("video".equals(panel) || "filters".equals(panel) || partTool(panel))) showPanel(panel);
         if ("speed".equals(panel)) speedPanel.tick();
-        else if (zoomPanel.opened()) zoomPanel.tick();
+        if (focus.on()) {
+            focus.tick();
+            focus.tool().moved();
+        }
     }
 
     /** Видео под линией; если там фото — следующее видео: оно уже готовится под слоем с фото. */
@@ -860,11 +822,11 @@ public class EditorActivity extends Activity implements Message.Host {
     }
 
     void updateStageText() {
-        String t = (Project.burn() && activeCue != null) ? activeCue.text : "";
+        String t = Project.burn() && activeCue != null && (!focus.on() || focus.tool().subtitles()) ? activeCue.text : "";
         int word = -1;
         List<WordMark> marks = t.trim().isEmpty() ? Collections.emptyList() : activeCue.marks();
         if (!t.trim().isEmpty() && activeCue != null && activeCtx != null) word = activeCue.activeWord(posUs - activeCtx.off);
-        if (t.trim().isEmpty() && "style".equals(panel) && !Project.clips.isEmpty()) {
+        if (t.trim().isEmpty() && "style".equals(panel) && !Project.clips.isEmpty() && (!focus.on() || focus.tool().subtitles())) {
             t = "Пример субтитров";
             word = 1;
         }
@@ -893,7 +855,9 @@ public class EditorActivity extends Activity implements Message.Host {
         boolean p = player.isPlaying();
         controls.playing(p);
         // большая кнопка — только когда ничего не правят: она закрывала бы выбранное
-        stage.setPlayBadge(!p && !Project.clips.isEmpty() && panel == null && selAudio == null && selSticker == null);
+        stage.setPlayBadge(!p && !Project.clips.isEmpty() && panel == null && selAudio == null && selSticker == null && !focus.on());
+        aside.hide(Aside.ADJUST, panel == null || Project.clips.isEmpty() || recorder != null, expand);
+        focus.tick();
         stage.ov.still = !p;
         stage.ov.invalidate();
     }
@@ -935,24 +899,15 @@ public class EditorActivity extends Activity implements Message.Host {
         if ("video".equals(panel) || "filters".equals(panel) || partTool(panel)) showPanel(panel);
     }
 
-    void chooseAspect() {
-        int[] ic = new int[ASPECT_DESC.length];
-        java.util.Arrays.fill(ic, R.drawable.ic_crop);
-        Ui.sheet(this, "Формат кадра", ic, ASPECT_DESC, null, null, Project.aspectIdx, which -> {
-            if (which == Project.aspectIdx) return;
-            Project.push();
-            Project.aspectIdx = which;
-            onClipsChanged();
-        });
-    }
-
     TypingMode typing;
 
     private void hideKeyboard() { typing.close(); }
 
     @Override
     public void onBackPressed() {
-        if (typing.on()) hideKeyboard();
+        if (small.on()) small.close();
+        else if (focus.on()) focus.finish(focus.tool().undoes());
+        else if (typing.on()) hideKeyboard();
         else if (panel != null) closePanel();
         else super.onBackPressed();
     }
@@ -961,10 +916,11 @@ public class EditorActivity extends Activity implements Message.Host {
     // Нижняя область: инструменты и панели
     // ====================================================================================
     void showToolbar() {
+        small.close();
+        focus.finish(true);
+        leaving(null);
         panel = null;
-        stage.mask.show(null);
-        zoomPanel.show(false);
-        overlayPanel.stopPick();
+        aside.hide(Aside.ADJUST, false, tabs);
         captionPanel.close();
         typing.gone();
         host.clear();
@@ -984,7 +940,7 @@ public class EditorActivity extends Activity implements Message.Host {
         } else switchTo(key);
     }
 
-    private void switchTo(String key) {
+    void switchTo(String key) {
         if (recorder != null) stopRecording();
         if ("captions".equals(panel)) closePanelCleanup();
         forceTop = true;
@@ -1000,18 +956,19 @@ public class EditorActivity extends Activity implements Message.Host {
     /** Страница, из которой открыта эта, или null: к ней ведёт стрелка назад. */
     private String parentOf(String p) {
         if (partTool(p)) return "video";
-        if ("mask".equals(p)) return maskPanel.parent();
+        if ("style".equals(p)) return "captions";
         return "overlay".equals(p) || "text".equals(p) || "stickers".equals(p) ? "layers" : null;
     }
 
     private String tabOf(String p) {
         for (String q = p == null ? null : parentOf(p); q != null; q = parentOf(p)) p = q;
-        return "style".equals(p) ? "captions" : p;
+        return p;
     }
 
     /** Стрелка назад в заголовке панели. */
     void leaveTo(String parent) {
         hideKeyboard();
+        if (adjusting() && section(panel) != null) parent = section(panel).leave();
         forceTop = true;
         showPanel(parent);
     }
@@ -1031,15 +988,11 @@ public class EditorActivity extends Activity implements Message.Host {
     }
 
     /** Инструменты части видео, которые открываются из вкладки «Видео» и возвращаются в неё. */
-    private static boolean partTool(String p) { return "trim".equals(p) || "speed".equals(p) || "steady".equals(p) || "faces".equals(p) || "zoom".equals(p); }
+    private static boolean partTool(String p) { return "trim".equals(p) || "speed".equals(p) || "steady".equals(p) || "faces".equals(p); }
 
     void closePanel() {
-        if (partTool(panel)) {
-            showPanel("video");
-            return;
-        }
-        if ("mask".equals(panel)) {
-            showPanel(maskPanel.parent());
+        if (adjusting()) {   // галочка и «Назад» ведут туда же, куда стрелка
+            leaveTo(parentOf(panel));
             return;
         }
         if ("captions".equals(panel)) closePanelCleanup();
@@ -1048,45 +1001,73 @@ public class EditorActivity extends Activity implements Message.Host {
         home();
     }
 
+    /** Панель с плитками действий или null. */
+    SectionPanel section(String name) {
+        for (SectionPanel p : new SectionPanel[]{videoPanel, lookPanel, soundPanel, overlayPanel, stickerPanel, titlePanel}) if (p.name.equals(name)) return p;
+        return null;
+    }
+
+    /** Открыта настройка одного действия: ни плиток, ни вкладок. */
+    boolean adjusting() {
+        SectionPanel p = section(panel);
+        return p != null && p.section() != null || partTool(panel) || "style".equals(panel);
+    }
+
+    /** На таймлайне нужна дорожка только того, что правят. */
+    boolean alone() { return adjusting() || host != null && host.folded(); }
+
+    void foldPanel(boolean on) { host.fold(on); }
+
+    /** Уходят с панели: в следующий раз она откроется с плиток. */
+    private void leaving(String to) {
+        SectionPanel p = section(panel);
+        if (p != null && !panel.equals(to)) p.reset();
+    }
+
+    private void pickCue() {
+        foldPanel(false);
+        if (!"captions".equals(panel)) showPanel("captions");
+    }
+
     void showPanel(String name) {
         boolean fromTop = forceTop;
         forceTop = false;
+        leaving(name);
         panel = name;
         shownClip = clipAt(posUs);
-        stage.mask.show("mask".equals(name) ? maskPanel : null);
-        zoomPanel.show(zoomPanel.opened());
-        if (!"overlay".equals(name)) overlayPanel.stopPick();
         captionPanel.close();
         typing.rebuilding();
         String title;
         View content;
         switch (name) {
             case "video": title = "Видео"; content = videoPanel.build(); break;
-            case "captions": title = "Субтитры"; content = withSubTabs(captionPanel.build(), 0); break;
-            case "style": title = "Субтитры"; content = withSubTabs(stylePanel.build(), 1); break;
+            case "captions": title = "Субтитры"; content = withSubTabs(captionPanel.build()); break;
+            case "style": title = "Оформление"; content = stylePanel.build(); break;
             case "stickers": title = "Стикеры"; content = stickerPanel.build(); break;
             case "text": title = "Текст"; content = titlePanel.build(); break;
             case "layers": title = "Слои"; content = LayersPanel.build(this); break;
-            case "overlay": title = "Видео поверх"; content = overlayPanel.build(); break;
+            case "overlay": title = "Видео"; content = overlayPanel.build(); break;
             case "speed": title = "Скорость"; content = speedPanel.build(); break;
             case "steady": title = "Стабилизация"; content = motionPanel.steady(); break;
             case "faces": title = "Следить за лицом"; content = motionPanel.faces(); break;
-            case "zoom": title = "Приближение"; content = zoomPanel.build(); break;
-            case "mask": title = "Маска"; content = maskPanel.build(); break;
             case "filters": title = "Фильтры"; content = lookPanel.build(); break;
             default: title = "Звук"; content = soundPanel.build(); break;
         }
+        boolean adjust = adjusting();
+        SectionPanel sec = section(name);
+        if (sec != null && adjust) title = sec.title();
         tabs.select(tabOf(name));
+        aside.hide(Aside.ADJUST, adjust, tabs);
+        host.show(name, title, adjust && sec != null ? name : parentOf(name), content, fromTop, adjust);
         timelineView.fold();
-        host.show(name, title, parentOf(name), content, fromTop);
         updatePlayUi();
     }
 
     /** Субтитры: два раздела — «Текст» (что и когда сказано) и «Оформление» (как выглядит). */
-    private View withSubTabs(View content, int tab) {
+    private View withSubTabs(View content) {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        View seg = Kit.choice(this, null, new String[]{"Текст и время", "Оформление"}, tab, k -> showPanel(k == 0 ? "captions" : "style"));
+        View seg = Kit.choice(this, null, new String[]{"Текст и время", "Оформление"}, 0, k -> { if (k == 1) leaveTo("style"); });
         col.addView(seg, Ui.lp(this, -1, -2, 0, 0, 0, 10));
         col.addView(content);
         return col;
@@ -1178,6 +1159,20 @@ public class EditorActivity extends Activity implements Message.Host {
         Message.show(this, "Повторено");
     }
 
+    /** Правку на картинке закрыли: проект мог измениться целиком. */
+    void restored() {
+        player.refreshDucking();
+        styleChanged();
+        onClipsChanged();
+        if (panel != null) showPanel(panel);
+    }
+
+    /** Субтитр сдвинули пальцами. */
+    void styleMoved() {
+        style.save(this);
+        if ("style".equals(panel)) stylePanel.render();
+    }
+
     private void afterHistory() {
         onClipsChanged();   // здесь же player.setVolumes
         player.refreshDucking();
@@ -1185,7 +1180,7 @@ public class EditorActivity extends Activity implements Message.Host {
         syncActive(true);
         updateUndoUi();
         // открытая панель показывает значения из проекта — собираем её заново (вкладку «Видео» обновил onClipsChanged)
-        if ("text".equals(panel) || "overlay".equals(panel) || "sound".equals(panel) || "mask".equals(panel) || "stickers".equals(panel)) showPanel(panel);
+        if ("text".equals(panel) || "overlay".equals(panel) || "sound".equals(panel) || "stickers".equals(panel)) showPanel(panel);
         else if ("style".equals(panel)) stylePanel.render();
     }
 
@@ -1441,6 +1436,7 @@ public class EditorActivity extends Activity implements Message.Host {
     // ------------------------------------------------------------------ Стикеры
     void selectSticker(Sticker st) {
         if (st != null && TextTitle.is(st.key)) {   // текст в кадре — своя вкладка
+            if (st != selSticker) titlePanel.reset();
             selSticker = st;
             selAudio = null;
             forceTop = true;
@@ -1452,9 +1448,9 @@ public class EditorActivity extends Activity implements Message.Host {
         if (st != null && StickerStore.isOverlay(st.key)) {
             for (AudioItem a : Project.audios) if (a.id == StickerStore.overlayId(st.key)) { selectOverlay(a); return; }
         }
+        if (st != null && st != selSticker) stickerPanel.reset();
         selSticker = st;
         selAudio = null;
-        if (st != null) stickerPanel.reset();
         forceTop = true;
         timeline.setSelection(selAudio, selSticker);
         showPanel("stickers");
@@ -1464,8 +1460,9 @@ public class EditorActivity extends Activity implements Message.Host {
     void updateStageStickers() {
         Project.syncOverlays();
         List<Sticker> act = new ArrayList<>();
-        for (Sticker st : Project.stickers) if (posUs >= st.startUs && posUs < st.endUs) act.add(st);
-        stage.ov.setStickers(act, "stickers".equals(panel) || "overlay".equals(panel) || "text".equals(panel) ? selSticker : null);
+        FocusMode.Tool t = focus.tool();
+        for (Sticker st : Project.stickers) if (posUs >= st.startUs && posUs < st.endUs && (t == null || t.shows(st))) act.add(st);
+        stage.ov.setStickers(act, t != null ? t.selected() : "stickers".equals(panel) || "overlay".equals(panel) || "text".equals(panel) ? selSticker : null);
         stage.ov.setTime(posUs);
         stage.ov.invalidate();
         stage.mask.invalidate();
@@ -1479,6 +1476,7 @@ public class EditorActivity extends Activity implements Message.Host {
     }
 
     void selectOverlay(AudioItem a) {
+        if (a != selAudio) overlayPanel.reset();
         selAudio = a;
         selSticker = overlaySticker(a);
         forceTop = true;
@@ -1647,21 +1645,21 @@ public class EditorActivity extends Activity implements Message.Host {
     /** Выбор источника: галерея (фото и видео телефона) или файлы (любые форматы, в том числе MOV с iPhone, AVI, MKV). */
     private void pickSource(final boolean overlay) {
         if (!overlay) {
-            Ui.sheet(this, "Добавить", new int[]{R.drawable.ic_video, R.drawable.ic_photo, R.drawable.ic_folder},
+            small.menu("Добавить", new int[]{R.drawable.ic_video, R.drawable.ic_photo, R.drawable.ic_folder},
                     new String[]{"Видео", "Фото", "Файлы"},
                     new String[]{"Из галереи, в конец проекта", "Одно или несколько, после текущей части", "Любые форматы: MOV с iPhone, AVI, MKV, HEIC… Если файла нет в галерее — ищите здесь"},
-                    null, -1, k -> {
+                    k -> {
                         if (k == 0) openGallery(false);
                         else if (k == 1) pickPhotos();
                         else openFiles(false);
                     });
             return;
         }
-        Ui.sheet(this, "Видео для окошка",
+        small.menu("Видео для окошка",
                 new int[]{R.drawable.ic_video, R.drawable.ic_folder},
                 new String[]{"Галерея", "Файлы"},
                 new String[]{"Видео с телефона", "Любые форматы: MOV с iPhone, AVI, MKV, WMV… Если файла нет в галерее — ищите здесь"},
-                null, -1, k -> {
+                k -> {
                     if (k == 0) openGallery(overlay);
                     else openFiles(overlay);
                 });
@@ -1697,7 +1695,7 @@ public class EditorActivity extends Activity implements Message.Host {
         }
     }
 
-    private void pickPhotos() {
+    void pickPhotos() {
         Intent i;
         if (android.os.Build.VERSION.SDK_INT >= 33) {
             i = new Intent(android.provider.MediaStore.ACTION_PICK_IMAGES).setType("image/*")

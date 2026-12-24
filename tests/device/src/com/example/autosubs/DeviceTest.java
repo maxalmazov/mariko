@@ -71,7 +71,7 @@ public class DeviceTest extends Device {
     private void tab(String name) {
         ui(() -> { if (e.panel != null) call0("showToolbar"); });
         rest(200);
-        String layer = name.equals("Текст") ? "Текст" : name.equals("Стикеры") ? "Стикер" : name.equals("Наложение") ? "Видео поверх" : null;
+        String layer = name.equals("Текст") ? "Текст" : name.equals("Стикеры") ? "Стикер" : name.equals("Наложение") ? "Видео" : null;
         tapDesc(layer == null ? name : "Слои");
         if (layer == null) return;
         rest(300);
@@ -84,8 +84,31 @@ public class DeviceTest extends Device {
         x.invoke(e);
     }
 
+    /** The check mark, the arrow or a tap beside: back to the tiles of the panel. */
+    private void leave() {
+        if (get(() -> e.small.on())) back();
+        if (get(() -> e.focus.on())) done();
+        for (int i = 0; i < 3 && get(e::adjusting); i++) {
+            tapDesc("Назад");
+            rest(300);
+        }
+    }
+
+    /** The check mark of the focus mode. */
+    private void done() {
+        tap(wait("the check mark", x -> x.isClickable() && desc(x).equals("Готово")));
+        rest(600);
+        check(!get(() -> e.focus.on()) && get(e.timeline::isShown), "the check mark leads back to the editor");
+    }
+
+    /** What is open now, in the words of the table of actions. */
+    private Actions.Mode mode() {
+        return get(() -> e.small.on() ? Actions.Mode.SMALL : e.focus.on() ? Actions.Mode.FOCUS : e.adjusting() ? Actions.Mode.ADJUST : e.hasWindowFocus() ? Actions.Mode.NOW : Actions.Mode.WINDOW);
+    }
+
     /** Presses a tile of the open panel; what is not on it is under the three dots. */
     private void act(Act a) {
+        leave();
         String s = a == Act.TRANSITION && e.clipIndexAtPos() == 0 ? "Появление" : a.label;
         View v = tile(s);
         if (v == null) {
@@ -509,6 +532,9 @@ public class DeviceTest extends Device {
         rest(500);
         tap("0,5 с");
         check(Project.clips.get(1).trans == 3 && Project.clips.get(1).transUs == 500_000, "a transition is set");
+        check(get(() -> e.small.on()) && dp(e.stage.getHeight()) > 250, "the small window stays open below the video of " + Math.round(dp(e.stage.getHeight())) + " dp");
+        touchVideo();
+        check(!get(() -> e.small.on()) && !e.player.isPlaying(), "a tap beside closes it and does nothing else");
         act(Act.VOLUME);
         slide("Громкость", 40);
         check(Math.abs(Project.clips.get(1).volPct - 40) <= 6, "volume of the part: " + Project.clips.get(1).volPct);
@@ -586,8 +612,8 @@ public class DeviceTest extends Device {
         rest(1200);
         tap("1:1");
         shot("crop");
-        tap("Готово");
-        rest(900);
+        done();
+        rest(400);
         Clip c = Project.clips.get(0);
         check(Math.abs(c.effW() - c.effH()) <= 4, "crop 1:1 gives " + c.effW() + "x" + c.effH());
         shot("cropped");
@@ -638,8 +664,10 @@ public class DeviceTest extends Device {
         touch(box.centerX(), box.centerY(), box.width() * 0.15f, 0, 10);
         rest(700);
         check(Math.abs(c.mask.cx - cx - 0.15f) < 0.06f, "the mask follows the finger: " + cx + " → " + c.mask.cx);
+        tap("Край");
         slide("Мягкий край", 60);
         shot("mask_moved");
+        done();
         compare("mask", 1_000_000);
     }
 
@@ -758,6 +786,7 @@ public class DeviceTest extends Device {
         act(Act.SPEED);
         tap(SpeedPanel.name(2f));
         rest(600);
+        back();
         check(a.speed == 2f, "speed of the window");
         tapDesc("Отменить");
         rest(500);
@@ -775,6 +804,7 @@ public class DeviceTest extends Device {
         check(now.mask.kind == Mask.ELLIPSE, "a mask of the window");
         tap(Mask.NAMES[0]);
         rest(400);
+        done();
         at(500_000);
         ui(() -> e.togglePlay());
         rest(2500);
@@ -841,6 +871,12 @@ public class DeviceTest extends Device {
         check(changed(b, f, e.selSticker.cx, e.selSticker.cy) > 25, "the GIF as well: " + changed(b, f, e.selSticker.cx, e.selSticker.cy));
     }
 
+    private void touchVideo() {
+        android.graphics.RectF b = picture();
+        touch(b.centerX(), b.top + b.height() * 0.1f, 0, 0, 1);
+        rest(500);
+    }
+
     private android.graphics.RectF picture() {
         return get(() -> {
             float a = Project.aspect();
@@ -880,11 +916,13 @@ public class DeviceTest extends Device {
         double step = b.length > 3 ? (b[b.length - 1] - b[0]) / 1e6 / (b.length - 1) : 0;
         check(b.length >= 12 && Math.abs(step - 0.5) < 0.03, "beats of 120 a minute: " + b.length + ", every " + step + " s");
         shot("music");
+        act(Act.VOLUME);
         slide("Громкость дорожки", 50);
         act(Act.FX);
         shot("fx");
-        tap("Обработка звука дорожки");
+        tap("Готовый набор");
         tap("Больше баса");
+        back();
         check(a.fx == 3, "sound processing of a track");
         act(Act.FADES);
         shot("fades");
@@ -1327,12 +1365,16 @@ tapDesc("Экспорт видео");
                     rest(500);
                     must(120_000, a.label, () -> EditorActivity.runningJob == null);
                     rest(300);
-                    n++;
+                    Actions.Mode want = Actions.mode(k, a), got = mode();
+                    if (got != want) check(false, k + " → " + a.label + " opened as " + got + ", not as " + want);
+                    else n++;
                     shot(k + "_" + a);
                     close();
+                    leave();
                 } catch (Throwable t) {
                     check(false, k + " → " + a.label + ": " + t.getMessage());
                     close();
+                    try { leave(); } catch (Throwable ignored) { }
                 }
             }
             check(n == acts.size(), k + ": " + n + " of " + acts.size() + " actions work");
@@ -1429,12 +1471,20 @@ tapDesc("Экспорт видео");
         pick(EditorActivity.REQ_MUSIC, media("music.m4a"));
         rest(1200);
         shot("lanes");
+        int stage = Integer.MAX_VALUE, panel = 0;
+        check(e.panel != null, "a panel is open");
         for (int s = 0; s < 3; s++) {
             final int k = s;
             ui(() -> e.timelineView.apply(k, false));
-            rest(500);
+            rest(700);
             shot("size" + s);
+            int st = e.stage.getHeight(), pn = ((View) field(e, "host")).getHeight();
+            check(panel == 0 || pn == panel, "size " + s + ": the panel keeps its height, " + Math.round(dp(pn)) + " dp");
+            check(st < stage, "size " + s + ": the video gives way to the timeline, " + Math.round(dp(st)) + " dp");
+            stage = st;
+            panel = pn;
         }
+        ui(() -> e.timelineView.apply(1, false));
         ui(() -> e.timelineView.setFolded(15));
         rest(600);
         shot("folded");
@@ -1446,6 +1496,7 @@ tapDesc("Экспорт видео");
         rest(700);
         check(Project.aspectIdx == 3, "format 1:1");
         shot("square");
+        back();
         tapDesc("Отменить");
         check(Project.aspectIdx == 0, "the format is undone");
     }
@@ -1810,34 +1861,39 @@ tapDesc("Экспорт видео");
         int steps = Project.undoSteps();
         pinch(x, y, w * 0.25f, w * 0.4f, 12);
         rest(900);
-        check(c.zoomKeys.length == 1 && c.zoomKeys[0].zoom > 1.4 && c.zoomKeys[0].zoom < 1.8 && Project.undoSteps() == steps + 1, "a pinch is one point and one step: " + java.util.Arrays.toString(c.zoomKeys));
+        check(c.zoomKeys.length == 1 && c.zoomKeys[0].zoom > 1.4 && c.zoomKeys[0].zoom < 1.8, "a pinch is one point: " + java.util.Arrays.toString(c.zoomKeys));
         check(diff(whole, gray(preview(), 320)) > 3, "the preview is closer");
         shot("zoom_pinched");
         double cx = c.zoomKeys[0].cx;
         touch(x, y, w * 0.15f, 0, 10);
         rest(900);
-        check(c.zoomKeys.length == 1 && c.zoomKeys[0].cx < cx - 0.02 && Project.undoSteps() == steps + 2, "the picture follows the finger");
-        tapDesc("Отменить");
-        check(Math.abs(c.zoomKeys[0].cx - cx) < 1e-6, "one step back");
+        check(c.zoomKeys.length == 1 && c.zoomKeys[0].cx < cx - 0.02, "the picture follows the finger");
+        tapDesc("Закрыть без изменений");
+        rest(900);
+        check(c.zoomKeys.length == 0 && Project.undoSteps() == steps && !get(() -> e.focus.on()) && Math.abs(e.posUs - 1_000_000) < 1000, "closing brings everything back, without a step");
+        act(Act.ZOOM);
+        pinch(x, y, w * 0.25f, w * 0.4f, 12);
+        rest(900);
         at(3_000_000);
-        rest(500);
         slide("Приближение у линии", 0);
         rest(500);
         check(c.zoomKeys.length == 2 && c.zoomKeys[1].zoom == 1, "the slider sets a second point: " + java.util.Arrays.toString(c.zoomKeys));
         shot("zoom_points");
+        tap("Точки");
         tap("+0,1 с");
         rest(500);
         check(Math.abs(ZoomPoints.shown(c).get(1).local - 3_100_000) < 60_000, "the point is moved by a button");
-        // the point on the timeline
+        // the point on the strip of time
         at(3_100_000);
+        final TimeStrip ts = (TimeStrip) wait("the strip of time", v -> v instanceof TimeStrip);
         int[] t = new int[2];
-        ui(() -> e.timeline.getLocationOnScreen(t));
-        float ty = (float) call(e.timeline, "zoomY");
-        steps = Project.undoSteps();
-        touch(t[0] + e.timeline.getWidth() / 2f, t[1] + ty, 90, 0, 12);
+        ui(() -> ts.getLocationOnScreen(t));
+        touch(t[0] + get(() -> ts.x(3_100_000)), t[1] + ts.getHeight() / 2f, 90, 0, 12);
         rest(700);
-        check(ZoomPoints.shown(c).get(1).local > 3_200_000 && Project.undoSteps() == steps + 1, "the point is dragged on the timeline: " + ZoomPoints.shown(c).get(1).local);
-        shot("zoom_timeline");
+        check(ZoomPoints.shown(c).get(1).local > 3_200_000, "the point is dragged on the strip: " + ZoomPoints.shown(c).get(1).local);
+        shot("zoom_strip");
+        done();
+        check(Project.undoSteps() == steps + 1, "all of it is one step");
         Uri u = export("zoom");
         sameAs(u, 1_000_000, "zoomed");
         sameAs(u, 2_000_000, "on the way");
@@ -1866,10 +1922,18 @@ tapDesc("Экспорт видео");
         shot("zoom_split");
         tab("Видео");
         act(Act.ZOOM);
+        tap("Точки");
         tap("Убрать все точки");
         rest(500);
+        done();
         check(Project.clips.get(e.clipIndexAtPos()).zoomKeys.length == 0, "all points are removed");
-        back();
+    }
+
+    /** The main button: a chip above it has the same words. */
+    private View main(String s) {
+        View r = null;
+        for (View v : visible()) if (v.isClickable() && text(v).equals(s)) r = v;   // the last one is the lowest
+        return r;
     }
 
     void t26_auto_zoom() throws Exception {
@@ -1879,6 +1943,7 @@ tapDesc("Экспорт видео");
         at(500_000);
         tab("Видео");
         act(Act.ZOOM);
+        tap("Сделать автозум");
         check(seen("Для автозума нужны субтитры") && seen("Создать субтитры по речи"), "without subtitles it offers to create them");
         ui(() -> {
             for (long s : new long[]{0, 2_000_000, 4_000_000}) {
@@ -1889,11 +1954,13 @@ tapDesc("Экспорт видео");
             e.onClipsChanged();
         });
         rest(600);
+        tap("Автозум");
         tap("Часто");
         tap("Сразу");
-        int steps = Project.undoSteps();
         shot("auto");
         tap("Сделать автозум");
+        int steps = Project.undoSteps();
+        tap(main("Сделать автозум"));
         idle(120_000, "auto zoom");
         rest(800);
         check(c.zoomKeys.length == 3 && !c.zoomKeys[0].closer() && c.zoomKeys[1].closer() && !c.zoomKeys[2].closer() && Project.undoSteps() == steps + 1, "every second phrase is closer, one step: " + java.util.Arrays.toString(c.zoomKeys));
@@ -1901,11 +1968,13 @@ tapDesc("Экспорт видео");
         say("      the centre " + c.zoomKeys[1].cx + ", the face is at " + want);
         check(Math.abs(c.zoomKeys[1].cx - want) < 0.12, "it looks at the face");
         ZoomKey[] had = c.zoomKeys;
-        tap("Сделать автозум");
+        tap(main("Сделать автозум"));
         idle(120_000, "auto zoom again");
         check(c.zoomKeys == had && Project.undoSteps() == steps + 1, "the second run changes nothing");
         at(2_500_000);
         shot("auto_closer");
+        done();
+        check(Project.undoSteps() == steps + 1, "still one step");
         Uri u = export("auto_zoom");
         sameAs(u, 1_000_000, "the usual size");
         sameAs(u, 2_700_000, "closer");
@@ -1913,47 +1982,322 @@ tapDesc("Экспорт видео");
         check(c.zoomKeys.length == 0, "one step back");
     }
 
+    private void open9x16(int aspect) {
+        ui(() -> { Project.aspectIdx = aspect; e.onClipsChanged(); });
+        rest(700);
+    }
+
+    /** docs/design.md, 11.3: a window 11 % of the width of a vertical project, cropped and turned. */
     void t27_pick_colour() throws Exception {
         open();
         add("speech.mp4");
+        open9x16(1);
         at(500_000);
         pick(EditorActivity.REQ_OVERLAY, media("green.mp4"));
         must(20_000, "the window", () -> e.selAudio != null && e.selAudio.video);
         rest(1500);
         AudioItem a = e.selAudio;
         Sticker s = e.overlaySticker(a);
+        ui(() -> {
+            s.scale = 0.11f;
+            s.rot = 30;
+            a.cropL = 0.1f; a.cropT = 0.1f; a.cropR = 0.9f; a.cropB = 0.9f;
+            e.updateStageStickers();
+        });
+        long pos = e.posUs;
         act(Act.CHROMA);
         tap("Убрать фон");
         rest(1200);
+        shot("chroma");
         int steps = Project.undoSteps();
-        tap("Выбрать цвет на видео");
-        rest(3500);
-        shot("picking");
-        final View p = e.stage.pick;
-        MaskEdit m = new MaskEdit();
-        check(get(() -> e.stage.ov.windowPlace(StickerStore.overlayKey(a.id, 0), m)), "the window is on the screen");
+        tap("Взять цвет с видео");
+        final ColorPickView p = (ColorPickView) wait("the frame of the window", x -> x instanceof ColorPickView);
+        must(20_000, "its picture", () -> p.place() != null);
+        rest(600);
+        screen("25-chroma-pick");
+        whole("picking a colour");
+        int H = e.getResources().getDisplayMetrics().heightPixels, W = e.getResources().getDisplayMetrics().widthPixels;
+        check(p.getHeight() >= H * 0.6f && p.getWidth() == W && !get(e.timeline::isShown) && !get(e.controls::isShown), "the frame has the whole width and " + Math.round(100f * p.getHeight() / H) + " % of the height");
+        android.graphics.RectF b = get(p::place);
+        check(b.width() > W * 0.9f || b.height() > p.getHeight() * 0.9f, "it is as large as the screen allows: " + Math.round(dp(b.width())) + " dp wide");
         int[] o = new int[2];
         ui(() -> p.getLocationOnScreen(o));
-        float k0 = ((View) p.getParent()).getScaleX();   // the layer of the tools is scaled, not the tool
-        touch(o[0] + m.px * k0, o[1] + m.py * k0, -m.pw * 0.42f * k0, 0, 10);
-        rest(1200);
+        // the finger lies, the loupe is there
+        long t = SystemClock.uptimeMillis();
+        float x = o[0] + b.left + b.width() * 0.06f, y = o[1] + b.top + b.height() * 0.5f;
+        send(t, t, android.view.MotionEvent.ACTION_DOWN, x, y);
+        rest(500);
+        Bitmap f0 = getUiAutomation().takeScreenshot().copy(Bitmap.Config.ARGB_8888, false);
+        float[] at = new float[2];
+        ColorPick.loupe(x - o[0], y - o[1], ColorPickView.LOUPE * dpx(), ColorPickView.GAP * dpx(), p.getWidth(), p.getHeight(), at);
+        int in = f0.getPixel(Math.round(o[0] + at[0] + 20 * dpx()), Math.round(o[1] + at[1] + 20 * dpx()));
+        check(green(in), "the loupe shows the enlarged place: " + Integer.toHexString(in));
+        screen("26-chroma-pick-loupe");
+        send(t, SystemClock.uptimeMillis(), android.view.MotionEvent.ACTION_UP, x, y);
+        rest(700);
         int k = a.keyColor;
-        check(Math.abs(Color.red(k) - 20) < 40 && Math.abs(Color.green(k) - 200) < 40 && Math.abs(Color.blue(k) - 40) < 40 && Project.undoSteps() == steps + 1, "the background under the finger: " + Integer.toHexString(k));
-        check(p.getVisibility() == View.GONE, "picking is over");
-        shot("picked");
-        slide("Убрать отсвет с краёв", 30);
+        check(green(k), "the background under the finger: " + Integer.toHexString(k));
+        check(get(() -> e.focus.on()) && get(p::isShown), "lifting the finger does not finish");
+        // the red circle in the middle, with the picture enlarged by two fingers
+        pinch(o[0] + b.centerX(), o[1] + b.centerY(), W * 0.2f, W * 0.7f, 12);
+        rest(500);
+        check(e.focus.lens.z > 2.5f && find(v -> text(v).equals("1:1")) != null, "two fingers enlarge the frame: " + e.focus.lens.z);
+        whole("an enlarged frame");
+        touch(o[0] + b.centerX(), o[1] + b.centerY(), 0, 0, 1);
+        rest(600);
+        k = a.keyColor;
+        check(Color.red(k) > 150 && Color.green(k) < 90, "the same place of the file is under the finger: " + Integer.toHexString(k));
+        // the marker moves four times slower than the finger
+        float u0 = (float) field(p, "u");
+        touch(o[0] + b.centerX(), o[1] + b.centerY(), W * 0.2f, 0, 10);
+        rest(500);
+        float du = ((float) field(p, "u") - u0) * b.width() * e.focus.lens.z;
+        check(Math.abs(du - W * 0.05f) < W * 0.02f, "the marker follows by a quarter: " + Math.round(du) + " of " + Math.round(W * 0.2f));
+        tap("1:1");
+        rest(400);
+        check(!e.focus.lens.on(), "1:1 brings the usual size back");
+        touch(x, y, 0, 0, 1);
+        rest(500);
+        check(green(a.keyColor), "the background again: " + Integer.toHexString(a.keyColor));
+        final int got = a.keyColor;
+        tap("Порог");
+        rest(1500);
+        screen("27-chroma-result");
+        whole("the result");
+        check(!get(p::isShown) && e.focus.lens.z > 2, "the result is shown on the video, enlarged " + e.focus.lens.z + " times");
+        tap("Убрать оттенок");
+        slide("Убрать оттенок", 30);
         check(a.keySpill < 60, "the strength of the tint: " + a.keySpill);
+        done();
+        check(a.keyColor == got && Project.undoSteps() == steps + 1 && Math.abs(e.posUs - pos) < 1000 && "overlay".equals(e.panel) && e.selAudio == a, "one step, the same place, the same panel and window");
         Uri u = export("picked");
         Bitmap f = frame(u, 2_000_000, 1280);
-        int half = Math.round(s.scale * f.getWidth() / 2), edge = f.getPixel(Math.round(s.cx * f.getWidth()) - half + half / 8, Math.round(s.cy * f.getHeight()));
-        check(!(Color.green(edge) > 150 && Color.red(edge) < 90 && Color.blue(edge) < 90), "the background is gone in the finished video: " + Integer.toHexString(edge));
+        float ex = s.cx * f.getWidth(), ey = s.cy * f.getHeight(), half = s.scale * f.getWidth() / 2;
+        int edge = f.getPixel(Math.round(ex - half * 0.75f * (float) Math.cos(Math.toRadians(30))), Math.round(ey - half * 0.75f * (float) Math.sin(Math.toRadians(30))));
+        check(!green(edge), "the background is gone in the finished video: " + Integer.toHexString(edge));
+        tab("Наложение");
+        act(Act.CHROMA);
+        tap("Взять цвет с видео");
+        rest(1500);
+        tap("Синий");
+        check(a.keyColor == ChromaTool.BLUE, "a chip sets the colour");
+        back();
+        rest(700);
+        check(a.keyColor == got && Project.undoSteps() == steps + 1 && "overlay".equals(e.panel), "Back brings the old colour");
         tapDesc("Отменить");
-        tapDesc("Отменить");
-        check(a.keyColor == 0x00B140 && a.keySpill == 80, "undone");
-        tap("Выбрать цвет на видео");
+        check(a.keyColor == 0x00B140 && a.keySpill == 80, "one step undoes the tool");
+    }
+
+    private float dpx() { return e.getResources().getDisplayMetrics().density; }
+
+    private static boolean green(int k) { return Math.abs(Color.red(k) - 20) < 40 && Math.abs(Color.green(k) - 200) < 40 && Math.abs(Color.blue(k) - 40) < 40; }
+
+    /** docs/design.md, 11.5: the large video, from every tab and for three formats. */
+    void t31_arrange() throws Exception {
+        open();
+        add("speech.mp4");
+        lines();
+        at(1_000_000);
+        pick(EditorActivity.REQ_OVERLAY, media("green.mp4"));
+        must(20_000, "the window", () -> e.selAudio != null && e.selAudio.video);
+        rest(1200);
+        final Sticker w = e.overlaySticker(e.selAudio);
+        ui(() -> { w.scale = 0.11f; w.cx = 0.7f; w.cy = 0.7f; e.titlePanel.add(); });
+        final Sticker title = e.selSticker;
+        ui(() -> { title.cy = 0.25f; });
+        for (int[] z : new int[][]{{1, 9, 16}, {2, 16, 9}, {3, 1, 1}}) {
+            open9x16(z[0]);
+            String f = z[1] + ":" + z[2];
+            for (String k : ToolTabs.KEYS) {
+                ui(() -> { e.selSticker = null; e.selAudio = null; e.showPanel(k); e.updateStageStickers(); });
+                rest(500);
+                float open = picture().height();
+                String at = f + ", " + k;
+                tapDesc("Развернуть видео");
+                rest(700);
+                android.graphics.RectF b = picture();
+                // a wide picture is limited by the width of the screen, a high one has to grow
+                if (z[0] == 1) check(b.height() >= 1.8f * open, at + ": the video is " + String.format("%.1f", b.height() / open) + " times as high");
+                else check(b.width() >= e.getResources().getDisplayMetrics().widthPixels - 2, at + ": the video has the whole width");
+                check(e.stage.getHeight() >= e.getResources().getDisplayMetrics().heightPixels * 0.6f && e.panel.equals(k), at + ": at least 60 % of the screen");
+                back();
+                rest(500);
+                check(!get(() -> e.focus.on()) && k.equals(e.panel) && Math.abs(picture().height() - open) < 3, at + ": Back returns to the same panel");
+                tapDesc("Свернуть панель");
+                rest(600);
+                float folded = picture().height();
+                if (z[0] == 1) check(folded >= 1.8f * open, at + ": with a folded panel " + String.format("%.1f", folded / open) + " times as high");
+                check(folded >= open && get(((View) field(e, "tabs"))::isShown), at + ": the tabs stay");
+                tapDesc("Развернуть панель");
+                rest(500);
+                check(Math.abs(picture().height() - open) < 3, at + ": and back");
+            }
+        }
+        open9x16(1);
+        // a tap on the video: the panel opens folded; on the timeline: at its normal height
+        ui(() -> { e.selSticker = null; e.selAudio = null; call0("showToolbar"); e.updateStageStickers(); });
+        rest(500);
+        android.graphics.RectF b = picture();
+        touch(b.left + b.width() * title.cx, b.top + b.height() * title.cy, 0, 0, 1);
+        rest(800);
+        final PanelHost host = (PanelHost) field(e, "host");
+        check(e.selSticker == title && "text".equals(e.panel) && get(host::folded), "a title touched on the video opens a folded panel");
+        screen("33-panel-folded");
+        whole("a folded panel");
+        // a drag on the main screen: nothing moves its place, the rest fades
+        b = picture();
+        int h0 = e.stage.getHeight();
+        float cy = title.cy;
+        long t = SystemClock.uptimeMillis();
+        float x = b.left + b.width() * title.cx, y = b.top + b.height() * title.cy;
+        send(t, t, android.view.MotionEvent.ACTION_DOWN, x, y);
+        for (int i = 1; i < 12; i++) { rest(16); send(t, SystemClock.uptimeMillis(), android.view.MotionEvent.ACTION_MOVE, x, y + b.height() * 0.1f * i / 11); }
         rest(400);
-        tap("Не выбирать");
-        check(p.getVisibility() == View.GONE && a.keyColor == 0x00B140, "nothing is picked");
+        check(get(e.controls::getAlpha) < 0.15f && e.stage.getHeight() == h0 && picture().equals(b), "during a drag the rest fades and nothing moves its place");
+        send(t, SystemClock.uptimeMillis(), android.view.MotionEvent.ACTION_UP, x, y + b.height() * 0.1f);
+        rest(600);
+        check(get(e.controls::getAlpha) > 0.95f && Math.abs(title.cy - cy - 0.1f) < 0.03f, "and comes back; the title moved: " + cy + " → " + title.cy);
+        // a small window: chosen by a tap, then moved, enlarged and turned beside it
+        tapDesc("Развернуть видео");
+        rest(800);
+        b = picture();
+        touch(b.left + b.width() * w.cx, b.top + b.height() * w.cy, 0, 0, 1);
+        rest(500);
+        check(e.stage.ov.selSticker == w && seen("Видео"), "a tap chooses the window");
+        screen("32-arrange");
+        whole("arranging");
+        int steps = Project.undoSteps();
+        float wx = w.cx, wy = w.cy, ws = w.scale;
+        touch(b.left + b.width() * 0.3f, b.top + b.height() * 0.45f, -b.width() * 0.2f, -b.height() * 0.1f, 12);
+        rest(500);
+        check(Math.abs(w.cx - wx + 0.2f) < 0.04f && Math.abs(w.cy - wy + 0.1f) < 0.04f && Project.undoSteps() == steps + 1, "a drag beside it moves it, one step: " + w.cx + ", " + w.cy);
+        pinch(b.left + b.width() * 0.4f, b.top + b.height() * 0.85f, b.width() * 0.2f, b.width() * 0.4f, 12);
+        rest(500);
+        check(w.scale > ws * 1.7f && w.scale < ws * 2.3f && Project.undoSteps() == steps + 2, "two fingers beside it change its size: " + ws + " → " + w.scale);
+        tapDesc("Отменить");
+        rest(300);
+        check(Math.abs(w.scale - ws) < 0.001f && get(() -> e.focus.on()), "undo is one gesture, the mode stays open");
+        // subtitles are moved here too
+        check(!e.stage.ov.textSel, "subtitles are not chosen yet");
+        float px = e.style.posXPct, py = e.style.posPct;
+        touch(b.left + b.width() * px / 100, b.top + b.height() * py / 100, 0, 0, 1);
+        rest(400);
+        check(e.stage.ov.textSel && seen("Субтитры"), "a tap chooses the subtitles");
+        touch(b.left + b.width() * px / 100, b.top + b.height() * py / 100, 0, -b.height() * 0.15f, 12);
+        rest(400);
+        check(Math.abs(e.style.posPct - py + 15) < 5, "and a drag moves them: " + py + " → " + e.style.posPct);
+        // nothing chosen: two fingers enlarge the view, the project stays
+        touch(b.left + b.width() * 0.5f, b.top + b.height() * 0.97f, 0, 0, 1);
+        rest(300);
+        steps = Project.undoSteps();
+        pinch(b.centerX(), b.centerY(), b.width() * 0.2f, b.width() * 0.5f, 12);
+        rest(400);
+        check(e.focus.lens.on() && Project.undoSteps() == steps, "without a chosen object two fingers enlarge the view: " + e.focus.lens.z);
+        done();
+        check("text".equals(e.panel) && e.selSticker == title && !e.focus.lens.on(), "the same panel with the same title");
+        // the place in the finished video is the place in the picture
+        ui(() -> { w.cx = 0.3f; w.cy = 0.6f; w.scale = 0.3f; w.rot = 0; e.updateStageStickers(); });
+        Uri u = export("arranged");
+        Bitmap g = frame(u, 1_500_000, 1280);
+        int mid = g.getPixel(Math.round(0.3f * g.getWidth()), Math.round(0.6f * g.getHeight()));
+        check(Color.red(mid) > 150 && Color.green(mid) < 110, "the window stands at the same place in the finished video: " + Integer.toHexString(mid));
+    }
+
+    /** docs/design.md, 11.1: sliders, comparing, and what fades while one is held. */
+    void t32_adjust() throws Exception {
+        open();
+        add("speech.mp4", "shaky.mp4");
+        at(1_000_000);
+        tab("Видео");
+        float open = picture().height();
+        act(Act.SPEED);
+        rest(400);
+        screen("05-speed");
+        check(!get(((View) field(e, "tabs"))::isShown) && find(x -> x instanceof Kit.Tile) == null && picture().height() >= open, "one tool: no tabs, no tiles, a larger video");
+        whole("speed");
+        act(Act.ADJUST);
+        slide("Яркость", 80);
+        rest(700);
+        final Clip c = Project.clips.get(0);
+        int[] adj = c.adj.clone();
+        Gray with = gray(preview(), 320);
+        // hold the slider
+        android.widget.SeekBar bar = (android.widget.SeekBar) wait("the slider", x -> x instanceof android.widget.SeekBar && "Яркость".contentEquals(x.getContentDescription()));
+        int[] at = new int[2];
+        ui(() -> { bar.requestRectangleOnScreen(new android.graphics.Rect(0, 0, bar.getWidth(), bar.getHeight()), true); });
+        rest(300);
+        ui(() -> bar.getLocationOnScreen(at));
+        int h0 = e.stage.getHeight(), top = at[1];
+        long t = SystemClock.uptimeMillis();
+        float x = at[0] + bar.getWidth() * 0.8f, y = at[1] + bar.getHeight() / 2f;
+        send(t, t, android.view.MotionEvent.ACTION_DOWN, x, y);
+        for (int i = 1; i < 8; i++) { rest(16); send(t, SystemClock.uptimeMillis(), android.view.MotionEvent.ACTION_MOVE, x - i * 8, y); }
+        rest(500);
+        ui(() -> bar.getLocationOnScreen(at));
+        check(get(e.controls::getAlpha) < 0.15f && get(((View) bar.getParent())::getAlpha) == 1 && e.stage.getHeight() == h0 && at[1] == top, "a held slider: the rest fades, nothing moves");
+        screen("30-slider-held");
+        send(t, SystemClock.uptimeMillis(), android.view.MotionEvent.ACTION_UP, x - 56, y);
+        rest(500);
+        check(get(e.controls::getAlpha) > 0.95f, "and comes back");
+        ui(() -> { System.arraycopy(adj, 0, c.adj, 0, adj.length); e.lookChanged(); });
+        rest(700);
+        // compare
+        android.graphics.RectF b = picture();
+        t = SystemClock.uptimeMillis();
+        send(t, t, android.view.MotionEvent.ACTION_DOWN, b.centerX(), b.centerY());
+        rest(1300);
+        Gray without = gray(preview(), 320);
+        check(lum(with) > lum(without) + 8, "a finger on the video shows it without the correction: " + Math.round(lum(with)) + " → " + Math.round(lum(without)));
+        send(t, SystemClock.uptimeMillis(), android.view.MotionEvent.ACTION_UP, b.centerX(), b.centerY());
+        rest(900);
+        check(java.util.Arrays.equals(c.adj, adj) && Math.abs(lum(gray(preview(), 320)) - lum(with)) < 4 && !e.player.isPlaying(), "and with it again");
+        tapDesc("Назад");
+        rest(400);
+        check("video".equals(e.panel) && !e.adjusting(), "the arrow leads back to the tiles");
+        act(Act.FRAME);
+        rest(1200);
+        screen("29-frame");
+        whole("the frame");
+        done();
+        act(Act.MASK);
+        tap(Mask.NAMES[2]);
+        rest(600);
+        screen("06-mask");
+        for (String p : new String[]{"Форма", "Край", "Место", "Поворот", "Размер"}) {
+            tap(p);
+            whole("mask, " + p);
+        }
+        int steps = Project.undoSteps();
+        done();
+        check(c.mask.kind == Mask.ELLIPSE && Project.undoSteps() < steps, "the mask is one step");
+        steps = Project.undoSteps();
+        act(Act.MASK);
+        tap(Mask.NAMES[0]);
+        rest(400);
+        back();
+        rest(600);
+        check(c.mask.kind == Mask.ELLIPSE && Project.undoSteps() == steps, "Back brings the mask back");
+        act(Act.MASK);
+        done();
+        check(Project.undoSteps() == steps, "nothing changed: no step");
+        act(Act.ZOOM);
+        rest(400);
+        screen("28-zoom");
+        for (String p : new String[]{"Приближение", "Точки", "Автозум", "Сделать автозум"}) {
+            tap(p);
+            whole("zoom, " + p);
+        }
+        done();
+        tap(e.controls.format);
+        rest(500);
+        screen("31-small-window");
+        whole("a small window");
+        int H = e.getResources().getDisplayMetrics().heightPixels;
+        check(((View) field(e.small, "box")).getHeight() <= H * 0.4f + 1, "at most 40 % of the screen");
+        tap("9:16");
+        check(Project.aspectIdx == 1 && get(() -> e.small.on()), "the choice is seen at once, the window stays");
+        back();
+        check(!get(() -> e.small.on()) && "video".equals(e.panel), "Back closes the window only");
     }
 
     // ---------------------------------------------------------------- the design (docs/design.md)
@@ -1974,7 +2318,7 @@ tapDesc("Экспорт видео");
                 Object p = v.getParent();
                 boolean row = false;   // rows whose height is given by the spec: 46, 44 and the handle
                 for (Object q = p; q instanceof View; q = ((View) q).getParent()) if (q instanceof ControlsBar) row = true;
-                if (desc(v).startsWith("Готово, закрыть") || desc(v).equals("Назад") || desc(v).startsWith("Размер таймлайна")) row = true;
+                if (desc(v).startsWith("Готово, закрыть") || desc(v).equals("Назад") || desc(v).endsWith("вернуть панель") || desc(v).startsWith("Размер таймлайна")) row = true;
                 if (v instanceof android.widget.Switch && p instanceof View && ((View) p).isClickable()) row = true;   // the whole row is pressed
                 if (!row && (dp(v.getHeight()) < 47 || dp(v.getWidth()) < 44)) bad.append("\n        small: ").append(name).append(' ').append(Math.round(dp(v.getWidth()))).append('x').append(Math.round(dp(v.getHeight())));
             }
@@ -2051,7 +2395,7 @@ tapDesc("Экспорт видео");
         rest(400);
         check(e.panel == null && get(badge::isShown), "a second tap closes the panel");
         // layers: pages inside
-        for (String[] p : new String[][]{{"Видео поверх", "overlay"}, {"Текст", "text"}, {"Стикер", "stickers"}}) {
+        for (String[] p : new String[][]{{"Видео", "overlay"}, {"Текст", "text"}, {"Стикер", "stickers"}}) {
             tapDesc("Слои");
             rest(300);
             tap(tile(p[0]));
@@ -2122,7 +2466,7 @@ tapDesc("Экспорт видео");
         screen("07-subtitles");
         tap("Оформление");
         screen("09-subtitle-style");
-        tap("Текст и время");
+        tapDesc("Назад");
         tap(fieldIn("cue"));
         keyboard(true);
         screen("08-subtitles-typing");
@@ -2180,7 +2524,7 @@ tapDesc("Экспорт видео");
                 ui(() -> { e.addSticker(StickerStore.PACKS[0][0]); e.titlePanel.add(); });
                 rest(600);
                 int fold = ctx.getSharedPreferences("ui", 0).getInt("tlFold", 0);
-                for (String k : new String[]{"overlay", "text", "stickers", "video", "captions", "style", "sound", "layers", "filters", "speed", "zoom", "mask"}) {
+                for (String k : new String[]{"overlay", "text", "stickers", "video", "captions", "style", "sound", "layers", "filters", "speed"}) {
                     ui(() -> e.showPanel(k));
                     rest(500);
                     whole(name + ", " + k);
@@ -2189,6 +2533,22 @@ tapDesc("Экспорт видео");
                     check(h >= 149, name + ", " + k + ": the video is " + Math.round(h) + " dp high");
                     if (k.equals("video") || k.equals("captions") || k.equals("sound")) shot(z[2] + "_" + font + "_" + nav + "_" + k);
                 }
+                float dm = e.getResources().getDisplayMetrics().heightPixels;
+                ui(() -> { e.selSticker = null; e.selAudio = null; e.showPanel("video"); });
+                for (Act a : new Act[]{Act.MASK, Act.ZOOM, Act.FRAME}) {
+                    act(a);
+                    rest(500);
+                    if (a == Act.MASK) tap(Mask.NAMES[2]);
+                    whole(name + ", " + a);
+                    if (a != Act.ZOOM || e.stage.getHeight() < dm * 0.6f) shot(z[2] + "_" + font + "_" + nav + "_" + a);
+                    // three system buttons take 72 dp of the smallest screen
+                    check(e.stage.getHeight() >= dm * 0.6f - 1, name + ", " + a + ": the picture has " + Math.round(100 * e.stage.getHeight() / dm) + " % of the height");
+                    leave();
+                }
+                tapDesc("Развернуть видео");
+                rest(500);
+                whole(name + ", arranging");
+                leave();
                 check(ctx.getSharedPreferences("ui", 0).getInt("tlFold", 0) == fold, name + ": the folding chosen by the user is the same");
                 ui(() -> e.showPanel("video"));
                 rest(300);

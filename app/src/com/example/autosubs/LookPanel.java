@@ -15,20 +15,51 @@ import android.widget.TextView;
 import java.util.ArrayList;
 import java.util.List;
 
+import static com.example.autosubs.Actions.Act;
+
 /** Вид картинки: фильтры, стилизации и коррекция цвета — у частей видео (вкладка «Фильтры») и у окошек. */
-final class LookPanel {
-    private final EditorActivity e;
-    /** Вкладка «Фильтры»: 0 цвет, 1 стилизация, 2 коррекция. */
+final class LookPanel extends SectionPanel {
+    /** Вкладка «Фильтры»: 0 цвет, 1 стилизация; коррекция и сила фильтра — в режиме настройки. */
     private int tab = 0;
     private boolean all = false;
     static final String[] ADJ_NAMES = {"Яркость", "Контраст", "Насыщенность", "Температура", "Оттенок", "Светлые участки", "Тени"};
 
-    LookPanel(EditorActivity e) { this.e = e; }
+    /** Панель, из которой открыли коррекцию. */
+    private String from = "filters";
 
-    /** Открыть вкладку сразу на коррекции или на фильтрах. */
-    void open(boolean adjust) {
-        tab = adjust ? 2 : tab == 2 ? 0 : tab;
-        e.showPanel("filters");
+    LookPanel(EditorActivity e) { super(e, "filters"); }
+
+    @Override boolean can(Act a) {
+        Clip c = e.clipAt(e.posUs);
+        return c != null && (a == Act.ADJUST || a == Act.FILTERS && c.filter != 0);
+    }
+
+    @Override public void run(Act a) { }
+
+    @Override String title() { return section() == Act.FILTERS ? "Сила фильтра" : super.title(); }
+
+    void adjust(Act a, String from) {
+        this.from = from;
+        adjust(a);
+    }
+
+    @Override String leave() {
+        super.leave();
+        return from;
+    }
+
+    @Override Runnable without() {
+        final Clip c = e.clipAt(e.posUs);
+        if (c == null || section() == null) return null;
+        if (section() == Act.ADJUST) {
+            final int[] was = c.adj;
+            if (!c.hasAdj()) return null;
+            c.adj = new int[was.length];
+            return () -> c.adj = was;
+        }
+        final int f = c.filter;
+        c.filter = 0;
+        return () -> c.filter = f;
     }
 
     // ---------------------------------------------------------------- части
@@ -40,12 +71,25 @@ final class LookPanel {
             col.addView(Ui.text(e, "Сначала добавьте видео.", Kit.BODY, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 6, 0, 8));
             return col;
         }
-        col.addView(Kit.choice(e, null, new String[]{"Цвет", "Стилизация", "Коррекция"}, tab, k -> { tab = k; e.showPanel("filters"); }));
+        if (section() == null) col.addView(Kit.choice(e, null, new String[]{"Цвет", "Стилизация", "Коррекция"}, tab, k -> {
+            if (k == 2) adjust(Act.ADJUST, name);
+            else {
+                tab = k;
+                e.showPanel(name);
+            }
+        }));
         if (Project.clips.size() > 1) {
-            col.addView(Ui.switchRow(e, "Для всех частей", tab == 2 ? "Коррекция применяется ко всему видео" : "Фильтр применяется ко всему видео", all,
+            col.addView(Ui.switchRow(e, "Для всех частей", section() == Act.ADJUST ? "Коррекция применяется ко всему видео" : "Фильтр применяется ко всему видео", all,
                     v -> { all = v; e.showPanel("filters"); }), Ui.lp(e, -1, -2, 0, 8, 0, 0));
         }
-        if (tab == 2) {
+        if (section() == Act.FILTERS) {
+            strength(col, () -> c.filterPct, v -> {
+                for (Clip o : targets(c)) if (o.filter == c.filter) o.filterPct = v;
+                e.lookChanged();
+            });
+            return col;
+        }
+        if (section() == Act.ADJUST) {
             adjust(col, () -> c.adj, (k, v) -> { for (Clip o : targets(c)) o.adj[k] = v; }, "filters");
             return col;
         }
@@ -57,16 +101,15 @@ final class LookPanel {
         }
         col.addView(Ui.hscroll(e, row));
         if (c.filter != 0) {
-            col.addView(e.projectSlider("Сила фильтра", 0, 100, "%", () -> c.filterPct, v -> {
-                for (Clip o : targets(c)) if (o.filter == c.filter) o.filterPct = v;
-                e.lookChanged();
-            }), Ui.lp(e, -1, -2, 0, 6, 0, 0));
+            col.addView(Kit.openRow(e, R.drawable.ic_filter, "Сила фильтра", c.filterPct + "%", v -> adjust(Act.FILTERS, name)), Ui.lp(e, -1, -2, 0, 10, 0, 0));
         }
         if (tab == 1) {
             col.addView(Ui.text(e, "Стили рисует сам телефон (не нейросеть): без интернета, но на слабых телефонах экспорт медленнее.", Kit.CAPTION, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 6, 0, 0));
         }
         return col;
     }
+
+    private void strength(LinearLayout col, java.util.function.IntSupplier get, Ui.IntCb set) { col.addView(e.projectSlider("Сила фильтра", 0, 100, "%", get, set), Ui.lp(e, -1, -2, 0, 4, 0, 4)); }
 
     private List<Clip> targets(Clip c) {
         if (all) return Project.clips;
@@ -91,6 +134,12 @@ final class LookPanel {
     // ---------------------------------------------------------------- окошки
     void windowFilters(LinearLayout col, final AudioItem a) {
         final int tw = Ui.dp(e, 64);
+        if (a.filter != 0) {
+            strength(col, () -> a.filterPct, v -> {
+                a.filterPct = v;
+                e.updateStageStickers();
+            });
+        }
         col.addView(Ui.text(e, "Цвет", Kit.SMALL, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 4, 0, 6));
         List<View> t1 = new ArrayList<>(), t2 = new ArrayList<>();
         for (int i = 0; i < Filters.COLOR_NAMES.length; i++) {
@@ -101,12 +150,6 @@ final class LookPanel {
         col.addView(Ui.text(e, "Стилизация", Kit.SMALL, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 12, 0, 6));
         for (final int id : Filters.STYLIZED_IDS) t2.add(cell(null, id, Filters.STYLE_ICONS[id - Filters.STYLE_BASE], a.filter == id, tw, v -> setWindowFilter(a, id)));
         col.addView(Kit.tiles(e, t2));
-        if (a.filter != 0) {
-            col.addView(e.projectSlider("Сила фильтра", 0, 100, "%", () -> a.filterPct, v -> {
-                a.filterPct = v;
-                e.updateStageStickers();
-            }), Ui.lp(e, -1, -2, 0, 4, 0, 0));
-        }
         if (Filters.isStyle(a.filter)) {
             col.addView(Ui.text(e, OverlayFrames.stylesShown() ? "В просмотре стилизация окошка примерная и обновляется несколько раз в секунду. В готовом видео — точная и плавная."
                     : "Этот телефон не успевает показать стилизацию окошка в просмотре. В готовом видео она будет.", Kit.CAPTION, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 4, 0, 0));

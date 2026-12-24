@@ -11,7 +11,7 @@ final class LayersPanel {
         LinearLayout col = new LinearLayout(e);
         col.setOrientation(LinearLayout.VERTICAL);
         col.addView(Ui.text(e, "То, что лежит поверх видео", Kit.SMALL, Ui.TEXT2, false));
-        col.addView(Kit.tiles(e, Kit.tile(e, R.drawable.ic_overlay, "Видео поверх", v -> e.openLayer("overlay")),
+        col.addView(Kit.tiles(e, Kit.tile(e, R.drawable.ic_overlay, "Видео", v -> e.openLayer("overlay")),
                 Kit.tile(e, R.drawable.ic_title, "Текст", v -> e.openLayer("text")),
                 Kit.tile(e, R.drawable.ic_sticker, "Стикер", v -> e.openLayer("stickers"))), Ui.lp(e, -1, -2, 0, Kit.GAP, 0, 0));
         col.addView(Ui.text(e, "Слой на видео или на таймлайне открывается касанием.", Kit.SMALL, Ui.TEXT2, false), Ui.lp(e, -1, -2, 0, 12, 0, 0));

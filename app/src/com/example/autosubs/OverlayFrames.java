@@ -215,8 +215,8 @@ final class OverlayFrames {
     /** Кадр окошка, каким он снят: только кадрирование и форма, без фильтра, хромакея и маски. Не с главного потока. */
     static Bitmap plain(Context c, AudioItem a, int shape, long local) throws Exception {
         try (FrameGrab g = new FrameGrab(c, a.uri)) {
-            Bitmap f = g.grab(source(a, local), 720, 3000);
-            return f == null ? null : cut(f, shape, a, 640);
+            Bitmap f = g.grab(source(a, local), 1280, 3000);
+            return f == null ? null : cut(f, shape, a, 1280);
         }
     }
 

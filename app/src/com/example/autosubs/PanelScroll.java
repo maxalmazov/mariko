@@ -13,15 +13,16 @@ import android.widget.ScrollView;
  */
 final class PanelScroll extends ScrollView {
     private final TypingMode typing;
-    private final java.util.function.IntSupplier size;
+    /** Настройка одного инструмента: панель не выше своего содержимого. */
+    private final boolean adjust;
     private final View[] others;
     private int seenTop = -1, seenBottom, seenHeight;
 
-    /** size — размер таймлайна (от него зависит доля панели), others — что ещё стоит по высоте, кроме просмотра. */
-    PanelScroll(EditorActivity e, TypingMode typing, java.util.function.IntSupplier size, View... others) {
+    /** others — что ещё стоит по высоте, кроме просмотра; последним таймлайн. */
+    PanelScroll(EditorActivity e, TypingMode typing, boolean adjust, View... others) {
         super(e);
         this.typing = typing;
-        this.size = size;
+        this.adjust = adjust;
         this.others = others;
         setVerticalScrollBarEnabled(false);
         setOverScrollMode(OVER_SCROLL_NEVER);
@@ -42,12 +43,13 @@ final class PanelScroll extends ScrollView {
 
     @Override protected void onMeasure(int w, int h) {
         int used = 0;
-        for (View v : others) if (v != null && !gone(v)) used += v.getLayoutParams().height > 0 ? v.getLayoutParams().height : v.getMeasuredHeight();
+        // пока не печатают, высота панели от таймлайна не зависит: место ему уступает видео
+        for (View v : others) if (v != null && !gone(v) && (typing.on() || v != others[others.length - 1])) used += v.getLayoutParams().height > 0 ? v.getLayoutParams().height : v.getMeasuredHeight();
         if (!typing.on()) {
             Context c = getContext();
             int head = Ui.dp(c, PanelHost.HEAD);
-            int tall = PanelRoom.content(getResources().getDisplayMetrics().heightPixels, typing.room(), used + head + Ui.dp(c, 6), head, size.getAsInt(), Ui.dp(c, PanelRoom.VIDEO), Ui.dp(c, PanelRoom.CONTENT));
-            super.onMeasure(w, MeasureSpec.makeMeasureSpec(tall, MeasureSpec.EXACTLY));
+            int tall = PanelRoom.content(getResources().getDisplayMetrics().heightPixels, typing.room(), used + Ui.dp(c, 6), head, Ui.dp(c, PanelRoom.TIMELINE), Ui.dp(c, PanelRoom.VIDEO), Ui.dp(c, PanelRoom.CONTENT));
+            super.onMeasure(w, MeasureSpec.makeMeasureSpec(tall, adjust ? MeasureSpec.AT_MOST : MeasureSpec.EXACTLY));
             return;
         }
         // над панелью строка «Готово», вокруг — отступы панели и просмотра

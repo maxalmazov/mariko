@@ -1,27 +1,56 @@
 package com.example.autosubs;
 
-import android.view.Gravity;
-import android.view.View;
 import android.widget.LinearLayout;
 
 /** Инструмент «Маска» для части видео, фото или окошка: форма, точные значения и правка пальцами на видео. */
-final class MaskPanel implements MaskView.Host {
+final class MaskPanel extends FocusMode.Tool implements MaskView.Host {
     private final EditorActivity e;
     /** Окошко, чью маску правят; null — часть под линией. */
     private AudioItem window;
 
     MaskPanel(EditorActivity e) { this.e = e; }
 
+    private int page;
+
     void open(AudioItem w) {
         window = w;
-        e.forceTop = true;
-        e.showPanel("mask");
+        page = 0;
+        if (w != null) {   // окошко должно быть видно
+            Sticker st = e.overlaySticker(w);
+            if (st != null && (e.posUs < st.startUs || e.posUs >= st.endUs)) e.setPos(Math.min(st.startUs + 50_000, Math.max(st.startUs, st.endUs - 10_000)), false);
+        }
+        e.focus.start(this);
     }
 
-    /** Вкладка, из которой открыли маску: туда же и возвращаемся. */
-    String parent() { return window == null ? "video" : "overlay"; }
+    @Override String title() { return "Маска"; }
 
-    boolean forWindow() { return window != null; }
+    /** Два пальца меняют саму маску. */
+    @Override boolean zooms() { return false; }
+
+    @Override boolean shows(Sticker st) { return window != null && StickerStore.isOverlay(st.key) && StickerStore.overlayId(st.key) == window.id; }
+
+    @Override void open() { e.stage.mask.show(this); }
+
+    @Override void closed() { e.stage.mask.show(null); }
+
+    @Override void moved() { e.stage.mask.invalidate(); }
+
+    /** Маленькое окошко показано крупно: иначе на нём ни во что не попасть. */
+    @Override void placed() {
+        MaskEdit m = new MaskEdit();
+        if (window == null || !place(m, 1, 1)) return;
+        float[] r = e.stage.rest();
+        e.focus.frameOn(m.px * r[0] + r[1], m.py * r[0] + r[2], m.pw * r[0], m.ph * r[0]);
+    }
+
+    @Override String[] pages() {
+        Mask m = mask();
+        return m == null || !m.on() ? null : m.kind == Mask.LINEAR ? new String[]{"Форма", "Край", "Место", "Поворот"} : new String[]{"Форма", "Край", "Место", "Поворот", "Размер"};
+    }
+
+    @Override int page() { return page; }
+
+    @Override void page(int i) { page = i; }
 
     @Override public Mask mask() {
         if (window != null) return Project.audios.contains(window) ? window.mask : null;
@@ -55,64 +84,63 @@ final class MaskPanel implements MaskView.Host {
 
     @Override public void onEnd() {
         e.endSettingsGesture();
-        e.showPanel("mask");   // ползунки показывают новые значения
+        e.focus.refresh();   // ползунки показывают новые значения
     }
 
     @Override public void onTap() { e.togglePlay(); }
 
-    View build() {
-        LinearLayout col = new LinearLayout(e);
-        col.setOrientation(LinearLayout.VERTICAL);
+    private void note(LinearLayout col, String s) { col.addView(Ui.text(e, s, Kit.SMALL, Ui.TEXT2, false), Ui.lp(e, -1, -2, 0, 4, 0, 4)); }
+
+    @Override void fill(LinearLayout col) {
         final Mask m = mask();
         if (m == null) {
-            col.addView(Ui.text(e, window == null ? "Сначала добавьте видео." : "Этого окошка больше нет.", Kit.BODY, Ui.TEXT2, false));
-            return col;
+            note(col, window == null ? "Сначала добавьте видео." : "Этого окошка больше нет.");
+            return;
         }
-        Kit.choice(col, null, Mask.NAMES, null, m.kind, null, k -> {
-            if (k == mask().kind) return;
-            Project.push();
-            mask().kind = k;
-            e.updateUndoUi();
-            e.lookChanged();
-            e.showPanel("mask");
-        });
-        if (!m.on()) {
-            col.addView(Ui.text(e, "Маска оставляет видимой только часть картинки. " + behind(), Kit.SMALL, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 10, 0, 0));
-            return col;
+        if (!m.on()) page = 0;
+        if (page >= 4 && m.kind == Mask.LINEAR) page = 0;
+        switch (page) {
+            case 0:
+                note(col, !m.on() ? "Маска оставляет видимой часть картинки. " + behind() : m.kind == Mask.LINEAR ? "Палец двигает границу, два — поворачивают. Стрелка показывает видимую сторону."
+                        : "Палец двигает маску, кружки меняют стороны, два пальца — размер и поворот.");
+                col.addView(Kit.choice(e, "Форма", Mask.NAMES, m.kind, k -> {
+                    if (k != mask().kind) edit(() -> mask().kind = k);
+                }), Ui.lp(e, -1, -2, 0, 0, 0, 4));
+                break;
+            case 1:
+                pct(col, "Мягкий край", 0, 50, () -> m().feather, v -> m().feather = v);
+                col.addView(Ui.switchRow(e, "Наоборот", "Показать то, что снаружи маски", m.invert, on -> edit(() -> m().invert = on)), Ui.lp(e, -1, -2, 0, 4, 0, 0));
+                break;
+            case 2:
+                pct(col, "Влево – вправо", 0, 100, () -> m().cx, v -> m().cx = v);
+                pct(col, "Вверх – вниз", 0, 100, () -> m().cy, v -> m().cy = v);
+                break;
+            case 3:
+                slider(col, "Поворот", -180, 180, "°", () -> Math.round(m().rot), v -> m().rot = v);
+                col.addView(Kit.secondary(e, R.drawable.ic_undo, "Вернуть в центр", v -> edit(() -> {
+                    Mask d = new Mask();
+                    d.kind = m().kind;
+                    m().set(d);
+                })), Ui.lp(e, -2, -2, 0, 4, 0, 0));
+                break;
+            default:
+                pct(col, "Ширина", 5, 150, () -> m().w, v -> m().w = v);
+                pct(col, "Высота", 5, 150, () -> m().h, v -> m().h = v);
         }
-        col.addView(Ui.text(e, m.kind == Mask.LINEAR ? "На видео двигайте границу пальцем, двумя пальцами поворачивайте. Стрелка показывает видимую сторону."
-                : "На видео двигайте маску пальцем, кружки меняют ширину и высоту, два пальца — размер и поворот.", Kit.SMALL, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 8, 0, 0));
-        pct(col, "Влево – вправо", 0, 100, () -> m().cx, v -> m().cx = v);
-        pct(col, "Вверх – вниз", 0, 100, () -> m().cy, v -> m().cy = v);
-        if (m.kind != Mask.LINEAR) {
-            pct(col, "Ширина", 5, 150, () -> m().w, v -> m().w = v);
-            pct(col, "Высота", 5, 150, () -> m().h, v -> m().h = v);
-        }
-        slider(col, "Поворот", -180, 180, "°", () -> Math.round(m().rot), v -> m().rot = v);
-        pct(col, "Мягкий край", 0, 50, () -> m().feather, v -> m().feather = v);
-        col.addView(Ui.switchRow(e, "Наоборот", "Показать то, что снаружи маски", m.invert, on -> {
-            Project.push();
-            m().invert = on;
-            e.updateUndoUi();
-            e.lookChanged();
-            e.showPanel("mask");
-        }), Ui.lp(e, -1, -2, 0, 8, 0, 0));
-        col.addView(Kit.secondary(e, R.drawable.ic_undo, "Вернуть в центр", v -> {
-            Project.beginGesture();
-            Project.gestureStep();
-            Mask d = new Mask();
-            d.kind = m().kind;
-            m().set(d);
-            e.endSettingsGesture();
-            e.lookChanged();
-            e.showPanel("mask");
-        }), Ui.lp(e, -2, -2, 0, 10, 0, 0));
-        col.addView(Ui.text(e, behind(), Kit.CAPTION, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 8, 0, 0));
-        return col;
+    }
+
+    private void edit(Runnable change) {
+        Project.beginGesture();
+        Project.gestureStep();
+        change.run();
+        e.endSettingsGesture();
+        e.lookChanged();
+        e.stage.mask.invalidate();
+        e.focus.refresh();
     }
 
     private String behind() {
-        return window == null ? "За маской у части видео — чёрный фон, и в просмотре, и в готовом видео." : "Действует вместе с формой окошка, мягким краем и хромакеем.";
+        return window == null ? "За ней чёрный фон." : "Действует вместе с формой и хромакеем.";
     }
 
     /** Отмена подменяет объект маски, поэтому каждый раз берём нынешний. */
@@ -133,6 +161,7 @@ final class MaskPanel implements MaskView.Host {
         col.addView(e.projectSlider(title, min, max, unit, get, v -> {
             set.on(v);
             e.lookChanged();
-        }), Ui.lp(e, -1, -2, 0, 4, 0, 0));
+            e.stage.mask.invalidate();
+        }), Ui.lp(e, -1, -2, 0, 2, 0, 0));
     }
 }

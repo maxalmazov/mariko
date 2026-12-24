@@ -1,11 +1,8 @@
 package com.example.autosubs;
 
-import android.app.Dialog;
-import android.graphics.Bitmap;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
-import android.widget.TextView;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -13,15 +10,35 @@ import java.util.List;
 import static com.example.autosubs.Actions.Act;
 
 /** Вкладка «Наложение»: видео-окошки поверх основного. */
-final class OverlayPanel implements ActionBar.Host {
-    private final EditorActivity e;
-    private static final int[] KEY_COLORS = {0x00B140, 0x0047BB};
-    /** Открытый раздел под панелью действий. */
-    private Act section = Act.LOOK;
+final class OverlayPanel extends SectionPanel {
+    private static final int[] KEY_COLORS = {ChromaTool.GREEN, ChromaTool.BLUE};
 
-    OverlayPanel(EditorActivity e) { this.e = e; }
+    OverlayPanel(EditorActivity e) { super(e, "overlay"); }
 
-    void reset() { section = Act.LOOK; }
+    @Override boolean can(Act a) { return sel() != null && e.overlaySticker(sel()) != null; }
+
+    @Override Runnable without() {
+        final AudioItem a = sel();
+        if (a == null || section() == null) return null;
+        switch (section()) {
+            case FILTERS: {
+                final int f = a.filter;
+                a.filter = 0;
+                return f == 0 ? null : () -> a.filter = f;
+            }
+            case ADJUST: {
+                if (!a.hasAdj()) return null;
+                final int[] was = a.adj;
+                a.adj = new int[was.length];
+                return () -> a.adj = was;
+            }
+            case CHROMA:
+                if (!a.keyOn) return null;
+                a.keyOn = false;
+                return () -> a.keyOn = true;
+            default: return null;
+        }
+    }
 
     private AudioItem sel() { return e.selAudio != null && e.selAudio.video && Project.audios.contains(e.selAudio) ? e.selAudio : null; }
 
@@ -42,20 +59,22 @@ final class OverlayPanel implements ActionBar.Host {
         }
         final AudioItem a = e.selAudio;
         final Sticker st = e.overlaySticker(a);
-        if (picking != null && (picking != a || section != Act.CHROMA || !a.keyOn)) stopPick();
-        if (st != null) {
-            col.addView(Ui.text(e, "Наложение " + (ovs.indexOf(a) + 1) + " из " + ovs.size() + " · с " + Ui.fmtHund(a.startUs) + " до " + Ui.fmtHund(a.startUs + a.durUs), Kit.SMALL, Ui.TEXT2, false));
-            col.addView(ActionBar.build(e, Actions.Kind.WINDOW, this), Ui.lp(e, -1, -2, 0, 8, 0, 0));
-            col.addView(Kit.section(e, section.label));
-            switch (section) {
+        if (section() != null) {
+            switch (section()) {
                 case VOLUME: volume(col, a); break;
                 case CHROMA: chroma(col, a); break;
                 case FILTERS: e.lookPanel.windowFilters(col, a); break;
                 case ADJUST: e.lookPanel.windowAdjust(col, a); break;
                 case TRIM: trim(col, a); break;
                 case MOTION: e.stickerPanel.motion(col, st); break;
-                default: look(col, a, st);
+                case LOOK: look(col, a, st); break;
+                default:
             }
+            return col;
+        }
+        if (st != null) {
+            col.addView(Ui.text(e, "Наложение " + (ovs.indexOf(a) + 1) + " из " + ovs.size() + " · с " + Ui.fmtHund(a.startUs) + " до " + Ui.fmtHund(a.startUs + a.durUs), Kit.SMALL, Ui.TEXT2, false));
+            col.addView(ActionBar.build(e, Actions.Kind.WINDOW, this), Ui.lp(e, -1, -2, 0, 8, 0, 0));
         }
         col.addView(Kit.section(e, "Наложения"));
         for (int i = 0; i < ovs.size(); i++) {
@@ -106,7 +125,6 @@ final class OverlayPanel implements ActionBar.Host {
 
     @Override public boolean active(Act a) {
         AudioItem o = sel();
-        if (a == section) return true;
         if (o == null) return false;
         switch (a) {
             case FILTERS: return o.filter != 0;
@@ -137,13 +155,6 @@ final class OverlayPanel implements ActionBar.Host {
             case MASK: e.maskPanel.open(o); break;
             case FRAME: showOverlayCrop(o); break;
             case SPEED: showSpeedSheet(o); break;
-            case LOOK:
-            case FILTERS:
-            case ADJUST:
-            case CHROMA:
-            case TRIM:
-            case MOTION:
-            case VOLUME: section = a; e.showPanel("overlay"); break;
             default: throw new IllegalArgumentException(a.name());
         }
     }
@@ -187,91 +198,25 @@ final class OverlayPanel implements ActionBar.Host {
                 });
             }
         });
-        if (picking == a) {
-            col.addView(Ui.text(e, "Ведите пальцем по фону в окошке и отпустите на цвете, который нужно убрать.", Kit.SMALL, Ui.TEXT, false), Ui.lp(e, -2, -2, 0, 10, 0, 0));
-            col.addView(Kit.secondary(e, R.drawable.ic_close, "Не выбирать", v -> {
-                stopPick();
-                e.showPanel("overlay");
-            }), Ui.lp(e, -2, -2, 0, 8, 0, 0));
-        } else {
-            LinearLayout row = new LinearLayout(e);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.addView(Kit.secondary(e, R.drawable.ic_style, "Выбрать цвет на видео", v -> startPick(a)));
-            View dot = Kit.dot(e, 0xFF000000 | a.keyColor, "Убираемый цвет");
-            row.addView(dot, Ui.lp(e, Ui.dp(e, 28), Ui.dp(e, 28), 10, 0, 0, 0));
-            col.addView(row, Ui.lp(e, -1, -2, 0, 10, 0, 0));
-        }
+        LinearLayout row = new LinearLayout(e);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.addView(Kit.secondary(e, R.drawable.ic_style, "Взять цвет с видео", v -> e.focus.start(new ChromaTool(e, a))));
+        row.addView(Kit.dot(e, 0xFF000000 | a.keyColor, "Убираемый цвет"), Ui.lp(e, Ui.dp(e, 28), Ui.dp(e, 28), 10, 0, 0, 0));
+        col.addView(row, Ui.lp(e, -1, -2, 0, 10, 0, 0));
         col.addView(e.projectSlider("Порог", 0, 100, "", () -> a.keySim, v -> {
             a.keySim = v;
             refreshOverlayLook();
         }), Ui.lp(e, -1, -2, 0, 4, 0, 0));
-        col.addView(e.projectSlider("Мягкость края фона", 0, 100, "", () -> a.keySmooth, v -> {
+        col.addView(e.projectSlider("Мягкость края", 0, 100, "", () -> a.keySmooth, v -> {
             a.keySmooth = v;
             refreshOverlayLook();
         }), Ui.lp(e, -1, -2, 0, 2, 0, 0));
-        col.addView(e.projectSlider("Убрать отсвет с краёв", 0, 100, "%", () -> a.keySpill, v -> {
+        col.addView(e.projectSlider("Убрать оттенок", 0, 100, "%", () -> a.keySpill, v -> {
             a.keySpill = v;
             refreshOverlayLook();
         }), Ui.lp(e, -1, -2, 0, 2, 0, 0));
         col.addView(Ui.text(e, "Больше порог — убирается больше оттенков фона. Если пропадают края лица или одежды, уменьшите порог.", Kit.CAPTION, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 4, 0, 0));
     }
-
-    /** Окошко, на котором сейчас выбирают цвет фона. */
-    private volatile AudioItem picking;
-
-    void stopPick() {
-        if (picking == null) return;
-        picking = null;
-        e.stage.pick.show(null);
-    }
-
-    private void startPick(final AudioItem a) {
-        final Sticker st = e.overlaySticker(a);
-        if (st == null) return;
-        e.player.pause();
-        e.updatePlayUi();
-        if (e.posUs < st.startUs || e.posUs >= st.endUs) e.setPos(Math.min(st.startUs + 50_000, Math.max(st.startUs, st.endUs - 10_000)), false);   // до окошка надо дотянуться
-        picking = a;
-        e.stage.pick.show(new ColorPickView.Host() {
-            @Override public boolean place(MaskEdit m) { return e.stage.ov.windowPlace(StickerStore.overlayKey(a.id, 0), m); }
-            @Override public void onPicked(int rgb) {
-                stopPick();
-                if (!Project.audios.contains(a)) return;
-                if (a.keyColor != rgb) {
-                    Project.push();
-                    a.keyColor = rgb;
-                    e.updateUndoUi();
-                    refreshOverlayLook();
-                }
-                e.showPanel("overlay");
-            }
-        });
-        final Object ticket = pickTicket = new Object();
-        final AudioItem copy = a.copy();
-        final int shape = StickerStore.overlayShape(st.key);
-        final long local = e.posUs - st.startUs;
-        e.pool.submit(() -> {
-            if (pickTicket != ticket || picking != a) return;   // выбор уже закрыли
-            Bitmap b = null;
-            try { b = OverlayFrames.plain(e, copy, shape, local); } catch (Exception ignored) { }
-            final Bitmap f = b;
-            final int[] px = f == null ? null : new int[f.getWidth() * f.getHeight()];
-            if (f != null) f.getPixels(px, 0, f.getWidth(), 0, 0, f.getWidth(), f.getHeight());
-            e.ui.post(() -> {
-                if (e.isDestroyed() || pickTicket != ticket || picking != a) return;
-                if (f != null) {
-                    e.stage.pick.frame(f, px);
-                    return;
-                }
-                stopPick();
-                Message.show(e, "Не удалось прочитать кадр");
-                e.showPanel("overlay");
-            });
-        });
-        e.showPanel("overlay");
-    }
-
-    private volatile Object pickTicket;
 
     /** Разрезает окошко на две части в месте линии: у каждой своя обрезка, фильтр, кадр и движение. */
     private void splitOverlay(AudioItem a) {
@@ -350,16 +295,12 @@ final class OverlayPanel implements ActionBar.Host {
     /** Скорость окошка: 8× и 10× только у частей, звук окошка играет обычный плеер. */
     private void showSpeedSheet(final AudioItem o) {
         final float[] v = java.util.Arrays.copyOf(SpeedPanel.SPEEDS, 8);
-        String[] n = new String[v.length], sb = new String[v.length];
-        int[] ic = new int[v.length];
-        java.util.Arrays.fill(ic, R.drawable.ic_speed);
-        int sel = -1;
-        for (int i = 0; i < v.length; i++) {
-            n[i] = SpeedPanel.name(v[i]);
-            sb[i] = v[i] < 1 ? "Замедление" : v[i] > 1 ? "Ускорение" : "Обычная";
-            if (Math.abs(o.speed - v[i]) < 0.01f) sel = i;
-        }
-        Ui.sheet(e, "Скорость", ic, n, sb, null, sel, k -> setOverlaySpeed(o, v[k]));
+        String[] n = new String[v.length];
+        for (int i = 0; i < v.length; i++) n[i] = SpeedPanel.name(v[i]);
+        e.small.choose("Скорость", n, null, () -> {
+            for (int i = 0; i < v.length; i++) if (Math.abs(o.speed - v[i]) < 0.01f) return i;
+            return -1;
+        }, k -> setOverlaySpeed(o, v[k]));
     }
 
     private void setOverlaySpeed(AudioItem a, float sp) {
@@ -377,65 +318,10 @@ final class OverlayPanel implements ActionBar.Host {
     }
 
     private void showOverlayCrop(final AudioItem a) {
-        e.player.pause();
-        e.updatePlayUi();
-        final Dialog dlg = Ui.fullDialog(e);
-        Ui.hookReopen(dlg);
-        LinearLayout root = new LinearLayout(e);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Ui.BG);
-        LinearLayout top = new LinearLayout(e);
-        top.setGravity(Gravity.CENTER_VERTICAL);
-        top.setPadding(Ui.dp(e, 4), Ui.dp(e, 4), Ui.dp(e, 14), Ui.dp(e, 4));
-        top.addView(Kit.icon(e, R.drawable.ic_close, Ui.TEXT, "Закрыть", v -> dlg.dismiss()));
-        top.addView(Ui.text(e, "Кадр окошка", Kit.TITLE, Ui.TEXT, true), new LinearLayout.LayoutParams(0, -2, 1));
-        root.addView(top, new LinearLayout.LayoutParams(-1, Ui.dp(e, 56)));
-        final CropView cv = new CropView(e);
-        cv.setFrameAspect(16f / 9f);
-        cv.setCrop(a.cropL, a.cropT, a.cropR, a.cropB);
-        root.addView(cv, new LinearLayout.LayoutParams(-1, 0, 1));
-        final float[] asp = {16f / 9f};
-        e.pool.submit(() -> {
-            try {
-                final Bitmap bm = FrameGrab.one(e, a.uri, a.inUs, 1280);
-                if (bm != null) {
-                    asp[0] = bm.getWidth() / (float) bm.getHeight();
-                    e.ui.post(() -> {
-                        cv.setFrameAspect(asp[0]);
-                        cv.setCrop(a.cropL, a.cropT, a.cropR, a.cropB);
-                        cv.setFrame(bm);
-                    });
-                }
-            } catch (Throwable ignored) {
-            }
-        });
-        LinearLayout bottom = new LinearLayout(e);
-        bottom.setOrientation(LinearLayout.VERTICAL);
-        bottom.setPadding(Ui.dp(e, 14), Ui.dp(e, 10), Ui.dp(e, 14), Ui.dp(e, 14));
-        bottom.addView(Ui.text(e, "Тяните углы и стороны рамки. Пропорции можно зафиксировать:", Kit.SMALL, Ui.TEXT2, false));
-        LinearLayout pr = new LinearLayout(e);
-        String[] names = {"Свободно", "9:16", "1:1", "4:5", "16:9", "Сброс"};
-        final float[] vals = {0f, 9f / 16f, 1f, 4f / 5f, 16f / 9f, -1f};
-        for (int i = 0; i < names.length; i++) {
-            final int k = i;
-            pr.addView(Kit.chip(e, names[i], false, v -> {
-                if (vals[k] < 0) cv.reset();
-                else cv.setLock(vals[k]);
-            }), Ui.lp(e, -2, -2, 0, 0, 6, 0));
-        }
-        bottom.addView(Ui.hscroll(e, pr), Ui.lp(e, -1, -2, 0, 8, 0, 0));
-        bottom.addView(Kit.primary(e, "Готово", v -> {
-            float[] q = cv.getCrop();
-            Project.push();
-            a.cropL = q[0]; a.cropT = q[1]; a.cropR = q[2]; a.cropB = q[3];
-            dlg.dismiss();
-            e.updateUndoUi();
-            e.updateStageStickers();
-            e.showPanel("overlay");
-        }), Ui.lp(e, -1, -2, 0, 12, 0, 0));
-        root.addView(bottom, new LinearLayout.LayoutParams(-1, -2));
-        dlg.setContentView(root);
-        dlg.show();
+        float aspect = a.thumb == null ? 16 / 9f : a.thumb.getWidth() / (float) a.thumb.getHeight();
+        e.focus.start(new CropTool(e, new float[]{a.cropL, a.cropT, a.cropR, a.cropB}, aspect, null, () -> FrameGrab.one(e, a.uri, a.inUs, 1280), null, (l, t, r, b) -> {
+            a.cropL = l; a.cropT = t; a.cropR = r; a.cropB = b;
+        }));
     }
 
     /** newIn / newOut в микросекундах от начала исходного файла; -1 — не менять. */

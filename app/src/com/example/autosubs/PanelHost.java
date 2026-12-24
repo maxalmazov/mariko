@@ -29,11 +29,13 @@ final class PanelHost extends FrameLayout {
         removeAllViews();
         scroll = null;
         shown = null;
+        folded = false;
     }
 
     /** Панель перестраивается при каждом нажатии: страница остаётся на том же месте, если не просили начать сверху. */
-    void show(String name, String title, String parent, View content, boolean fromTop) {
+    void show(String name, String title, String parent, View content, boolean fromTop, boolean adjust) {
         final int keep = !fromTop && scroll != null && name.equals(shown) ? scroll.getScrollY() : 0;
+        if (!name.equals(shown)) folded = false;
         removeAllViews();
         LinearLayout l = new LinearLayout(e);
         l.setOrientation(LinearLayout.VERTICAL);
@@ -42,7 +44,7 @@ final class PanelHost extends FrameLayout {
         l.addView(head, new LinearLayout.LayoutParams(-1, -2));
         View bar = e.typing.bar();
         l.addView(bar, new LinearLayout.LayoutParams(-1, -2));
-        final PanelScroll s = new PanelScroll(e, e.typing, () -> e.timelineView.size(), others);
+        final PanelScroll s = new PanelScroll(e, e.typing, adjust, others);
         FrameLayout in = new FrameLayout(e);
         in.setPadding(0, Ui.dp(e, 8), 0, Ui.dp(e, 12));
         in.addView(content, new FrameLayout.LayoutParams(-1, -2));
@@ -60,10 +62,60 @@ final class PanelHost extends FrameLayout {
         addView(l);
         e.syncActive(true);
         e.typing.rebuilt(head, bar, s);
+        e.aside.hide(Aside.FOLDED, folded, s);
+    }
+
+    // ---------------------------------------------------------------- свёрнутая панель
+    private boolean folded;
+    private View grab;
+
+    boolean folded() { return folded; }
+
+    /** Свёрнутая панель — один заголовок: остальное место у видео. */
+    void fold(boolean on) {
+        if (folded == on) return;
+        folded = on;
+        if (scroll != null) e.aside.hide(Aside.FOLDED, on, scroll);
+        describe();
+        e.timelineView.fold();
+    }
+
+    private void describe() { if (grab != null) grab.setContentDescription(folded ? "Развернуть панель" : "Свернуть панель"); }
+
+    /** Движение по заголовку вниз сворачивает панель, вверх — возвращает; касание ручки меняет одно на другое. */
+    private final class Head extends FrameLayout {
+        private float y0;
+        private boolean pulled;
+
+        Head() { super(e); }
+
+        private boolean track(android.view.MotionEvent m) {
+            switch (m.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    y0 = m.getRawY();
+                    pulled = false;
+                    break;
+                case android.view.MotionEvent.ACTION_MOVE:
+                    float d = m.getRawY() - y0;
+                    if (pulled || Math.abs(d) < Ui.dp(e, 14)) break;
+                    pulled = true;
+                    fold(d > 0);
+                    break;
+                default:
+            }
+            return pulled;
+        }
+
+        @Override public boolean onInterceptTouchEvent(android.view.MotionEvent m) { return track(m); }
+
+        @Override public boolean onTouchEvent(android.view.MotionEvent m) {
+            track(m);
+            return true;
+        }
     }
 
     private View head(String title, String parent) {
-        FrameLayout f = new FrameLayout(e);
+        FrameLayout f = new Head();
         FrameLayout.LayoutParams g = new FrameLayout.LayoutParams(Ui.dp(e, 36), Ui.dp(e, 4), Gravity.TOP | Gravity.CENTER_HORIZONTAL);
         g.topMargin = Ui.dp(e, 4);
         f.addView(Kit.grab(e), g);
@@ -80,6 +132,10 @@ final class PanelHost extends FrameLayout {
         row.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
         row.addView(Kit.icon(e, R.drawable.ic_check, Ui.ACCENT, "Готово, закрыть " + title, v -> e.closePanel()), Ui.lp(e, Ui.dp(e, 48), -1, 0, 0, -12, 0));
         f.addView(row, new FrameLayout.LayoutParams(-1, Ui.dp(e, HEAD)));
+        grab = new View(e);   // область касания ручки: сама она тоньше пальца
+        grab.setOnClickListener(v -> fold(!folded));
+        describe();
+        f.addView(grab, new FrameLayout.LayoutParams(Ui.dp(e, 96), Ui.dp(e, HEAD), Gravity.CENTER_HORIZONTAL));
         FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(-1, Math.max(1, Ui.dp(e, 0.7f)), Gravity.BOTTOM);
         f.addView(Kit.line(e), p);
         return f;

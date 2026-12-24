@@ -58,7 +58,7 @@ final class SpeedPanel {
         View[] row = new View[v.length];
         for (int i = 0; i < v.length; i++) {
             final int k = i;
-            row[i] = Kit.chip(e, name(v[i]), false, x -> pick(k, v));
+            row[i] = Kit.chip(e, name(v[i]), false, x -> pick(k));
             row[i].setContentDescription("Точка " + (i + 1) + ": " + name(v[i]) + ". Выбрать значение");
         }
         col.addView(Kit.flow(e, row), Ui.lp(e, -1, -2, 0, 6, 0, 0));
@@ -82,19 +82,27 @@ final class SpeedPanel {
         graph.head((float) ((shown.map().source(e.posUs - e.offsetOf(shown)) - shown.srcStartUs) / (double) Math.max(1, shown.srcSpanUs())));
     }
 
-    private void pick(final int k, final float[] v) {
+    private void pick(final int k) {
         final float[] vals = {0.25f, 0.3f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.8f, 2f, 2.5f, 3f, 4f};
         String[] n = new String[vals.length];
-        int sel = -1;
-        for (int i = 0; i < n.length; i++) {
-            n[i] = name(vals[i]);
-            if (Math.abs(vals[i] - v[k]) < 0.01f) sel = i;
-        }
-        Ui.sheet(e, "Точка " + (k + 1), null, n, null, null, sel, i -> {
-            float[] q = v.clone();
+        for (int i = 0; i < n.length; i++) n[i] = name(vals[i]);
+        e.small.choose("Точка " + (k + 1), n, null, () -> {
+            float[] v = nodes();
+            for (int i = 0; i < vals.length && v != null; i++) if (Math.abs(vals[i] - v[k]) < 0.01f) return i;
+            return -1;
+        }, i -> {
+            float[] q = nodes();
+            if (q == null) return;
+            q = q.clone();
             q[k] = vals[i];
-            if (!java.util.Arrays.equals(q, v)) set(c -> c.changeCurve(q));
+            final float[] to = q;
+            set(c -> c.changeCurve(to));
         });
+    }
+
+    private float[] nodes() {
+        Clip c = e.clipAt(e.posUs);
+        return c == null || c.photo ? null : SpeedCurve.nodes(c);
     }
 
     /** Одно изменение — один шаг отмены; линия остаётся на том же кадре. */

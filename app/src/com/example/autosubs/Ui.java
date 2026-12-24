@@ -221,8 +221,16 @@ final class Ui {
                 if (single && onStop != null) onStop.run();
             }
             private boolean touching;
-            @Override public void onStartTrackingTouch(SeekBar s) { touching = true; if (onStart != null) onStart.run(); }
-            @Override public void onStopTrackingTouch(SeekBar s) { touching = false; if (onStop != null) onStop.run(); }
+            @Override public void onStartTrackingTouch(SeekBar s) {
+                touching = true;
+                Spotlight.hold(l);
+                if (onStart != null) onStart.run();
+            }
+            @Override public void onStopTrackingTouch(SeekBar s) {
+                touching = false;
+                Spotlight.release();
+                if (onStop != null) onStop.run();
+            }
         });
         l.addView(head);
         l.addView(sb, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -503,6 +511,43 @@ final class Ui {
         });
     }
 
+    /** Нижнее окно, которое закрывается движением вниз, когда содержимое прокручено к началу. */
+    static class Pull extends LinearLayout {
+        ScrollView scroll;
+        private final Runnable close;
+        private float y0;
+        private boolean dragging;
+
+        Pull(Context c, Runnable close) {
+            super(c);
+            this.close = close;
+        }
+
+        @Override public boolean onInterceptTouchEvent(android.view.MotionEvent e) {
+            if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
+                y0 = e.getRawY();
+                dragging = false;
+            } else if (e.getActionMasked() == android.view.MotionEvent.ACTION_MOVE && e.getRawY() - y0 > dp(getContext(), 10) && (scroll == null || !scroll.canScrollVertically(-1))) return dragging = true;
+            return false;
+        }
+
+        @Override public boolean onTouchEvent(android.view.MotionEvent e) {
+            switch (e.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN: y0 = e.getRawY(); dragging = true; return true;
+                case android.view.MotionEvent.ACTION_MOVE:
+                    if (dragging) setTranslationY(Math.max(0, e.getRawY() - y0));
+                    return true;
+                case android.view.MotionEvent.ACTION_UP:
+                case android.view.MotionEvent.ACTION_CANCEL:
+                    if (dragging && getTranslationY() > Math.min(dp(getContext(), 90), getHeight() / 3f)) close.run();
+                    else animate().translationY(0).setDuration(150).start();
+                    dragging = false;
+                    return true;
+                default: return true;
+            }
+        }
+    }
+
     /** Содержимое шторки; close закрывает её после выбора. */
     interface Fill { void into(LinearLayout list, Runnable close); }
 
@@ -518,39 +563,7 @@ final class Ui {
         }
         activeSheet = dlg;
         final boolean[] picked = {false};
-        final ScrollView[] svh = new ScrollView[1];
-        final int slop = dp(c, 10);
-        LinearLayout root = new LinearLayout(c) {
-            float y0;
-            boolean dragging;
-            @Override public boolean onInterceptTouchEvent(android.view.MotionEvent e) {
-                switch (e.getActionMasked()) {
-                    case android.view.MotionEvent.ACTION_DOWN: y0 = e.getRawY(); dragging = false; break;
-                    case android.view.MotionEvent.ACTION_MOVE: {
-                        float d = e.getRawY() - y0;
-                        if (d > slop && (svh[0] == null || !svh[0].canScrollVertically(-1))) { dragging = true; return true; }
-                        break;
-                    }
-                    default: break;
-                }
-                return false;
-            }
-            @Override public boolean onTouchEvent(android.view.MotionEvent e) {
-                switch (e.getActionMasked()) {
-                    case android.view.MotionEvent.ACTION_DOWN: y0 = e.getRawY(); dragging = true; return true;
-                    case android.view.MotionEvent.ACTION_MOVE:
-                        if (dragging) setTranslationY(Math.max(0, e.getRawY() - y0));
-                        return true;
-                    case android.view.MotionEvent.ACTION_UP:
-                    case android.view.MotionEvent.ACTION_CANCEL:
-                        if (dragging && getTranslationY() > dp(c, 90)) dlg.dismiss();
-                        else animate().translationY(0).setDuration(150).start();
-                        dragging = false;
-                        return true;
-                    default: return true;
-                }
-            }
-        };
+        Pull root = new Pull(c, dlg::dismiss);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackground(Kit.sheet(c));
         root.setPadding(dp(c, Kit.SIDE), dp(c, 8), dp(c, Kit.SIDE), dp(c, 16));
@@ -572,7 +585,7 @@ final class Ui {
         LinearLayout list = new LinearLayout(c);
         list.setOrientation(LinearLayout.VERTICAL);
         sv.addView(list);
-        svh[0] = sv;
+        root.scroll = sv;
         fill.into(list, () -> {
             picked[0] = true;
             dlg.dismiss();

@@ -44,7 +44,12 @@ final class MaskEdit {
     float halfH(Mask m) { return m.h * ph / 2; }
 
     /** Ручки ширины и высоты — в серединах правой и нижней стороны. У границы их нет. */
-    void handle(Mask m, int which, float[] out) { toScreen(m, which == WIDTH ? halfW(m) : 0, which == HEIGHT ? halfH(m) : 0, out); }
+    void handle(Mask m, int which, float[] out) { toScreen(m, which == WIDTH ? out(halfW(m)) : 0, which == HEIGHT ? out(halfH(m)) : 0, out); }
+
+    /** Ближе этого к середине маски ручка не стоит: у маленькой маски она снаружи. */
+    float least;
+
+    private float out(float half) { return Math.max(half, least); }
 
     private final float[] a = new float[2];
     private final Mask from = new Mask();

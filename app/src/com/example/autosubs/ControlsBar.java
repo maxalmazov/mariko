@@ -22,7 +22,7 @@ final class ControlsBar extends LinearLayout {
         LinearLayout right = new LinearLayout(e);
         right.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
         right.addView(Kit.icon(e, R.drawable.ic_list, Ui.TEXT, "Вид таймлайна", v -> e.timelineView.show()));
-        right.addView(format = Kit.chip(e, OutputSpec.ASPECT_LABELS[0], false, v -> e.chooseAspect()));
+        right.addView(format = Kit.chip(e, OutputSpec.ASPECT_LABELS[0], false, v -> choose(e)));
         addView(right, new LayoutParams(0, -2, 1));
     }
 
@@ -36,5 +36,17 @@ final class ControlsBar extends LinearLayout {
     void format(int i) {
         format.setText(OutputSpec.ASPECT_LABELS[i]);
         format.setContentDescription("Формат кадра: " + OutputSpec.ASPECT_LABELS[i]);
+    }
+
+    private static final String[] ASPECT_DESC = {"Авто (как первое видео)", "9:16 (Reels, TikTok, Shorts)",
+            "16:9 (YouTube, горизонтальное)", "1:1 (квадрат)", "4:5 (Instagram-пост)"};
+
+    private static void choose(EditorActivity e) {
+        String[] names = OutputSpec.ASPECT_LABELS;
+        e.small.choose("Формат кадра", names, ASPECT_DESC, () -> Project.aspectIdx, which -> {
+            Project.push();
+            Project.aspectIdx = which;
+            e.onClipsChanged();
+        });
     }
 }

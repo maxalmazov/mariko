@@ -257,7 +257,7 @@ abstract class Device extends Instrumentation {
         m.recycle();
     }
 
-    private void send(long down, long now, int act, float x, float y) {
+    void send(long down, long now, int act, float x, float y) {
         MotionEvent m = MotionEvent.obtain(down, now, act, x, y, 0);
         m.setSource(android.view.InputDevice.SOURCE_TOUCHSCREEN);
         if (!getUiAutomation().injectInputEvent(m, true)) say("      the touch at " + x + ", " + y + " was not accepted");

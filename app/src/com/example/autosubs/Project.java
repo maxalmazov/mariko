@@ -342,6 +342,47 @@ public final class Project {
         return true;
     }
 
+    /** Состояние до режима, в котором правят картинку: закрыли — всё как было, приняли — один шаг отмены. */
+    static final class Mark {
+        private Snap state;
+        private List<Snap> undo, redo;
+    }
+
+    static Mark mark() {
+        Mark m = new Mark();
+        m.state = capture();
+        m.undo = new ArrayList<>(undo);
+        m.redo = new ArrayList<>(redo);
+        return m;
+    }
+
+    private static void history(Mark m) {
+        beginGesture();
+        undo.clear(); undo.addAll(m.undo);
+        redo.clear(); redo.addAll(m.redo);
+    }
+
+    /** Все изменения после отметки становятся одним шагом. @return false, если проект остался прежним */
+    static boolean keep(Mark m) {
+        boolean changed = !same(m.state, capture());
+        history(m);
+        if (changed) {
+            undo.push(m.state);
+            redo.clear();
+            int max = maxSteps();
+            while (undo.size() > max) undo.removeLast();
+        }
+        return changed;
+    }
+
+    /** Проект и история отмены в точности такие, как при отметке. */
+    static void revert(Mark m) {
+        apply(m.state);
+        history(m);
+        Runnable oc = onChange;
+        if (oc != null) oc.run();
+    }
+
     /** Файлы фото открытого проекта и всех шагов отмены: удалять их нельзя. Только с главного потока. */
     static java.util.Set<String> photoFiles() {
         java.util.Set<String> out = new java.util.HashSet<>();

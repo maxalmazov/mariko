@@ -1,18 +1,28 @@
 package com.example.autosubs;
 
-/** Цвет под пальцем на повёрнутом окошке. Чистая логика — проверяется тестом. */
+/** Цвет под пальцем . Чистая логика — проверяется тестом. */
 final class ColorPick {
     private ColorPick() { }
 
     /** Одна точка может быть шумом: берём среднее по квадрату 7×7. */
     static final int RADIUS = 3;
 
-    /** Точка просмотра → доли картинки от её левого верхнего угла или null, если палец мимо. */
-    static float[] inside(MaskEdit p, float x, float y) {
-        double r = Math.toRadians(-p.pr);
-        double dx = x - p.px, dy = y - p.py;
-        double u = (dx * Math.cos(r) - dy * Math.sin(r)) / p.pw + 0.5, v = (dx * Math.sin(r) + dy * Math.cos(r)) / p.ph + 0.5;
-        return u < 0 || v < 0 || u > 1 || v > 1 ? null : new float[]{(float) u, (float) v};
+    /**
+     * Середина лупы радиуса r для места x, y на экране W×H: над пальцем; у верхнего края — сбоку, где свободно, или снизу.
+     * За экран не выходит и палец не закрывает.
+     */
+    static void loupe(float x, float y, float r, float gap, float W, float H, float[] out) {
+        float cx = x, cy = y - gap - r;
+        if (cy - r < 0) {
+            cy = y;
+            cx = x > W / 2 ? x - gap - r : x + gap + r;
+            if (cx - r < 0 || cx + r > W) {
+                cx = x;
+                cy = y + gap + r;
+            }
+        }
+        out[0] = Math.max(r, Math.min(W - r, cx));
+        out[1] = Math.max(r, Math.min(H - r, cy));
     }
 
     /** Средний цвет 0xRRGGBB вокруг места (доли картинки w×h). */
