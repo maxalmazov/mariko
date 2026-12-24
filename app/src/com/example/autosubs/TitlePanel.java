@@ -159,6 +159,7 @@ final class TitlePanel implements ActionBar.Host {
         final TextTitle t = TextTitle.parse(st.key);
         // текст: правится прямо здесь, одна отмена на одно открытие панели
         final EditText et = new EditText(e);
+        et.setTag("title");
         et.setText(t.text);
         et.setTextColor(Ui.TEXT);
         et.setHintTextColor(Ui.TEXT2);

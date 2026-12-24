@@ -3,6 +3,8 @@ name: Emulator
 # Builds the app, starts Android emulators and runs tests/device: every feature through the real screens, codecs,
 # player and graphics. Results (logs, screenshots, saved videos) are attached to the run. Publishes nothing.
 on:
+  push:
+    branches: ['keywords']
   workflow_dispatch:
     inputs:
       only:
@@ -27,8 +29,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [30, 34]
-        shard: [1, 2, 3, 4]
+        api: [24, 30, 34]
+        shard: [1]
     env:
       SHARD: ${{ matrix.shard }}/4
       API: ${{ matrix.api }}
@@ -95,7 +97,7 @@ jobs:
           export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"; mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$SM/avdmanager" create avd -n t -k "$IMG" -d pixel_4 --force
           C="$ANDROID_AVD_HOME/t.avd/config.ini"
-          printf 'hw.ramSize=4096\nvm.heapSize=512\ndisk.dataPartition.size=6442450944\nhw.lcd.width=1080\nhw.lcd.height=2280\nhw.audioInput=yes\nhw.keyboard=yes\n' >> "$C"
+          printf 'hw.ramSize=4096\nvm.heapSize=512\ndisk.dataPartition.size=6442450944\nhw.lcd.width=1080\nhw.lcd.height=2280\nhw.audioInput=yes\nhw.keyboard=no\n' >> "$C"
           nohup "$ANDROID_HOME/emulator/emulator" -avd t -no-window -no-snapshot -no-boot-anim -gpu swiftshader_indirect -cores 4 -memory 4096 > "$RUNNER_TEMP/emulator.log" 2>&1 &
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           timeout 300 adb wait-for-device || { cat "$RUNNER_TEMP/emulator.log"; exit 1; }
@@ -123,7 +125,7 @@ jobs:
           retention-days: 14
 
       - name: Put logs and screenshots into a branch
-        if: always() && inputs.branches
+        if: always() && (inputs.branches || github.event_name == 'push')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

@@ -233,6 +233,17 @@ abstract class Device extends Instrumentation {
         m.recycle();
     }
 
+    /** A shell command on the device, as "adb shell" runs it. */
+    String shell(String cmd) {
+        try (InputStream in = new android.os.ParcelFileDescriptor.AutoCloseInputStream(getUiAutomation().executeShellCommand(cmd))) {
+            java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+            copy(in, o);
+            return o.toString("UTF-8");
+        } catch (Exception x) {
+            throw new RuntimeException(x);
+        }
+    }
+
     void back() {
         sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
         rest(450);
@@ -256,6 +267,11 @@ abstract class Device extends Instrumentation {
         String ext = name.substring(name.lastIndexOf('.') + 1);
         boolean pic = ext.equals("jpg") || ext.equals("gif"), snd = ext.equals("m4a");
         if (ext.equals("srt")) {
+            File f = new File(ctx.getFilesDir(), name);
+            copy(getContext().getAssets().open(name), new FileOutputStream(f));
+            return Uri.fromFile(f);
+        }
+        if (android.os.Build.VERSION.SDK_INT < 29) {   // there the gallery takes only files that are already in its folders
             File f = new File(ctx.getFilesDir(), name);
             copy(getContext().getAssets().open(name), new FileOutputStream(f));
             return Uri.fromFile(f);

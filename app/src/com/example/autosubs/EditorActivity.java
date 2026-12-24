@@ -31,7 +31,6 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
-import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -209,7 +208,7 @@ public class EditorActivity extends Activity {
             @Override public void onInterrupted() { ui.post(() -> { updatePlayUi(); PerfMon.event("Пауза: звук забрало другое приложение"); }); }
         });
 
-        LinearLayout root = new LinearLayout(this);
+        TypingMode.Screen root = new TypingMode.Screen(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Ui.BG);
         setContentView(root);
@@ -461,6 +460,7 @@ public class EditorActivity extends Activity {
         root.addView(tlWrap, new LinearLayout.LayoutParams(-1, -2));
         applyTimelineSize(getSharedPreferences("ui", MODE_PRIVATE).getInt("tlSize", 1), false);
         loadTimelineOptions();
+        typing = new TypingMode(this, root, controls, gripView, tlWrap);
 
         // --- нижняя область: инструменты / панели
         bottomHost = new FrameLayout(this);
@@ -809,13 +809,13 @@ public class EditorActivity extends Activity {
                     final EditText et = new EditText(this);
                     et.setText(i.name);
                     et.setSelectAllOnFocus(true);
-                    Ui.dialog(this).setTitle("Название проекта").setView(et)
+                    TypingMode.lift(Ui.dialog(this).setTitle("Название проекта").setView(et)
                             .setPositiveButton("Сохранить", (d, w) -> {
                                 String nn = et.getText().toString().trim();
                                 if (!nn.isEmpty()) Drafts.rename(this, i.id, nn);
                                 updateProjectTitle();
                                 refresh[0].run();   // обновляем список на месте, без закрытия окна
-                            }).setNegativeButton("Отмена", null).show();
+                            }).setNegativeButton("Отмена", null).show());
                 }));
                 card.addView(Ui.iconButton(this, R.drawable.ic_delete, Ui.DANGER, v ->
                         Ui.dialog(this).setTitle("Удалить проект «" + i.name + "»?")
@@ -1158,21 +1158,14 @@ public class EditorActivity extends Activity {
         });
     }
 
-    private void hideKeyboard() {
-        try {
-            InputMethodManager im = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
-            View f = getCurrentFocus();
-            if (f != null) {
-                im.hideSoftInputFromWindow(f.getWindowToken(), 0);
-                f.clearFocus();
-            }
-        } catch (Throwable ignored) {
-        }
-    }
+    TypingMode typing;
+
+    private void hideKeyboard() { typing.close(); }
 
     @Override
     public void onBackPressed() {
-        if (panel != null) closePanel();
+        if (typing.on()) hideKeyboard();
+        else if (panel != null) closePanel();
         else super.onBackPressed();
     }
 
@@ -1183,6 +1176,7 @@ public class EditorActivity extends Activity {
         panel = null;
         stage.mask.show(null);
         captionPanel.close();
+        typing.gone();
         bottomHost.removeAllViews();
         LinearLayout row = new LinearLayout(this);
         row.setPadding(Ui.dp(this, 8), Ui.dp(this, 4), Ui.dp(this, 8), Ui.dp(this, 8));
@@ -1248,6 +1242,7 @@ public class EditorActivity extends Activity {
         shownClip = clipAt(posUs);
         stage.mask.show("mask".equals(name) ? maskPanel : null);
         captionPanel.close();
+        typing.rebuilding();
         bottomHost.removeAllViews();
         String title;
         View content;
@@ -1289,7 +1284,9 @@ public class EditorActivity extends Activity {
         done.setContentDescription("Готово, закрыть " + title);
         head.addView(done);
         l.addView(head, new LinearLayout.LayoutParams(-1, -2));
-        PanelScroll sc = new PanelScroll(this, findViewById(android.R.id.content), topBar, controlsV, gripView, timeline);
+        View bar = typing.bar();
+        l.addView(bar, new LinearLayout.LayoutParams(-1, -2));
+        PanelScroll sc = new PanelScroll(this, typing, findViewById(android.R.id.content), topBar, controlsV, gripView, timeline);
         sc.addView(content, new ViewGroup.LayoutParams(-1, -2));
         l.addView(sc, new LinearLayout.LayoutParams(-1, -2));
         curScroll = sc;
@@ -1305,6 +1302,7 @@ public class EditorActivity extends Activity {
         }
         bottomHost.addView(l);
         syncActive(true);
+        typing.rebuilt(head, bar, sc);
     }
 
     /** Субтитры: два раздела — «Текст» (что и когда сказано) и «Оформление» (как выглядит). */
@@ -1923,7 +1921,7 @@ public class EditorActivity extends Activity {
         int pad = Ui.dp(this, 20);
         box.setPadding(pad, pad / 2, pad, 0);
         box.addView(et, new LinearLayout.LayoutParams(-1, -2));
-        Ui.dialog(this).setTitle("Сохранить стиль").setView(box)
+        TypingMode.lift(Ui.dialog(this).setTitle("Сохранить стиль").setView(box)
                 .setPositiveButton("Сохранить", (d, w) -> {
                     String n = et.getText().toString().trim();
                     if (n.isEmpty()) return;
@@ -1932,7 +1930,7 @@ public class EditorActivity extends Activity {
                     StyleSettings.saveMine(this, m);
                     renderStyleTab();
                     Toast.makeText(this, "Сохранено. Долгое нажатие на стиль — удалить.", Toast.LENGTH_SHORT).show();
-                }).setNegativeButton("Отмена", null).show();
+                }).setNegativeButton("Отмена", null).show());
     }
 
     // ------------------------------------------------------------------ Стиль

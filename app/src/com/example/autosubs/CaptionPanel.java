@@ -7,7 +7,6 @@ import android.text.InputType;
 import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
-import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -18,14 +17,13 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-import static android.content.Context.INPUT_METHOD_SERVICE;
-
 /** Вкладка «Субтитры», раздел «Текст и время»: строка под линией и действия со всеми строками. */
 final class CaptionPanel {
     private final EditorActivity e;
     private EditText cueEdit;
     private TextView tvStart, tvEnd;
     private boolean suppressWatch;
+    private Cue typed;   // строка, в которой сейчас печатают: шаг отмены для неё уже есть
     private LinearLayout timingCard;
 
     CaptionPanel(EditorActivity e) { this.e = e; }
@@ -42,6 +40,7 @@ final class CaptionPanel {
             col.addView(Ui.primaryButton(e, "Создать субтитры по речи", v -> e.askRecognize()), Ui.lp(e, -1, Ui.dp(e, 46), 0, 0, 0, 10));
         }
         cueEdit = new EditText(e);
+        cueEdit.setTag("cue");
         cueEdit.setTextColor(Ui.TEXT);
         cueEdit.setHintTextColor(Ui.TEXT2);
         cueEdit.setHint("Здесь нет субтитра — нажмите «Добавить»");
@@ -56,7 +55,14 @@ final class CaptionPanel {
             @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
             @Override public void afterTextChanged(Editable s) {
                 if (suppressWatch || e.activeCue == null) return;
+                if (s.toString().equals(e.activeCue.text)) return;
+                if (typed != e.activeCue) {   // набор в одной строке — один шаг отмены
+                    Project.push();
+                    e.updateUndoUi();
+                    typed = e.activeCue;
+                }
                 e.activeCue.text = s.toString();
+                e.scheduleAutosave();
                 e.timeline.invalidate();
                 e.updateStageText();
             }
@@ -133,9 +139,12 @@ final class CaptionPanel {
 
     void refresh() {
         if (cueEdit == null) return;
-        if (!cueEdit.hasFocus()) {
+        typed = null;
+        String t = e.activeCue == null ? "" : e.activeCue.text;
+        if (!t.contentEquals(cueEdit.getText())) {   // то же самое не трогаем: курсор остаётся на месте
             suppressWatch = true;
-            cueEdit.setText(e.activeCue == null ? "" : e.activeCue.text);
+            cueEdit.setText(t);
+            cueEdit.setSelection(cueEdit.length());
             suppressWatch = false;
         }
         cueEdit.setEnabled(e.activeCue != null);
@@ -176,8 +185,7 @@ final class CaptionPanel {
         if (cueEdit != null) {
             cueEdit.requestFocus();
             cueEdit.selectAll();
-            InputMethodManager im = (InputMethodManager) e.getSystemService(INPUT_METHOD_SERVICE);
-            im.showSoftInput(cueEdit, 0);
+            e.typing.open(cueEdit);
         }
     }
 
@@ -309,7 +317,7 @@ final class CaptionPanel {
         box.setPadding(pad, pad / 2, pad, 0);
         box.addView(Ui.text(e, "Одна строка текста = один субтитр. Меняйте слова, но не добавляйте и не удаляйте строки.", 12, Ui.TEXT2, false));
         box.addView(et, Ui.lp(e, -1, -2, 0, 6, 0, 0));
-        Ui.dialog(e).setTitle("Весь текст (" + all.size() + ")").setView(box)
+        TypingMode.lift(Ui.dialog(e).setTitle("Весь текст (" + all.size() + ")").setView(box)
                 .setPositiveButton("Сохранить", (d, w) -> {
                     String[] lines = et.getText().toString().split("\n", -1);
                     int n = lines.length;
@@ -327,7 +335,7 @@ final class CaptionPanel {
                     e.updateUndoUi();
                     e.timeline.invalidate();
                     e.syncActive(true);
-                }).setNegativeButton("Отмена", null).show();
+                }).setNegativeButton("Отмена", null).show());
     }
 
     /** Загружает субтитры из .srt: они заменяют текущие, времена считаются от начала всего видео. */

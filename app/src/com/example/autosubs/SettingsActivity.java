@@ -638,10 +638,10 @@ public class SettingsActivity extends Activity {
         box.setPadding(p, p / 2, p, 0);
         box.addView(Ui.text(this, "Папка в интернете, где лежат model.int8.onnx и tokens.txt. Нужно менять, только если ссылка перестала работать.", 12, Ui.TEXT2, false));
         box.addView(et);
-        Ui.dialog(this).setTitle("Адрес загрузки").setView(box)
+        TypingMode.lift(Ui.dialog(this).setTitle("Адрес загрузки").setView(box)
                 .setPositiveButton("Сохранить", (d, w) -> ModelStore.setBase(this, et.getText().toString()))
                 .setNeutralButton("По умолчанию", (d, w) -> ModelStore.setBase(this, null))
-                .setNegativeButton("Отмена", null).show();
+                .setNegativeButton("Отмена", null).show());
     }
 
     private void downloadModel() {

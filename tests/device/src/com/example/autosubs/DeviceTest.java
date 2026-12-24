@@ -361,6 +361,12 @@ public class DeviceTest extends Device {
     void t02_play() throws Exception {
         open();
         add("speech.mp4");
+        // nobody touches the screen: the first frame has to come by itself
+        long t0 = SystemClock.elapsedRealtime();
+        int first = -1;
+        while (first != 0 && SystemClock.elapsedRealtime() - t0 < 8000) { first = previewNumber(); if (first != 0) rest(100); }
+        say("      the first frame: " + (SystemClock.elapsedRealtime() - t0 + 900) + " ms after the import, asked again " + field(e.player, "asks") + " times");
+        check(first == 0, "the first frame is seen without a tap: " + first);
         shot("imported");
         Clip c = Project.clips.get(0);
         check(c.rawW == 1280 && c.rawH == 720 && c.hasAudio && c.durationUs > 9_000_000, "a gallery video opens: " + c.rawW + "x" + c.rawH + ", " + c.durationUs / 1000 + " ms");
@@ -1357,6 +1363,182 @@ public class DeviceTest extends Device {
         shot("square");
         tapDesc("Отменить");
         check(Project.aspectIdx == 0, "the format is undone");
+    }
+
+    // ---------------------------------------------------------------- keyboard
+    /** Where the keyboard begins on the screen; the height of the screen when there is none. */
+    private int keyboardTop(View window) {
+        return get(() -> {
+            View r = window.getRootView();
+            int[] at = new int[2];
+            r.getLocationOnScreen(at);
+            android.graphics.Point s = new android.graphics.Point();
+            e.getWindowManager().getDefaultDisplay().getRealSize(s);
+            android.view.WindowInsets in = e.getWindow().getDecorView().getRootWindowInsets();
+            int k;
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                android.view.WindowInsets w = r.getRootWindowInsets();
+                k = Math.max(w == null ? 0 : w.getInsets(android.view.WindowInsets.Type.ime()).bottom, in.getInsets(android.view.WindowInsets.Type.ime()).bottom);
+                if (r == e.getWindow().getDecorView()) return s.y - k;
+                // a dialog: the system tells the size of the keyboard only by what is left of the window
+                android.graphics.Rect f = new android.graphics.Rect();
+                r.getWindowVisibleDisplayFrame(f);
+                return Math.min(f.bottom, s.y - k);
+            }
+            android.graphics.Rect f = new android.graphics.Rect();
+            r.getWindowVisibleDisplayFrame(f);
+            return f.bottom;
+        });
+    }
+
+    private boolean keyboardShown() { return shell("dumpsys input_method").contains("mInputShown=true"); }
+
+    private void keyboard(boolean open) {
+        long end = SystemClock.uptimeMillis() + 8000;
+        while (keyboardShown() != open && SystemClock.uptimeMillis() < end) rest(200);
+        rest(900);
+        check(keyboardShown() == open, "the keyboard is " + (open ? "open" : "closed"));
+    }
+
+    /** The whole field is on the screen and above the keyboard. */
+    private void above(View f, String what) {
+        int[] at = new int[2];
+        android.graphics.Rect seen = new android.graphics.Rect();
+        final boolean[] any = {false};
+        ui(() -> { f.getLocationOnScreen(at); any[0] = f.getLocalVisibleRect(seen); });
+        int top = keyboardTop(f), bottom = at[1] + f.getHeight();
+        check(any[0] && seen.height() == f.getHeight() && bottom <= top, what + ": the whole field is above the keyboard: " + at[1] + "–" + bottom + ", visible " + (any[0] ? seen.height() : 0) + " of " + f.getHeight() + ", the keyboard from " + top);
+    }
+
+    private EditText fieldIn(String tag) { return (EditText) wait("the field " + tag, x -> x instanceof EditText && tag.equals(x.getTag())); }
+
+    private void typing(String what, View... aside) {
+        for (View v : aside) check(!get(v::isShown), what + ": " + v.getClass().getSimpleName() + " steps aside");
+        int h = e.stage.getHeight();
+        check(h > 40 * ctx.getResources().getDisplayMetrics().density, what + ": the preview stays, " + Math.round(h / ctx.getResources().getDisplayMetrics().density) + " dp");
+        check(find(x -> text(x).equals("Готово") && x.isClickable()) != null, what + ": there is «Готово»");
+    }
+
+    private void keyboardScenario(String size) throws Exception {
+        open();
+        add("speech.mp4");
+        final TimelineView tl = e.timeline;
+        at(3_000_000);
+        tab("Субтитры");
+        final int undo0 = Project.undoSteps();
+        tap("Добавить");
+        keyboard(true);
+        EditText f = fieldIn("cue");
+        above(f, size + ", a new subtitle");
+        typing(size, tl, (View) field(e, "controlsV"));
+        shot("cue_" + size);
+        check(Project.undoSteps() == undo0 + 1, "adding is one step");
+        sendStringSync("one");
+        rest(500);
+        check(e.activeCue.text.equals("one"), "typing replaces the sample: " + e.activeCue.text);
+        sendStringSync(" two three four five six seven eight nine ten eleven twelve");
+        rest(700);
+        check(get(f::hasFocus) && f.getSelectionEnd() == f.length(), "the cursor stays at the end while typing");
+        check(get(f::getLineCount) >= 2, "the field has grown: " + get(f::getLineCount) + " lines");
+        above(f, size + ", several lines");
+        shot("cue_long_" + size);
+        check(Project.undoSteps() == undo0 + 2, "typing is one step more: " + (Project.undoSteps() - undo0));
+        long pos = e.posUs;
+        int tlh = get(tl::getHeight);
+        tap("Готово");
+        keyboard(false);
+        check(get(tl::isShown) && get(tl::getHeight) == tlh && e.posUs == pos, "the lanes are back, the line is where it was");
+        check("captions".equals(e.panel) && e.activeCue != null, "the panel and the selected subtitle are still there");
+        shot("cue_done_" + size);
+        // the system button: the keyboard first, then the panel
+        tap(f);
+        keyboard(true);
+        above(f, size + ", a tap on the field");
+        back();
+        keyboard(false);
+        check(e.panel != null, "Back closes the keyboard only");
+        back();
+        check(e.panel == null, "and then the panel");
+        // titles
+        tab("Текст");
+        tap("Добавить текст");
+        rest(500);
+        f = fieldIn("title");
+        tap(f);
+        keyboard(true);
+        above(f, size + ", a title");
+        shot("title_" + size);
+        sendStringSync("abcdef");
+        rest(400);
+        int at = 3;
+        final EditText t = f;
+        ui(() -> t.setSelection(at));
+        final int steps = Project.undoSteps();
+        ui(() -> e.showPanel("text"));   // a chip of the panel rebuilds it like this
+        rest(700);
+        final EditText n = fieldIn("title");
+        check(n != t && get(n::hasFocus) && n.getSelectionEnd() == at, "a rebuilt panel keeps the cursor: " + n.getSelectionEnd());
+        check(Project.undoSteps() == steps, "without a step");
+        above(n, size + ", a rebuilt panel");
+        tap("Готово");
+        keyboard(false);
+    }
+
+    /** Fields in windows: tapped, they and the button that saves are above the keyboard. */
+    private void dialogField(String what, String button) {
+        rest(500);
+        View f = wait("a field in " + what, x -> x instanceof EditText);
+        tap(f);
+        keyboard(true);
+        above(f, what);
+        View b = named(button);
+        int[] at = new int[2];
+        ui(() -> b.getLocationOnScreen(at));
+        check(at[1] + b.getHeight() <= keyboardTop(b), what + ": «" + button + "» is above the keyboard");
+        shot("field");
+        back();
+        rest(500);
+        if (keyboardShown()) back();
+        if (find(x -> x == f) != null) back();
+        rest(400);
+    }
+
+    void t22_keyboard() throws Exception {
+        shell("settings put secure show_ime_with_hard_keyboard 1");
+        try {
+            keyboardScenario("ordinary");
+            ui(() -> { for (int i = 0; i < 30; i++) Project.clips.get(0).cues.add(new Cue(4_000_000 + i * 200_000, 4_200_000 + i * 200_000, "строка " + i)); });
+            call(field(e, "captionPanel"), "editAllText");
+            dialogField("all the text", "Сохранить");
+            call(e, "saveMyStyle");
+            dialogField("the name of a style", "Сохранить");
+            ui(() -> Ui.pickColor(e, 0xFF00FF, c -> { }));
+            dialogField("the code of a colour", "Применить");
+            ui(() -> { Drafts.save(e, 0); });
+            rest(800);
+            tap((View) field(e, "brand"));
+            rest(700);
+            tap(wait("renaming", x -> x instanceof android.widget.ImageView && x.isClickable() && x.getRootView() != e.getWindow().getDecorView()));
+            dialogField("the name of a project", "Сохранить");
+        } finally {
+            shell("settings put secure show_ime_with_hard_keyboard 0");
+        }
+    }
+
+    void t23_keyboard_small() throws Exception {
+        shell("settings put secure show_ime_with_hard_keyboard 1");
+        shell("wm size 720x1280");
+        shell("wm density 320");
+        shell("settings put system font_scale 1.15");
+        rest(4000);
+        try {
+            keyboardScenario("360x640");
+        } finally {
+            shell("wm size reset");
+            shell("wm density reset");
+            shell("settings put system font_scale 1.0");
+            shell("settings put secure show_ime_with_hard_keyboard 0");
+        }
     }
 
     void t20_projects() throws Exception {
