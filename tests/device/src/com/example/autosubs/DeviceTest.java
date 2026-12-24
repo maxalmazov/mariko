@@ -1214,6 +1214,10 @@ public class DeviceTest extends Device {
         tapDesc("Экспорт видео");
         rest(500);
         shot("export_window");
+        if (android.os.Build.VERSION.SDK_INT < 29) {   // saving goes through the window of the system there, see export()
+            say("      the export is checked on newer versions");
+            return;
+        }
         tap("HEVC");
         rest(400);
         tap("Сохранить");
