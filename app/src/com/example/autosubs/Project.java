@@ -149,6 +149,7 @@ public final class Project {
         int[] adj;
         Mask mask;
         Framing framing;
+        ZoomKey[] zoom;
         long transUs;
         List<Cue> cues;
     }
@@ -196,6 +197,7 @@ public final class Project {
             st.adj = c.adj.clone();
             st.mask = c.mask.copy();
             st.framing = c.framing.copy();   // измерения внутри общие, не копируются
+            st.zoom = c.zoomKeys;            // массив не меняется, только заменяется
             st.photo = c.photo; st.photoFill = c.photoFill; st.photoMotion = c.photoMotion; st.motion = c.motionUs; st.motionOff = c.motionOffUs;
             st.curve = c.curve; st.curveSrc = c.curveSrcUs; st.curveSpan = c.curveSpanUs;   // массив кривой не меняется, только заменяется
             st.speed = c.speed; st.filter = c.filter; st.filterPct = c.filterPct; st.trans = c.trans; st.transUs = c.transUs; st.fx = c.fx; st.volPct = c.volPct;
@@ -271,7 +273,7 @@ public final class Project {
                     || !Arrays.equals(a.curve, b.curve) || a.curveSrc != b.curveSrc || a.curveSpan != b.curveSpan
                     || a.filter != b.filter || a.filterPct != b.filterPct || a.trans != b.trans || a.fx != b.fx || a.volPct != b.volPct || a.transUs != b.transUs
                     || a.photo != b.photo || a.photoFill != b.photoFill || a.photoMotion != b.photoMotion || a.motion != b.motion || a.motionOff != b.motionOff
-                    || !Arrays.equals(a.adj, b.adj) || !a.mask.equals(b.mask) || !a.framing.same(b.framing) || !Cue.same(a.cues, b.cues)) return false;
+                    || !Arrays.equals(a.adj, b.adj) || !a.mask.equals(b.mask) || !a.framing.same(b.framing) || !Arrays.equals(a.zoom, b.zoom) || !Cue.same(a.cues, b.cues)) return false;
         }
         for (int i = 0; i < x.audios.size(); i++) if (!x.audios.get(i).same(y.audios.get(i))) return false;
         for (int i = 0; i < x.stickers.size(); i++) if (!x.stickers.get(i).same(y.stickers.get(i))) return false;
@@ -289,6 +291,7 @@ public final class Project {
             c.adj = st.adj.clone();
             c.mask = st.mask.copy();
             c.framing = st.framing.copy();
+            c.zoomKeys = st.zoom;
             c.photo = st.photo; c.photoFill = st.photoFill; c.photoMotion = st.photoMotion; c.motionUs = st.motion; c.motionOffUs = st.motionOff;
             c.curve = st.curve; c.curveSrcUs = st.curveSrc; c.curveSpanUs = st.curveSpan;
             c.speed = st.speed; c.filter = st.filter; c.filterPct = st.filterPct; c.trans = st.trans; c.transUs = st.transUs; c.fx = st.fx; c.volPct = st.volPct;

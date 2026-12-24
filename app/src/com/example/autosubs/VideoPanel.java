@@ -86,6 +86,7 @@ final class VideoPanel implements ActionBar.Host {
             case MASK: return c.mask.on();
             case STEADY: return c.framing.steadies();
             case FACES: return c.framing.follows();
+            case ZOOM: return ZoomPoints.on(c);
             case TRANSITION: return c.trans != 0;
             default: return false;
         }
@@ -105,6 +106,7 @@ final class VideoPanel implements ActionBar.Host {
             case ADJUST: e.lookPanel.open(true); break;
             case MASK: e.maskPanel.open(null); break;
             case STEADY: e.forceTop = true; e.showPanel("steady"); break;
+            case ZOOM: e.zoomPanel.open(); break;
             case FACES: e.forceTop = true; e.showPanel("faces"); break;
             case COPY: duplicateClip(); break;
             case DELETE: deleteClipAtPos(); break;

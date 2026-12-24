@@ -2,36 +2,42 @@ package com.example.autosubs;
 
 /**
  * Какая часть кадра видна в этом месте файла. Один ответ для просмотра, проверки 480p, экспорта, стоп-кадра и касаний маски.
- * Шаги по порядку: кадрирование → стабилизация → слежение за лицом. Каждый следующий берёт прямоугольник внутри
- * прежнего (будущее ручное приближение — ещё один такой шаг в конце at()). Неизменяемый — можно из любого потока.
+ * Шаги по порядку: кадрирование → стабилизация → слежение за лицом → приближение. Каждый следующий берёт прямоугольник
+ * внутри прежнего. Неизменяемый — можно из любого потока.
  */
 final class MovingFrame {
-    /** Картинка на выходе в точках исходника и во сколько раз она при этом увеличена. Не меняются по ходу части. */
+    /** Картинка на выходе в точках исходника и во сколько раз её увеличила стабилизация. Не меняются по ходу части. */
     final double w, h, zoom;
 
     private final double cl, ct, cw, ch, window, shift;
     private final Shake.Path steady;
     private final Reframe.Path follow;
+    /** Точки приближения или null. */
+    private final ZoomKey[] near;
 
     // из чего собран: по этому решается, годится ли готовый
     private final Framing set;
     private final double aspect;
     private final int dispW, dispH;
     private final float[] crop;
+    private final ZoomKey[] keys;
 
-    private MovingFrame(Clip c, double aspect) {
+    /** old — прежний кадр с теми же измерениями: сменилось только приближение, и путь стабилизации считать незачем. */
+    private MovingFrame(Clip c, double aspect, MovingFrame old) {
         set = c.framing.copy();
         this.aspect = aspect;
         dispW = c.dispW();
         dispH = c.dispH();
+        keys = c.zoomKeys;
+        near = ZoomPoints.on(c) ? keys : null;
         crop = new float[]{c.cropL, c.cropT, c.cropR, c.cropB};
         cl = crop[0]; ct = crop[1];
         cw = Math.max(0.001, crop[2] - cl); ch = Math.max(0.001, crop[3] - ct);
-        steady = set.steadies() ? set.shake.path(cw, ch, set.steadyPct) : null;
+        steady = old != null ? old.steady : set.steadies() ? set.shake.path(cw, ch, set.steadyPct) : null;
         zoom = steady == null ? 1 : steady.zoom;
         double source = cw * dispW / (ch * dispH);
         window = follows(c, aspect) ? Reframe.window(source, aspect) : 1;
-        follow = window < 0.999 ? Reframe.path(set.faces.inside(cl, ct, cl + cw, ct + ch), source, aspect) : null;
+        follow = old != null ? old.follow : window < 0.999 ? Reframe.path(set.faces.inside(cl, ct, cl + cw, ct + ch), source, aspect) : null;
         shift = set.shiftPct / 100.0;
         w = cw * dispW * (follow == null ? 1 : window);
         h = ch * dispH;
@@ -43,13 +49,13 @@ final class MovingFrame {
 
     /** aspect — ширина / высота готового видео. null — кадр неподвижен, часть рисуется как обычно. */
     static MovingFrame of(Clip c, double aspect) {
-        if (c.photo || !(c.framing.steadies() || follows(c, aspect))) return null;
+        if (c.photo || !(c.framing.steadies() || follows(c, aspect) || ZoomPoints.on(c))) return null;
         MovingFrame m = c.moving;
-        if (m == null || !m.fits(c, aspect)) c.moving = m = new MovingFrame(c, aspect);
+        if (m == null || m.keys != c.zoomKeys || !m.measured(c, aspect)) c.moving = m = new MovingFrame(c, aspect, m != null && m.measured(c, aspect) ? m : null);
         return m;
     }
 
-    private boolean fits(Clip c, double a) {
+    private boolean measured(Clip c, double a) {
         Framing f = c.framing;
         return a == aspect && f.shake == set.shake && f.faces == set.faces && f.steady == set.steady && f.steadyPct == set.steadyPct
                 && f.follow == set.follow && f.shiftPct == set.shiftPct && c.dispW() == dispW && c.dispH() == dispH
@@ -73,8 +79,18 @@ final class MovingFrame {
             x += rw * (c - window / 2);
             rw *= window;
         }
+        if (near != null) {
+            ZoomWindow z = ZoomWindow.at(near, srcUs);
+            x += rw * z.x;
+            y += rh * z.y;
+            rw *= z.size;
+            rh *= z.size;
+        }
         r[0] = x; r[1] = y; r[2] = x + rw; r[3] = y + rh;
     }
+
+    /** Во сколько раз картинка увеличена, когда видно место r. */
+    double enlarged(double[] r) { return near == null ? zoom : w / ((r[2] - r[0]) * dispW); }
 
     double[] at(double srcUs) {
         double[] r = new double[4];

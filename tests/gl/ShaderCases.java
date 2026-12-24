@@ -199,6 +199,39 @@ public class ShaderCases {
         }
     }
 
+    /** Zoom x2: alone, inside a crop, and inside the 9:16 window that follows a face. */
+    static void zoomed() {
+        int[] src = picture(S, 60);
+        int n = 0;
+        for (int rot : new int[]{0, 90, 180, 270}) for (int how = 0; how < 3; how++) for (Mask mask : masks()) {
+            if (how == 2 && rot % 180 != 0) continue;
+            Clip c = new Clip();
+            c.rawW = S; c.rawH = 60; c.rot = rot;
+            c.mask = mask;
+            c.adj = MOVE_ADJ[n % 2];
+            c.filter = n % 3 == 0 ? 8 : 0;
+            c.filterPct = 70;
+            int dw = c.dispW(), dh = c.dispH(), x0 = 0, y0 = 0, w = dw, h = dh;
+            if (how == 1) {
+                x0 = dw / 4; y0 = dh / 4; w = dw / 2; h = dh / 2;
+                c.setCrop(0.25f, 0.25f, 0.75f, 0.75f);
+            } else if (how == 2) {
+                c.framing.follow = true;
+                c.framing.faces = new FaceTrack(new long[]{0}, new int[][]{{4000, 3000, 2000, 3000}});
+                x0 = 33; w = 30;
+            }
+            int dx = 2 + n % 5, dy = 1 + n % 7;      // the zoom shows a half of it, moved by whole pixels
+            n++;
+            c.zoomKeys = new ZoomKey[]{new ZoomKey(0, 2, (dx + w / 4.0) / w, (dy + h / 4.0) / h, ZoomKey.WHOLE_WAY, false)};
+            MovingFrame m = MovingFrame.of(c, how == 2 ? 0.5 : 1.6);
+            double[] r = m.at(0);
+            if (Math.abs(r[0] * dw - x0 - dx) > 1e-4 || Math.abs(r[1] * dh - y0 - dy) > 1e-4 || Math.abs(m.enlarged(r) - 2) > 1e-6 || Math.round(m.w) != w || Math.round(m.h) != h)
+                throw new AssertionError("zoom " + how + " rot " + rot + " " + Arrays.toString(r) + " " + m.w + "x" + m.h);
+            both("zoom " + how + " rot " + rot + " mask " + mask.kind + "/" + mask.rot + "/" + mask.feather + "/" + mask.invert, c, r,
+                    seen(c, src, x0 + dx, y0 + dy, w / 2, h / 2, 2), w / 2 * 2, h / 2 * 2, 2, src);
+        }
+    }
+
     /** StyleShot: rows come out upside down, because glReadPixels gives the lowest one first. */
     static void windowStyle() {
         LookUniforms u = new LookUniforms(0);
@@ -296,6 +329,7 @@ public class ShaderCases {
         moving();
         windowStyle();
         photo();
+        zoomed();
         window();
         out.print("]}\n");
         out.close();

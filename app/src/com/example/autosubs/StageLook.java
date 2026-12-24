@@ -105,7 +105,7 @@ final class StageLook implements TextureView.SurfaceTextureListener {
         if (c == null || target == null) return;
         boolean want = false;
         // если шейдер нужен хоть одной части, через него идёт всё видео: на стыке частей окно не переключается
-        if (!failed) for (Clip o : Project.clips) if (!o.photo && (PhotoStage.needsGl(o) || moving(o) != null)) want = true;
+        if (!failed) for (Clip o : Project.clips) if (!o.photo && (PhotoStage.needsGl(o) || moving(o) != null || e.zoomPanel.opened())) want = true;
         if (releasing) return;   // предыдущий GL ещё отпускает окно: решим заново, когда он закончит
         if (want && gl == null) start();
         else if (!want && gl != null) stop();

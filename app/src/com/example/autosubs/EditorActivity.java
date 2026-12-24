@@ -111,13 +111,14 @@ public class EditorActivity extends Activity {
     final OverlayPanel overlayPanel = new OverlayPanel(this);
     final StickerPanel stickerPanel = new StickerPanel(this);
     private final MotionPanel motionPanel = new MotionPanel(this);
+    final ZoomPanel zoomPanel = new ZoomPanel(this);
     final TitlePanel titlePanel = new TitlePanel(this);
     final SpeechTools speech = new SpeechTools(this);
     private TextView soundNote;
     StyleSettings style;
     AppPrefs app;
     private ImageView undoBtn;
-    private final StageLook stageLook = new StageLook(this);
+    final StageLook stageLook = new StageLook(this);
     AudioItem selAudio;
     Sticker selSticker;
     boolean forceTop;
@@ -440,11 +441,13 @@ public class EditorActivity extends Activity {
             @Override public void onStickerSelect(Sticker st) { selectSticker(st); }
             @Override public void onStickerMoved(Sticker st) { updateStageStickers(); }
             @Override public boolean videoKeysEditable() { return "sound".equals(panel); }
+            @Override public Clip zoomClip() { return zoomPanel.opened() ? zoomPanel.clip() : null; }
+            @Override public void onZoomMoved() { zoomPanel.moved(); }
             @Override public void onItemDragEnd() {
                 Project.endGesture();
                 updateUndoUi();
                 scheduleAutosave();
-                if ("sound".equals(panel) || "stickers".equals(panel) || "overlay".equals(panel) || "text".equals(panel)) showPanel(panel);
+                if ("sound".equals(panel) || "stickers".equals(panel) || "overlay".equals(panel) || "text".equals(panel) || zoomPanel.opened()) showPanel(panel);
             }
             @Override public void onTrimEnd(Clip c, boolean left) {
                 Project.endGesture();
@@ -1020,6 +1023,7 @@ public class EditorActivity extends Activity {
         // линия перешла на другую часть — панель показывает её скорость и громкость
         if (!fromPlayer && c != null && c != shownClip && ("video".equals(panel) || "filters".equals(panel) || partTool(panel) || ("mask".equals(panel) && !maskPanel.forWindow()))) showPanel(panel);
         if ("speed".equals(panel)) speedPanel.tick();
+        else if (zoomPanel.opened()) zoomPanel.tick();
     }
 
     /** Видео под линией; если там фото — следующее видео: оно уже готовится под слоем с фото. */
@@ -1177,6 +1181,7 @@ public class EditorActivity extends Activity {
     private void showToolbar() {
         panel = null;
         stage.mask.show(null);
+        zoomPanel.show(false);
         captionPanel.close();
         typing.gone();
         bottomHost.removeAllViews();
@@ -1202,7 +1207,7 @@ public class EditorActivity extends Activity {
     }
 
     /** Инструменты части видео, которые открываются из вкладки «Видео» и возвращаются в неё. */
-    private static boolean partTool(String p) { return "trim".equals(p) || "speed".equals(p) || "steady".equals(p) || "faces".equals(p); }
+    private static boolean partTool(String p) { return "trim".equals(p) || "speed".equals(p) || "steady".equals(p) || "faces".equals(p) || "zoom".equals(p); }
 
     private void closePanel() {
         if (partTool(panel)) {
@@ -1243,6 +1248,7 @@ public class EditorActivity extends Activity {
         panel = name;
         shownClip = clipAt(posUs);
         stage.mask.show("mask".equals(name) ? maskPanel : null);
+        zoomPanel.show(zoomPanel.opened());
         captionPanel.close();
         typing.rebuilding();
         bottomHost.removeAllViews();
@@ -1258,6 +1264,7 @@ public class EditorActivity extends Activity {
             case "speed": title = "Скорость"; content = speedPanel.build(); break;
             case "steady": title = "Стабилизация"; content = motionPanel.steady(); break;
             case "faces": title = "Следить за лицом"; content = motionPanel.faces(); break;
+            case "zoom": title = "Приближение"; content = zoomPanel.build(); break;
             case "mask": title = "Маска"; content = maskPanel.build(); break;
             case "filters": title = "Фильтры"; content = lookPanel.build(); break;
             default: title = "Звук"; content = soundPanel.build(); break;

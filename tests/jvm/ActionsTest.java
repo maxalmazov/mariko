@@ -39,7 +39,7 @@ public class ActionsTest {
     /** What the user must be able to do. Written down separately from Actions on purpose. */
     static Map<Kind, Set<Act>> required() {
         Map<Kind, Set<Act>> r = new EnumMap<>(Kind.class);
-        r.put(Kind.VIDEO, EnumSet.of(Act.SPLIT, Act.SPEED, Act.VOLUME, Act.FRAME, Act.FILTERS, Act.COPY, Act.DELETE, Act.ADJUST, Act.MASK, Act.STEADY, Act.FACES,
+        r.put(Kind.VIDEO, EnumSet.of(Act.SPLIT, Act.SPEED, Act.VOLUME, Act.FRAME, Act.FILTERS, Act.COPY, Act.DELETE, Act.ADJUST, Act.MASK, Act.STEADY, Act.FACES, Act.ZOOM,
                 Act.PAUSES, Act.FILLERS, Act.TRANSCRIPT, Act.CHECK, Act.LEFT, Act.RIGHT, Act.FREEZE, Act.TRANSITION));
         r.put(Kind.PHOTO, EnumSet.of(Act.SPLIT, Act.PHOTO, Act.FRAME, Act.FILTERS, Act.COPY, Act.DELETE, Act.ADJUST, Act.MASK, Act.LEFT, Act.RIGHT, Act.TRANSITION));
         Set<Act> voice = EnumSet.of(Act.SPLIT, Act.START, Act.COPY, Act.VOLUME, Act.DELETE, Act.FX, Act.FADES, Act.POINTS, Act.PLAYBACK, Act.SUBS), music = EnumSet.copyOf(voice);

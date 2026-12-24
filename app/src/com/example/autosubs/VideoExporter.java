@@ -368,7 +368,6 @@ public final class VideoExporter {
             float[] texM = new float[16];
             Mask.Place place = Mask.video(clip.rawW, clip.rawH, clip.rot, clip.cropL, clip.cropT, clip.cropR, clip.cropB, s, false);
             final double[] view = new double[4];
-            final float zs = move == null ? s : s * (float) move.zoom;
 
             MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
             boolean inDone = false, outDone = false;
@@ -413,6 +412,7 @@ public final class VideoExporter {
                         if (move != null) {   // подвижный кадр: своё место у каждого кадра
                             move.at(info.presentationTimeUs, view);
                             final float l = (float) view[0], t = (float) view[1], r = (float) view[2], b = (float) view[3];
+                            final float zs = s * (float) move.enlarged(view);
                             place(mvp, clip, l, t, r, b, zs);
                             place = Mask.video(clip.rawW, clip.rawH, clip.rot, l, t, r, b, zs, false);
                         }

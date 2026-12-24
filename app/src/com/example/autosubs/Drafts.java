@@ -327,7 +327,7 @@ public final class Drafts {
             sn.clips.add(new Object[]{String.valueOf(c.uri), c.name, c.durationUs, c.srcStartUs, c.speed, c.filter, c.filterPct,
                     c.trans, c.transUs, c.fx, new float[]{c.cropL, c.cropT, c.cropR, c.cropB}, cues, c.adj.clone(), c.volPct,
                     c.photo ? new long[]{c.photoFill ? 1 : 0, c.photoMotion, c.motionUs, c.motionOffUs} : null, c.mask.copy(),
-                    c.curve, c.curveSrcUs, c.curveSpanUs, c.framing.copy()});
+                    c.curve, c.curveSrcUs, c.curveSpanUs, c.framing.copy(), c.zoomKeys});
         }
         for (AudioItem a : Project.audios) {
             AudioItem x = a.copy();
@@ -368,6 +368,8 @@ public final class Drafts {
                 o.put("curve", new JSONObject().put("v", v).put("from", c[17]).put("span", c[18]));
             }
             framing.put(o, (Framing) c[19]);
+            JSONArray zoom = ZoomKey.json((ZoomKey[]) c[20]);
+            if (zoom != null) o.put("zoom", zoom);   // только у приближённых: остальные пишутся как раньше
             cl.put(o);
         }
         root.put("clips", cl);
@@ -562,6 +564,7 @@ public final class Drafts {
                 k.mask = maskFrom(o);
                 readCurve(o.optJSONObject("curve"), k);
                 k.framing = FramingJson.of(o, tracks);
+                k.zoomKeys = ZoomKey.of(o.optJSONArray("zoom"));
                 JSONArray cr = o.optJSONArray("crop");
                 if (cr != null && cr.length() == 4) k.setCrop((float) cr.getDouble(0), (float) cr.getDouble(1), (float) cr.getDouble(2), (float) cr.getDouble(3));
                 k.cues = cuesFrom(o.optJSONArray("cues"));
