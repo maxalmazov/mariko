@@ -279,8 +279,22 @@ public class DeviceTest extends Device {
     }
 
     /** Plays for a while: does the line move at the right pace, and does the picture follow it? */
-    /** How fast this emulator plays the same file with nothing but its own MediaPlayer, at normal speed. */
-    private double bare() {
+    /**
+     * How fast this emulator plays the same pieces of the same file from the same place with nothing but its own MediaPlayer,
+     * rewinding at every cut. 1 when that cannot be compared (speeds, photos, several files).
+     */
+    private double bare(long from) {
+        List<long[]> parts = new ArrayList<>();   // begin and end in the file, ms; parts that continue each other are one
+        long at = 0;
+        for (Clip c : Project.clips) {
+            if (c.photo || c.speed != 1 || c.curve != null || !c.uri.equals(Project.clips.get(0).uri)) return 1;
+            long a = (c.srcStartUs + Math.max(0, from - at)) / 1000, z = (c.srcStartUs + c.durationUs) / 1000;
+            at += c.durationUs;
+            if (from >= at) continue;
+            long[] last = parts.isEmpty() ? null : parts.get(parts.size() - 1);
+            if (last != null && Math.abs(a - last[1]) < 50) last[1] = z;
+            else parts.add(new long[]{a, z});
+        }
         android.media.MediaPlayer mp = new android.media.MediaPlayer();
         android.media.ImageReader in = android.media.ImageReader.newInstance(1280, 720, android.graphics.ImageFormat.PRIVATE, 4);
         android.os.HandlerThread h = new android.os.HandlerThread("bare");
@@ -290,12 +304,27 @@ public class DeviceTest extends Device {
             mp.setDataSource(ctx, Project.clips.get(0).uri);
             mp.setSurface(in.getSurface());
             mp.prepare();
+            mp.seekTo(parts.get(0)[0], android.media.MediaPlayer.SEEK_CLOSEST);
+            rest(1000);
             mp.start();
-            rest(1200);
-            int p0 = mp.getCurrentPosition();
-            long t0 = SystemClock.elapsedRealtime();
-            rest(4000);
-            return (mp.getCurrentPosition() - p0) / (double) (SystemClock.elapsedRealtime() - t0);
+            rest(400);
+            long p0 = mp.getCurrentPosition(), done = 0, t0 = SystemClock.elapsedRealtime(), t;
+            int k = 0;
+            while ((t = SystemClock.elapsedRealtime() - t0) < 3500) {
+                long p = mp.getCurrentPosition();
+                if (p >= parts.get(k)[1] - 30) {
+                    if (k + 1 == parts.size()) break;
+                    done += parts.get(k)[1] - p0;
+                    p0 = parts.get(++k)[0];
+                    mp.seekTo(p0, android.media.MediaPlayer.SEEK_CLOSEST);
+                    long s = SystemClock.elapsedRealtime();   // until it really goes on
+                    while (mp.getCurrentPosition() <= p0 && SystemClock.elapsedRealtime() - s < 3000) rest(10);
+                }
+                rest(20);
+            }
+            done += mp.getCurrentPosition() - p0;
+            say("      the system player alone: " + done + " ms in " + t + " ms, rewinds: " + k);
+            return t < 1500 ? 1 : done / (double) t;
         } catch (Exception x) {
             say("      the system player alone: " + x);
             return 1;
@@ -336,7 +365,7 @@ public class DeviceTest extends Device {
             say("      " + what + ", attempt: pace " + String.format("%.2f", pace) + ", " + (n - off) + " of " + n + " looks agree, worst " + worst);
             return false;
         }
-        double alone = on && pace <= 0.85 ? bare() : 1;
+        double alone = on && pace <= 0.85 ? bare(p0) : 1;
         // slow only because the emulator is: then the app has to be about as fast as the player of the system alone
         check(on && pace < 1.15 && pace > 0.85 * Math.min(1, alone), what + ": the line runs at " + String.format("%.2f", pace) + " of real time"
                 + (alone < 1 ? String.format(", the system player alone, without the app, at %.2f", alone) : ""));
@@ -446,6 +475,7 @@ public class DeviceTest extends Device {
         tapDesc("Отменить");
         check(Project.clips.size() == 3, "undo");
         tapDesc("Повторить");
+        if (Project.clips.size() != 2) say("      redo is possible: " + Project.canRedo() + ", its button is enabled: " + get(() -> ((View) field(e, "redoBtn")).isEnabled()));
         check(Project.clips.size() == 2, "redo");
         tapDesc("Отменить");
         at(1_000_000);
