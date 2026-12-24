@@ -462,10 +462,13 @@ public final class PlayerController {
                 applyVol();
                 if (prepared && !seeking) startMp();   // иначе запустится само, когда откроется
             } else if (mp != null && prepared && holds(n)) {   // тот же файл (вырезана пауза, другая скорость): перематываем, не открывая заново
-                quiet();
+                // обычное видео перематываем на ходу: пауза и новый пуск стоили бы полсекунды на каждом вырезе
+                boolean go = !skipping(n) && !skipping(held);
+                if (!go) quiet();
                 held = idx = n;
                 arm(0);
                 seekHeld(srcMs(clips().get(n), 0));
+                if (go) applySpeed(true);
                 applyVol();
             } else {
                 openClip(n, 0);
