@@ -1,0 +1,12 @@
+FAIL  stopped: java.nio.file.NoSuchFileException: /data/user/0/com.maxalmazov.mariko/files/was.json
+	at sun.nio.fs.UnixFileSystemProvider.newByteChannel(UnixFileSystemProvider.java:220)
+	at java.nio.file.Files.newByteChannel(Files.java:361)
+	at java.nio.file.Files.newByteChannel(Files.java:407)
+	at java.nio.file.Files.readAllBytes(Files.java:3152)
+	at com.example.autosubs.DeviceTest.t14b_draft(DeviceTest.java:1064)
+	at java.lang.reflect.Method.invoke(Native Method)
+	at com.example.autosubs.Device.onStart(Device.java:59)
+	at com.example.autosubs.DeviceTest.onStart(DeviceTest.java:22)
+	at android.app.Instrumentation$InstrumentationThread.run(Instrumentation.java:2402)
+
+DONE t14b_draft: 0 ok, 1 bad
