@@ -101,8 +101,9 @@ public class DeviceTest extends Device {
     /** The tabs below the panel (Фильтры, Видео) and the row under the video (Вид таймлайна) are not tiles. */
     private View tile(String s) {
         for (View x : visible()) {
-            if (!x.isClickable() || !desc(x).startsWith(s) || x.getParent() instanceof ToolTabs || x.getParent() instanceof ControlsBar) continue;
-            return x;
+            boolean other = false;
+            for (Object p = x.getParent(); p instanceof View; p = ((View) p).getParent()) if (p instanceof ToolTabs || p instanceof ControlsBar) other = true;
+            if (x.isClickable() && desc(x).startsWith(s) && !other) return x;
         }
         return null;
     }
