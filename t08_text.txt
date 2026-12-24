@@ -1,0 +1,13 @@
+ok    the title has the typed text
+ok    appearance Плавно
+ok    appearance Снизу
+ok    appearance Прыжок
+ok    a finger moves the title: 0.3 → 0.5500308
+ok    a sticker from the library: a:beat
+ok    a GIF is added: g:/data/user/0/com.maxalmazov.mariko/files/stickers/s1798113639117.gif
+ok    a frame of the video at 900 ms is taken in 1123 ms
+      export titles: 170 s for 18.366666 s of video; video/avc 1280x720 18300 ms; audio/mp4a-latm 18366 ms; 
+ok    a frame of the video at 900 ms is taken in 1008 ms
+ok    the title is in the finished video: 63.65786901270772
+ok    the GIF as well: 46.23460410557185
+DONE t08_text: 11 ok, 0 bad

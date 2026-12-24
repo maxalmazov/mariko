@@ -1,0 +1,12 @@
+      6 s, the system detector sees the drawn face in 22 of 22 looks
+ok    the search ends, the project is 9:16
+ok    the system detector finds the drawn face
+ok    the window holds the face: 0.09844687499999999…0.414853125, then 0.5664246941069437…0.8828309441069437
+      export face: 73 s for 7.0 s of video; video/avc 720x1280 6933 ms; audio/mp4a-latm 7012 ms; 
+ok    a vertical video: video/avc 720x1280 6933 ms; audio/mp4a-latm 7012 ms; 
+ok    a frame of the video at 1000 ms is taken in 191 ms
+ok    the face is where it should be at 1000 ms: ffd0bca9
+ok    a frame of the video at 6500 ms is taken in 752 ms
+ok    the face is where it should be at 6500 ms: ffd1bdab
+ok    the frame is shifted by hand: 30
+DONE t12_face: 9 ok, 0 bad
