@@ -29,12 +29,12 @@ public class KeyingTest {
         int[] px = new int[w * h];
         for (int i = 0; i < px.length; i++) px[i] = argb(255, 0x00, 0xB1, 0x40);
         px[3 * w + 3] = argb(255, 220, 40, 40);
-        Keying.apply(px, px, w, h, 0, 0, true, 0x00B140, 40, 10);
+        Keying.apply(px, px, w, h, 0, 0, true, 0x00B140, 40, 10, 80);
         check((px[0] >>> 24) == 0, "background pixel transparent");
         check((px[3 * w + 3] >>> 24) == 255, "subject pixel opaque");
         int[] q = new int[w * h];
         java.util.Arrays.fill(q, argb(255, 200, 200, 200));
-        Keying.apply(q, q, w, h, 2, 0, false, 0, 0, 0);
+        Keying.apply(q, q, w, h, 2, 0, false, 0, 0, 0, 80);
         check((q[0] >>> 24) == 0 && (q[3 * w + 4] >>> 24) == 255, "circle mask clears corners only");
         System.out.println("KeyingTest ok: " + ok);
     }

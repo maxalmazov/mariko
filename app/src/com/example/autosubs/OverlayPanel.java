@@ -43,6 +43,7 @@ final class OverlayPanel implements ActionBar.Host {
         }
         final AudioItem a = e.selAudio;
         final Sticker st = e.overlaySticker(a);
+        if (picking != null && (picking != a || section != Act.CHROMA || !a.keyOn)) stopPick();
         if (st != null) {
             col.addView(Ui.text(e, "Наложение " + (ovs.indexOf(a) + 1) + " из " + ovs.size() + " · с " + Ui.fmtHund(a.startUs) + " до " + Ui.fmtHund(a.startUs + a.durUs), 13, Ui.TEXT2, false));
             col.addView(ActionBar.build(e, Actions.Kind.WINDOW, this), Ui.lp(e, -1, -2, 0, 8, 0, 0));
@@ -210,6 +211,22 @@ final class OverlayPanel implements ActionBar.Host {
                 });
             }
         });
+        if (picking == a) {
+            col.addView(Ui.text(e, "Ведите пальцем по фону в окошке и отпустите на цвете, который нужно убрать.", 13, Ui.TEXT, false), Ui.lp(e, -2, -2, 0, 10, 0, 0));
+            col.addView(Ui.actionChip(e, R.drawable.ic_close, "Не выбирать", false, v -> {
+                stopPick();
+                e.showPanel("overlay");
+            }), Ui.lp(e, -2, -2, 0, 8, 0, 0));
+        } else {
+            LinearLayout row = new LinearLayout(e);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.addView(Ui.actionChip(e, R.drawable.ic_style, "Выбрать цвет на видео", false, v -> startPick(a)));
+            View dot = new View(e);
+            dot.setBackground(Ui.round(e, 0xFF000000 | a.keyColor, 14));
+            dot.setContentDescription("Убираемый цвет");
+            row.addView(dot, Ui.lp(e, Ui.dp(e, 28), Ui.dp(e, 28), 10, 0, 0, 0));
+            col.addView(row, Ui.lp(e, -1, -2, 0, 10, 0, 0));
+        }
         col.addView(e.projectSlider("Порог", 0, 100, "", () -> a.keySim, v -> {
             a.keySim = v;
             refreshOverlayLook();
@@ -218,8 +235,69 @@ final class OverlayPanel implements ActionBar.Host {
             a.keySmooth = v;
             refreshOverlayLook();
         }), Ui.lp(e, -1, -2, 0, 2, 0, 0));
+        col.addView(e.projectSlider("Убрать отсвет с краёв", 0, 100, "%", () -> a.keySpill, v -> {
+            a.keySpill = v;
+            refreshOverlayLook();
+        }), Ui.lp(e, -1, -2, 0, 2, 0, 0));
         col.addView(Ui.text(e, "Больше порог — убирается больше оттенков фона. Если пропадают края лица или одежды, уменьшите порог.", 11, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 4, 0, 0));
     }
+
+    /** Окошко, на котором сейчас выбирают цвет фона. */
+    private volatile AudioItem picking;
+
+    void stopPick() {
+        if (picking == null) return;
+        picking = null;
+        e.stage.pick.show(null);
+    }
+
+    private void startPick(final AudioItem a) {
+        final Sticker st = e.overlaySticker(a);
+        if (st == null) return;
+        e.player.pause();
+        e.updatePlayUi();
+        if (e.posUs < st.startUs || e.posUs >= st.endUs) e.setPos(Math.min(st.startUs + 50_000, Math.max(st.startUs, st.endUs - 10_000)), false);   // до окошка надо дотянуться
+        picking = a;
+        e.stage.pick.show(new ColorPickView.Host() {
+            @Override public boolean place(MaskEdit m) { return e.stage.ov.windowPlace(StickerStore.overlayKey(a.id, 0), m); }
+            @Override public void onPicked(int rgb) {
+                stopPick();
+                if (!Project.audios.contains(a)) return;
+                if (a.keyColor != rgb) {
+                    Project.push();
+                    a.keyColor = rgb;
+                    e.updateUndoUi();
+                    refreshOverlayLook();
+                }
+                e.showPanel("overlay");
+            }
+        });
+        final Object ticket = pickTicket = new Object();
+        final AudioItem copy = a.copy();
+        final int shape = StickerStore.overlayShape(st.key);
+        final long local = e.posUs - st.startUs;
+        e.pool.submit(() -> {
+            if (pickTicket != ticket || picking != a) return;   // выбор уже закрыли
+            Bitmap b = null;
+            try { b = OverlayFrames.plain(e, copy, shape, local); } catch (Exception ignored) { }
+            final Bitmap f = b;
+            final int[] px = f == null ? null : new int[f.getWidth() * f.getHeight()];
+            if (f != null) f.getPixels(px, 0, f.getWidth(), 0, 0, f.getWidth(), f.getHeight());
+            e.ui.post(() -> {
+                if (e.isDestroyed() || pickTicket != ticket || picking != a) return;
+                if (f != null) {
+                    e.stage.pick.frame(f, px);
+                    return;
+                }
+                stopPick();
+                Toast.makeText(e, "Не удалось прочитать кадр", Toast.LENGTH_SHORT).show();
+                e.showPanel("overlay");
+            });
+        });
+        e.showPanel("overlay");
+    }
+
+    private volatile Object pickTicket;
 
     /** Разрезает окошко на две части в месте линии: у каждой своя обрезка, фильтр, кадр и движение. */
     private void splitOverlay(AudioItem a) {

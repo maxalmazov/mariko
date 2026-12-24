@@ -64,10 +64,10 @@ public final class Keying {
      * key — цвет фона 0xRRGGBB. src — исходные цвета до фильтра (по ним ищется фон, как в шейдере),
      * px — цвета после фильтра, они и меняются. src может быть тем же массивом.
      */
-    public static void apply(int[] src, int[] px, int w, int h, int shape, int featherPct, boolean chroma, int key, int simPct, int smoothPct) {
+    public static void apply(int[] src, int[] px, int w, int h, int shape, int featherPct, boolean chroma, int key, int simPct, int smoothPct, int spillPct) {
         float kr = ((key >> 16) & 255) / 255f, kg = ((key >> 8) & 255) / 255f, kb = (key & 255) / 255f;
         float kcb = cb(kr, kg, kb), kcr = cr(kr, kg, kb);
-        float sim = sim(simPct), sm = smooth(smoothPct);
+        float sim = sim(simPct), sm = smooth(smoothPct), clean = clamp01(spillPct / 100f);
         float hx = w / 2f, hy = h / 2f;
         for (int y = 0; y < h; y++) {
             float py = y + 0.5f - hy;
@@ -79,7 +79,7 @@ public final class Keying {
                     int o = src[i];
                     float or = ((o >> 16) & 255) / 255f, og = ((o >> 8) & 255) / 255f, ob = (o & 255) / 255f;
                     a *= keyAlpha(or, og, ob, kcb, kcr, sim, sm);
-                    float sp = spill(or, og, ob, kcb, kcr, sim, sm) * 0.8f;
+                    float sp = spill(or, og, ob, kcb, kcr, sim, sm) * clean;
                     float rf = r / 255f, gf = g / 255f, bf = b / 255f;
                     if (sp > 0f) {
                         float l = 0.299f * rf + 0.587f * gf + 0.114f * bf;

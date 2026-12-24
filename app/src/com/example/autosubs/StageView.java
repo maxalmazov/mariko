@@ -37,6 +37,12 @@ public class StageView extends ViewGroup {
     final PhotoStage ph;
     /** Контур маски: поверх всего, виден только в инструменте «Маска». */
     final MaskView mask;
+    /** Приближение пальцами, виден только в инструменте «Приближение». */
+    final ZoomView zoom;
+    /** Выбор цвета хромакея на окошке. */
+    final ColorPickView pick;
+    /** Слой для инструментов: не больше одного видимого сразу. */
+    private final android.widget.FrameLayout tools;
     private final ImageView badge;
     private float canvasAspect = 16f / 9f;
     private int vidW = 16, vidH = 9;
@@ -50,6 +56,12 @@ public class StageView extends ViewGroup {
         ov = new SubtitleOverlay(c);
         ph = new PhotoStage(c);
         mask = new MaskView(c);
+        zoom = new ZoomView(c);
+        pick = new ColorPickView(c);
+        tools = new android.widget.FrameLayout(c);
+        tools.addView(mask);
+        tools.addView(zoom);
+        tools.addView(pick);
         badge = new ImageView(c);
         badge.setImageResource(R.drawable.ic_play);
         badge.setImageTintList(android.content.res.ColorStateList.valueOf(0xFFFFFFFF));
@@ -59,7 +71,7 @@ public class StageView extends ViewGroup {
         addView(tv);
         addView(ph);
         addView(ov);
-        addView(mask);
+        addView(tools);
         addView(badge);
     }
 
@@ -132,7 +144,7 @@ public class StageView extends ViewGroup {
         }
         tv.measure(MeasureSpec.makeMeasureSpec(baseFullW, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(baseFullH, MeasureSpec.EXACTLY));
         ov.measure(MeasureSpec.makeMeasureSpec(baseCw, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(baseCh, MeasureSpec.EXACTLY));
-        mask.measure(MeasureSpec.makeMeasureSpec(baseCw, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(baseCh, MeasureSpec.EXACTLY));
+        tools.measure(MeasureSpec.makeMeasureSpec(baseCw, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(baseCh, MeasureSpec.EXACTLY));
         ph.measure(MeasureSpec.makeMeasureSpec(baseCw, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(baseCh, MeasureSpec.EXACTLY));
         badge.measure(MeasureSpec.makeMeasureSpec(Ui.dp(getContext(), 64), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(Ui.dp(getContext(), 64), MeasureSpec.EXACTLY));
     }
@@ -147,7 +159,7 @@ public class StageView extends ViewGroup {
     private void apply(float sc, float ox, float oy, float tx, float ty) {
         curS = sc; curOx = ox; curOy = oy; curTx = tx; curTy = ty;
         ov.setScaleX(sc); ov.setScaleY(sc); ov.setTranslationX(ox); ov.setTranslationY(oy);
-        mask.setScaleX(sc); mask.setScaleY(sc); mask.setTranslationX(ox); mask.setTranslationY(oy);
+        tools.setScaleX(sc); tools.setScaleY(sc); tools.setTranslationX(ox); tools.setTranslationY(oy);
         ph.setScaleX(sc); ph.setScaleY(sc); ph.setTranslationX(ox); ph.setTranslationY(oy);
         // видео масштабируется тем же коэффициентом, что и кадр
         tv.setScaleX(sc); tv.setScaleY(sc); tv.setTranslationX(tx); tv.setTranslationY(ty);
@@ -157,14 +169,14 @@ public class StageView extends ViewGroup {
     protected void onLayout(boolean changed, int l, int t, int r, int b) {
         tv.setPivotX(0); tv.setPivotY(0);
         ov.setPivotX(0); ov.setPivotY(0);
-        mask.setPivotX(0); mask.setPivotY(0);
+        tools.setPivotX(0); tools.setPivotY(0);
         ph.setPivotX(0); ph.setPivotY(0);
         tv.layout(0, 0, baseFullW, baseFullH);
         tv.setClipBounds(new Rect(Math.round(cropL * baseFullW), Math.round(cropT * baseFullH),
                 Math.round(cropL * baseFullW) + baseVw, Math.round(cropT * baseFullH) + baseVh));
         ov.layout(0, 0, baseCw, baseCh);
         ph.layout(0, 0, baseCw, baseCh);
-        mask.layout(0, 0, baseCw, baseCh);
+        tools.layout(0, 0, baseCw, baseCh);
         final float ts = cw / (float) baseCw;
         final float tox = cl, toy = ct;
         // положение всего кадра видео (с учётом обрезки) в масштабе ts
