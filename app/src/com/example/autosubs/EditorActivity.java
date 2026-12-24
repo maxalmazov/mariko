@@ -203,6 +203,12 @@ public class EditorActivity extends Activity {
             }
             @Override public void onError(String m) { ui.post(() -> Toast.makeText(EditorActivity.this, m, Toast.LENGTH_LONG).show()); }
             @Override public void onVideoReady() { ui.post(hidePhoto); }
+            @Override public void onTooFast() {
+                ui.post(() -> {
+                    soundPrep.refresh();
+                    if ("speed".equals(panel)) showPanel(panel);   // панель объяснит, почему просмотр идёт рывками
+                });
+            }
             @Override public void onInterrupted() { ui.post(() -> { updatePlayUi(); PerfMon.event("Пауза: звук забрало другое приложение"); }); }
         });
 

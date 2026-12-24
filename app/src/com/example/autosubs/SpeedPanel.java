@@ -45,7 +45,7 @@ final class SpeedPanel {
             t.add(b);
         }
         col.addView(Ui.grid(e, 5, t));
-        if (c.curve == null && c.speed > PlayerController.MAX_SMOOTH)
+        if (c.curve == null && (c.speed > PlayerController.MAX_SMOOTH || c.tooFast))
             col.addView(Ui.text(e, "При такой скорости просмотр показывает не все кадры, движение выглядит рывками. В готовом видео всё будет плавно и точно.", 12, Ui.ACCENT, false), Ui.lp(e, -2, -2, 0, 8, 0, 0));
 
         col.addView(e.section("Кривая скорости"));

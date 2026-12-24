@@ -126,7 +126,7 @@ final class SoundStore {
     }
 
     /** Такую скорость обычный плеер сам верно не сыграет: в просмотре звук готовим мы, даже без обработки. */
-    static boolean ownSpeed(Clip c) { return c.curve != null || c.speed > PlayerController.MAX_SMOOTH; }
+    static boolean ownSpeed(Clip c) { return c.curve != null || c.speed > PlayerController.MAX_SMOOTH || c.tooFast; }
 
     /** Собирает то, что уже лежит на диске. Ничего не считает — можно звать с главного потока. */
     Ready ready(List<Clip> clips, List<AudioItem> audios, Need need) { return collect(uses(clips, audios, need)); }

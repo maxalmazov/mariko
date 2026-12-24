@@ -147,7 +147,10 @@ public final class GlPreview {
                     in.updateTexImage();
                     in.getTransformMatrix(texM);
                     haveFrame = true;
-                    if (clock != null) shownUs = clock.at(in.getTimestamp(), System.nanoTime());
+                    if (clock != null) {
+                        shownUs = clock.at(in.getTimestamp(), System.nanoTime());
+                        clock.seenNs = System.nanoTime();
+                    }
                     draw();
                 } catch (Throwable ignored) { }
             });

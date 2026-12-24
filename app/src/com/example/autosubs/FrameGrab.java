@@ -23,6 +23,9 @@ final class FrameGrab implements AutoCloseable {
     private MediaCodec dec;
     private final int rot;
     private boolean eos;
+    /** Декодеру уже что-то давали; отдал ли он хоть что-нибудь. */
+    private boolean fed, answered;
+    private MediaFormat format;
     private long lastPts = Long.MIN_VALUE;
     /** Настоящий размер последнего кадра, уже повёрнутого. */
     int srcW, srcH;
@@ -39,6 +42,7 @@ final class FrameGrab implements AutoCloseable {
             f.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible);
             dec = Media.openDecoder(f, null);
             dec.start();
+            format = f;
         } catch (Exception e) {
             close();
             throw e;
@@ -51,7 +55,11 @@ final class FrameGrab implements AutoCloseable {
         // вперёд недалеко — декодируем подряд; назад или далеко — перескок к ключевому кадру
         if (lastPts == Long.MIN_VALUE || tUs < lastPts || tUs - lastPts > 3_000_000L || eos) {
             ex.seekTo(tUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
-            dec.flush();
+            if (fed) {
+                dec.flush();
+                // сброс до первого ответа стирает настройки кодека (csd), и кадров потом не будет вовсе: даём их снова
+                if (!answered) for (int i = 0; format.containsKey("csd-" + i); i++) config(format.getByteBuffer("csd-" + i));
+            }
             eos = false;
         }
         MediaCodec.BufferInfo bi = new MediaCodec.BufferInfo();
@@ -60,6 +68,7 @@ final class FrameGrab implements AutoCloseable {
             if (!inEos) {
                 int ii = dec.dequeueInputBuffer(5000);
                 if (ii >= 0) {
+                    fed = true;
                     ByteBuffer b = dec.getInputBuffer(ii);
                     int n = ex.readSampleData(b, 0);
                     if (n < 0) {
@@ -72,6 +81,7 @@ final class FrameGrab implements AutoCloseable {
                 }
             }
             int oi = dec.dequeueOutputBuffer(bi, 5000);
+            if (oi == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED || oi >= 0) answered = true;
             if (oi < 0) continue;
             boolean last = (bi.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0;
             if (bi.size > 0 && (bi.presentationTimeUs >= tUs - 20000 || last)) {
@@ -98,6 +108,16 @@ final class FrameGrab implements AutoCloseable {
         }
         lastPts = Long.MIN_VALUE;   // не успели: в следующий раз начнём с ключевого кадра
         return null;
+    }
+
+    private void config(ByteBuffer csd) {
+        int i = dec.dequeueInputBuffer(100_000);
+        if (i < 0) return;
+        ByteBuffer b = dec.getInputBuffer(i), s = csd.duplicate();
+        s.rewind();
+        int n = s.remaining();
+        b.put(s);
+        dec.queueInputBuffer(i, 0, n, 0, MediaCodec.BUFFER_FLAG_CODEC_CONFIG);
     }
 
     /** YUV → цветная картинка, сразу с уменьшением: считаем только нужные точки. 10-битные кадры (HDR) тоже. */

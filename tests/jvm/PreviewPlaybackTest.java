@@ -188,6 +188,40 @@ public class PreviewPlaybackTest {
         }
     }
 
+    /** A decoder that cannot keep up at 4x: the picture stands, so frames are fetched one by one, like at 8x. */
+    static void frozen() {
+        Clip c = video("a", 0, 6_000_000, 4);
+        open(c);
+        pl.play();
+        for (int i = 0; i < 60; i++) { pl.clock.seenNs = MediaPlayer.nowUs * 1000; tick(); }
+        check(!c.tooFast && !pl.skipping(), "frames come: ordinary playback");
+        long p0 = pl.positionUs(), t0 = MediaPlayer.nowUs;
+        for (int i = 0; i < 60; i++) tick();        // two seconds without a frame
+        check(c.tooFast && pl.skipping() && !mpPlaying() && pl.isPlaying(), "noticed");
+        int s0 = mp().seeks;
+        for (int i = 0; i < 30; i++) tick();
+        check(mp().seeks - s0 > 5, "frames are fetched");
+        check(Math.abs(pl.positionUs() - p0 - (MediaPlayer.nowUs - t0)) < 200_000, "the line goes on: " + (pl.positionUs() - p0) + " of " + (MediaPlayer.nowUs - t0));
+        c.changeSpeed(2);
+        check(!c.tooFast, "another speed is tried again");
+        // a picture that does not change at normal speed is not a slow decoder
+        c = video("a", 0, 6_000_000, 1);
+        open(c);
+        pl.clock.seenNs = 1;
+        pl.play();
+        for (int i = 0; i < 90; i++) tick();
+        check(!c.tooFast, "normal speed is left alone");
+        // standing on pause for long, then playing
+        c = video("a", 0, 6_000_000, 4);
+        open(c);
+        pl.clock.seenNs = 1;
+        for (int i = 0; i < 90; i++) tick();
+        pl.play();
+        for (int i = 0; i < 20; i++) tick();
+        check(!c.tooFast, "a pause does not count");
+        pl.clock.seenNs = 0;
+    }
+
     /** The time of the frame on the screen, by which the moving frame is placed: against the fake player's own clock. */
     static void frameTime() {
         Clip c = video("a", 2_000_000, 0, 1);
@@ -272,6 +306,7 @@ public class PreviewPlaybackTest {
         check(mp().uri.equals("content://a") && mpPlaying() && pl.positionUs() < 1_200_000, "back to the first video");
         curves();
         frameTime();
+        frozen();
         skipping();
         pitch();
         Project.clearAll();
