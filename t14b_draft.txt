@@ -1,0 +1,10 @@
+ok    restored as it was: clips
+ok    restored as it was: stickers
+ok    restored as it was: tracks
+ok    restored as it was: audios
+      the restored project, attempt: pace 0.31, 13 of 13 looks agree, worst 12
+      the restored project, attempt: pace 0.58, 13 of 13 looks agree, worst 6
+      the system player alone: 1592 ms in 3632 ms, rewinds: 0
+ok    the restored project: the line runs at 0.54 of real time, the system player alone, without the app, at 0.44
+ok    the restored project: picture and line agree in 12 of 12 looks, worst 7 source frames, 11 different pictures
+DONE t14b_draft: 6 ok, 0 bad

@@ -1,0 +1,15 @@
+      the first frame: 1004 ms after the import, asked again 0 times
+ok    the first frame is seen without a tap: 0
+ok    a gallery video opens: 1280x720, 18666 ms
+ok    standing at 1000 ms: frame 30, expected 30
+ok    standing at 4500 ms: frame 135, expected 135
+ok    standing at 2200 ms: frame 66, expected 66
+ok    standing at 0 ms: frame 0, expected 0
+      playback, attempt: pace 0.82, 19 of 22 looks agree, worst 7
+      playback, attempt: pace 0.82, 23 of 23 looks agree, worst 4
+      the system player alone: 3532 ms in 3552 ms, rewinds: 0
+FAIL  playback: the line runs at 0.79 of real time, the system player alone, without the app, at 0.99
+ok    playback: picture and line agree in 21 of 23 looks, worst 5 source frames, 23 different pictures
+ok    dragging the ruler moves the line to 10199 ms
+ok    and the picture is of that place
+DONE t02_play: 9 ok, 1 bad

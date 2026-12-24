@@ -1,0 +1,10 @@
+ok    the window is on the screen
+ok    the background under the finger: 12c726
+ok    picking is over
+ok    the strength of the tint: 30
+      export picked: 172 s for 18.666666 s of video; video/avc 1280x720 18666 ms; audio/mp4a-latm 18645 ms; 
+ok    a frame of the video at 2000 ms is taken in 140 ms
+ok    the background is gone in the finished video: ff3d6750
+ok    undone
+ok    nothing is picked
+DONE t27_pick_colour: 8 ok, 0 bad
