@@ -3,12 +3,18 @@ package com.example.autosubs;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
+import android.widget.Toast;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
-/** Инструмент «Приближение» у части видео: пальцы на просмотре и точки. */
+/** Инструмент «Приближение» у части видео: пальцы на просмотре, точки и автоприближение по фразам. */
 final class ZoomPanel implements ZoomView.Host {
     private final EditorActivity e;
+    private final AutoZoom.Settings auto = new AutoZoom.Settings();
+    private boolean whole;
     /** Точки до начала жеста: каждое движение считается от них, поэтому один жест — одна точка. */
     private ZoomKey[] before;
     private String built = "";
@@ -141,6 +147,7 @@ final class ZoomPanel implements ZoomView.Host {
         Clip c = clip();
         if (c == null) note(col, "Поставьте линию на часть с видео: у фото своё движение.");
         else points(col, c);
+        auto(col);
         return col;
     }
 
@@ -189,5 +196,133 @@ final class ZoomPanel implements ZoomView.Host {
         change(c -> ZoomPoints.move(c, s.index, s.local + by));
         Clip c = clip();
         if (c != null) for (ZoomPoints.Shown n : ZoomPoints.shown(c)) if (n.index == s.index) { goTo(c, n.local); return; }
+    }
+
+    // ---------------------------------------------------------------- автоприближение
+    /** Части, которые меняет автоприближение; пусто — выбрано фото или видео нет. */
+    private List<Clip> scope() {
+        if (whole) return new ArrayList<>(Project.clips);
+        List<Clip> l = new ArrayList<>();
+        if (clip() != null) l.add(clip());
+        return l;
+    }
+
+    private static List<Cue> cues(List<Clip> parts) {
+        if (parts.isEmpty()) return new ArrayList<>();
+        long from = 0, len = 0;
+        for (int i = 0; Project.clips.get(i) != parts.get(0); i++) from += Project.clips.get(i).durationUs;
+        for (Clip c : parts) len += c.durationUs;
+        return AutoZoom.over(AutoZoom.shown(Project.clips, Project.audios), from, from + len);
+    }
+
+    private void auto(LinearLayout col) {
+        col.addView(e.section("Автозум"));
+        note(col, "Показывает одни фразы ближе, другие в обычном размере, по субтитрам и паузам. Если в кадре есть лицо, приближает к нему.");
+        String[] s = new String[3];
+        int si = 0, pi = 0;
+        for (int i = 0; i < 3; i++) {
+            s[i] = ZoomView.label(AutoZoom.STRENGTHS[i]);
+            if (AutoZoom.STRENGTHS[i] == auto.strength) si = i;
+            if (AutoZoom.SPACINGS[i] == auto.spacing) pi = i;
+        }
+        e.exportTiles(col, "Сила", s, null, si, k -> set(() -> auto.strength = AutoZoom.STRENGTHS[k]));
+        e.exportTiles(col, "Движение", new String[]{"Плавно", "Сразу"}, null, auto.smooth ? 0 : 1, k -> set(() -> auto.smooth = k == 0));
+        e.exportTiles(col, "Как часто", new String[]{"Часто", "Обычно", "Редко"}, null, pi, k -> set(() -> auto.spacing = AutoZoom.SPACINGS[k]));
+        e.exportTiles(col, "Где", new String[]{"Эта часть", "Всё видео"}, null, whole ? 1 : 0, k -> set(() -> whole = k == 1));
+        List<Clip> parts = scope();
+        if (parts.isEmpty()) return;
+        if (cues(parts).isEmpty()) {
+            note(col, "Для автозума нужны субтитры: по ним видно, где фразы.");
+            col.addView(Ui.primaryButton(e, "Создать субтитры по речи", v -> e.askRecognize()), Ui.lp(e, -1, Ui.dp(e, 46), 0, 10, 0, 0));
+            return;
+        }
+        col.addView(Ui.primaryButton(e, "Сделать автозум", v -> run()), Ui.lp(e, -1, Ui.dp(e, 46), 0, 12, 0, 0));
+        note(col, "Ваши точки останутся, прежние автоматические заменятся.");
+    }
+
+    private void set(Runnable r) {
+        r.run();
+        e.showPanel("zoom");
+    }
+
+    private void toast(String s) { Toast.makeText(e.getApplicationContext(), s, Toast.LENGTH_LONG).show(); }
+
+    private void run() {
+        final List<Clip> parts = scope(), copies = new ArrayList<>();
+        final List<Cue> cues = cues(parts);
+        if (parts.isEmpty() || cues.isEmpty() || e.busyElsewhere()) return;
+        for (Clip c : parts) copies.add(c.duplicate());   // фон работает с копиями: проект меняет только главный поток
+        final AutoZoom.Settings set = new AutoZoom.Settings();
+        set.strength = auto.strength;
+        set.smooth = auto.smooth;
+        set.spacing = auto.spacing;
+        final double aspect = Project.aspect();
+        e.player.pause();
+        e.updatePlayUi();
+        e.showProgress("Автозум");
+        final Cancel cn = e.cancel;
+        e.pool.submit(() -> {
+            try {
+                e.progress("Ищу лица в части", 0f);
+                final List<ZoomKey[]> keys = keys(copies, cues, set, aspect, cn);
+                cn.check();
+                e.ui.post(() -> apply(parts, copies, keys));
+                e.hideProgress();
+            } catch (Throwable t) {
+                e.fail(t instanceof java.util.concurrent.CancellationException ? t : new Exception("Автозум не получился: " + t.getMessage(), t));
+            }
+        });
+    }
+
+    private List<ZoomKey[]> keys(List<Clip> parts, List<Cue> cues, AutoZoom.Settings set, double aspect, Cancel cn) throws Exception {
+        List<AutoZoom.Plan> plans = AutoZoom.plan(parts, cues, set);
+        int all = 0, done = 0;
+        for (int i = 0; i < parts.size(); i++) all += AutoZoom.closerAt(plans.get(i), parts.get(i)).size();
+        List<ZoomKey[]> out = new ArrayList<>();
+        final FaceFinder finder = new SystemFaces();
+        for (int i = 0; i < parts.size(); i++) {
+            Clip c = parts.get(i);
+            Map<Long, double[]> at = new HashMap<>();
+            for (long us : AutoZoom.closerAt(plans.get(i), c)) {
+                cn.check();
+                double[] m = AutoZoom.face(c.framing.faces, c, us, aspect);
+                if (m == null) {   // три взгляда на начало фразы: в одном кадре глаза могут быть закрыты
+                    final List<Reframe.Sample> l = new ArrayList<>();
+                    long to = Math.min(us + 900_000, c.srcStartUs + c.srcSpanUs());
+                    FrameWalk.run(e, c.uri, us, Math.max(us + 1, to), Reframe.RATE, 480, cn, (t, g) -> l.add(new Reframe.Sample(t, finder.find(g))), p -> { });
+                    if (!l.isEmpty()) m = AutoZoom.face(FaceTrack.of(l), c, us, aspect);
+                }
+                at.put(us, m);
+                e.progress("Ищу лица в части", ++done / (float) all);
+            }
+            out.add(AutoZoom.keys(plans.get(i), c, set, at::get));
+        }
+        return out;
+    }
+
+    /** Записывает точки одним шагом отмены, если эти части за это время никто не изменил. */
+    private void apply(List<Clip> parts, List<Clip> copies, List<ZoomKey[]> keys) {
+        int from = Project.clips.indexOf(parts.get(0)), closer = 0;
+        boolean fresh = from >= 0 && from + parts.size() <= Project.clips.size(), differs = false;
+        for (int i = 0; fresh && i < parts.size(); i++) fresh = Project.clips.get(from + i) == parts.get(i) && AutoZoom.untouched(parts.get(i), copies.get(i));
+        if (!fresh) {
+            toast("Части за это время изменились: автозум не применён");
+            return;
+        }
+        for (int i = 0; i < parts.size(); i++) {
+            for (ZoomKey k : keys.get(i)) if (k.auto && k.closer()) closer++;
+            differs |= !java.util.Arrays.equals(keys.get(i), parts.get(i).zoomKeys);
+        }
+        String none = "Фраз слишком мало или они слишком короткие для автозума";
+        if (!differs) {
+            toast(closer == 0 ? none : "Автозум уже такой");
+            return;
+        }
+        Project.push();
+        for (int i = 0; i < parts.size(); i++) parts.get(i).zoomKeys = keys.get(i);
+        toast(closer == 0 ? none : "Приближений: " + closer + ". Точки можно изменить.");
+        if (e.isDestroyed()) return;
+        e.onClipsChanged();
+        e.scheduleAutosave();
     }
 }
