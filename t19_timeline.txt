@@ -1,0 +1,6 @@
+ok    pulling the edge trims the part: 18300 → 16800 ms
+ok    one step back
+ok    lanes fold and the timeline changes its size
+ok    format 1:1
+ok    the format is undone
+DONE t19_timeline: 5 ok, 0 bad

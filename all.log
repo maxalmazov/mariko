@@ -1,0 +1,88 @@
+ok    0,5× length
+ok    speed 0,5×: the line runs at 0.99 of real time
+ok    speed 0,5×: picture and line agree in 16 of 16 looks, worst 3 source frames, 16 different pictures
+ok    2× length
+      2.0x: separate frames false
+      speed 2×, attempt: pace 0.38, 15 of 15 looks agree, worst 4
+      speed 2×, attempt: pace 0.32, 20 of 20 looks agree, worst 5
+      the system player alone: 2835 ms in 3564 ms, rewinds: 0
+FAIL  speed 2×: the line runs at 0.51 of real time, the system player alone, without the app, at 0.80
+ok    speed 2×: picture and line agree in 20 of 20 looks, worst 5 source frames, 20 different pictures
+ok    4× length
+      4.0x: separate frames false
+      speed 4×, attempt: pace 0.25, 21 of 21 looks agree, worst 7
+      speed 4×, attempt: pace 0.26, 23 of 23 looks agree, worst 8
+      the system player alone: 1518 ms in 3547 ms, rewinds: 0
+FAIL  speed 4×: the line runs at 0.25 of real time, the system player alone, without the app, at 0.43
+ok    speed 4×: picture and line agree in 21 of 21 looks, worst 8 source frames, 21 different pictures
+      export x10: 71 s for 1.83 s of video; video/avc 1280x720 1833 ms; audio/mp4a-latm 1811 ms; 
+ok    10x in the finished video: 55 frames, 0 unreadable, worst error 0 source frames at 0 ms
+ok    a speed curve is set
+ok    curve Герой: the line runs at 1.01 of real time
+ok    curve Герой: picture and line agree in 28 of 28 looks, worst 5 source frames, 28 different pictures
+ok    a point of the curve moves under the finger: [1.0, 1.0, 0.75, 1.0, 1.0]
+      export curve: 168 s for 19.679164 s of video; video/avc 1280x720 19679 ms; audio/mp4a-latm 19667 ms; 
+ok    a curve in the finished video: 549 frames, 0 unreadable, worst error 1 source frames at 4633 ms
+ok    with sound
+ok    a part with a curve is split
+ok    through the join inside a curve: the line runs at 1.00 of real time
+ok    through the join inside a curve: picture and line agree in 13 of 13 looks, worst 4 source frames, 13 different pictures
+DONE t04_speed: 17 ok, 2 bad
+ok    the title has the typed text
+ok    appearance Плавно
+ok    appearance Снизу
+ok    appearance Прыжок
+ok    a finger moves the title: 0.3 → 0.5500757
+ok    a sticker from the library: a:beat
+ok    a GIF is added: g:/data/user/0/com.maxalmazov.mariko/files/stickers/s1798138433085.gif
+ok    a frame of the video at 900 ms is taken in 406 ms
+      export titles: 186 s for 18.3 s of video; video/avc 1280x720 18300 ms; audio/mp4a-latm 18297 ms; 
+ok    a frame of the video at 900 ms is taken in 364 ms
+ok    the title is in the finished video: 63.687194525904204
+ok    the GIF as well: 46.23460410557185
+DONE t08_text: 11 ok, 0 bad
+      7 s, the system detector sees the drawn face in 21 of 21 looks
+ok    the search ends, the project is 9:16
+ok    the system detector finds the drawn face
+ok    the window holds the face: 0.09844687499999999…0.414853125, then 0.5664942343291098…0.8829004843291098
+      export face: 94 s for 7.0 s of video; video/avc 720x1280 7000 ms; audio/mp4a-latm 6989 ms; 
+ok    a vertical video: video/avc 720x1280 7000 ms; audio/mp4a-latm 6989 ms; 
+ok    a frame of the video at 1000 ms is taken in 109 ms
+ok    the face is where it should be at 1000 ms: ffd0bca9
+ok    a frame of the video at 6500 ms is taken in 504 ms
+ok    the face is where it should be at 6500 ms: ffd0bca9
+ok    the frame is shifted by hand: 30
+DONE t12_face: 9 ok, 0 bad
+      skipped: the ARM translator of this emulator does not know the instructions FFmpeg uses
+DONE t16_convert_arm: 0 ok, 0 bad
+ok    pulling the edge trims the part: 18300 → 16800 ms
+ok    one step back
+ok    lanes fold and the timeline changes its size
+ok    format 1:1
+ok    the format is undone
+DONE t19_timeline: 5 ok, 0 bad
+ok    a pinch is one point and one step: [1000000:1.5999999046325684@0.5,0.5]
+ok    the preview is closer
+ok    the picture follows the finger
+ok    one step back
+ok    the slider sets a second point: [1000000:1.5999999046325684@0.5,0.5, 3000000:1.0@0.5,0.5]
+ok    the point is moved by a button
+ok    the point is dragged on the timeline: 4600000
+      export zoom: 75 s for 7.0 s of video; video/avc 1280x720 7000 ms; audio/mp4a-latm 6989 ms; 
+ok    a frame of the video at 1000 ms is taken in 148 ms
+ok    zoomed: the preview and the finished video differ by 0.9 of 255
+ok    a frame of the video at 2000 ms is taken in 217 ms
+ok    on the way: the preview and the finished video differ by 0.9 of 255
+ok    a frame of the video at 5500 ms is taken in 497 ms
+ok    after it: the preview and the finished video differ by 0.7 of 255
+      export zoom_vertical: 77 s for 7.0 s of video; video/avc 720x1280 7000 ms; audio/mp4a-latm 6989 ms; 
+ok    a frame of the video at 1000 ms is taken in 129 ms
+ok    zoomed, 9:16: the preview and the finished video differ by 1.0 of 255
+ok    a frame of the video at 2000 ms is taken in 196 ms
+ok    on the way, 9:16: the preview and the finished video differ by 1.0 of 255
+ok    the zoom goes on after the cut
+ok    all points are removed
+DONE t25_zoom: 19 ok, 0 bad
+ok    the keyboard is open
+ok    the keyboard is closed
+DONE t29_screens: 2 ok, 0 bad

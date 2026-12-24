@@ -1,0 +1,3 @@
+ok    the keyboard is open
+ok    the keyboard is closed
+DONE t29_screens: 2 ok, 0 bad

@@ -1,0 +1,22 @@
+ok    a pinch is one point and one step: [1000000:1.5999999046325684@0.5,0.5]
+ok    the preview is closer
+ok    the picture follows the finger
+ok    one step back
+ok    the slider sets a second point: [1000000:1.5999999046325684@0.5,0.5, 3000000:1.0@0.5,0.5]
+ok    the point is moved by a button
+ok    the point is dragged on the timeline: 4600000
+      export zoom: 75 s for 7.0 s of video; video/avc 1280x720 7000 ms; audio/mp4a-latm 6989 ms; 
+ok    a frame of the video at 1000 ms is taken in 148 ms
+ok    zoomed: the preview and the finished video differ by 0.9 of 255
+ok    a frame of the video at 2000 ms is taken in 217 ms
+ok    on the way: the preview and the finished video differ by 0.9 of 255
+ok    a frame of the video at 5500 ms is taken in 497 ms
+ok    after it: the preview and the finished video differ by 0.7 of 255
+      export zoom_vertical: 77 s for 7.0 s of video; video/avc 720x1280 7000 ms; audio/mp4a-latm 6989 ms; 
+ok    a frame of the video at 1000 ms is taken in 129 ms
+ok    zoomed, 9:16: the preview and the finished video differ by 1.0 of 255
+ok    a frame of the video at 2000 ms is taken in 196 ms
+ok    on the way, 9:16: the preview and the finished video differ by 1.0 of 255
+ok    the zoom goes on after the cut
+ok    all points are removed
+DONE t25_zoom: 19 ok, 0 bad

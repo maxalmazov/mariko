@@ -1,0 +1,30 @@
+ok    0,5× length
+ok    speed 0,5×: the line runs at 0.99 of real time
+ok    speed 0,5×: picture and line agree in 16 of 16 looks, worst 3 source frames, 16 different pictures
+ok    2× length
+      2.0x: separate frames false
+      speed 2×, attempt: pace 0.38, 15 of 15 looks agree, worst 4
+      speed 2×, attempt: pace 0.32, 20 of 20 looks agree, worst 5
+      the system player alone: 2835 ms in 3564 ms, rewinds: 0
+FAIL  speed 2×: the line runs at 0.51 of real time, the system player alone, without the app, at 0.80
+ok    speed 2×: picture and line agree in 20 of 20 looks, worst 5 source frames, 20 different pictures
+ok    4× length
+      4.0x: separate frames false
+      speed 4×, attempt: pace 0.25, 21 of 21 looks agree, worst 7
+      speed 4×, attempt: pace 0.26, 23 of 23 looks agree, worst 8
+      the system player alone: 1518 ms in 3547 ms, rewinds: 0
+FAIL  speed 4×: the line runs at 0.25 of real time, the system player alone, without the app, at 0.43
+ok    speed 4×: picture and line agree in 21 of 21 looks, worst 8 source frames, 21 different pictures
+      export x10: 71 s for 1.83 s of video; video/avc 1280x720 1833 ms; audio/mp4a-latm 1811 ms; 
+ok    10x in the finished video: 55 frames, 0 unreadable, worst error 0 source frames at 0 ms
+ok    a speed curve is set
+ok    curve Герой: the line runs at 1.01 of real time
+ok    curve Герой: picture and line agree in 28 of 28 looks, worst 5 source frames, 28 different pictures
+ok    a point of the curve moves under the finger: [1.0, 1.0, 0.75, 1.0, 1.0]
+      export curve: 168 s for 19.679164 s of video; video/avc 1280x720 19679 ms; audio/mp4a-latm 19667 ms; 
+ok    a curve in the finished video: 549 frames, 0 unreadable, worst error 1 source frames at 4633 ms
+ok    with sound
+ok    a part with a curve is split
+ok    through the join inside a curve: the line runs at 1.00 of real time
+ok    through the join inside a curve: picture and line agree in 13 of 13 looks, worst 4 source frames, 13 different pictures
+DONE t04_speed: 17 ok, 2 bad
