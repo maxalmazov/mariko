@@ -1,0 +1,26 @@
+26  android/app/Notification$Builder.<init>  <- Work.build
+26  android/app/NotificationChannel.<init>  <- Work.channel
+26  android/app/NotificationManager.createNotificationChannel  <- Work.channel
+26  android/content/Context.startForegroundService  <- Work.start
+26  android/graphics/BitmapFactory$Options.inPreferredColorSpace  <- PhotoStore.decodeOld
+26  android/graphics/ColorSpace.get  <- PhotoStore.decodeOld, PhotoStore.lambda$decodeNew$0
+26  android/graphics/ColorSpace$Named.SRGB  <- PhotoStore.decodeOld, PhotoStore.lambda$decodeNew$0
+26  android/media/AudioFocusRequest$Builder.<init>  <- PlayerController.requestFocus
+26  android/media/AudioFocusRequest$Builder.build  <- PlayerController.requestFocus
+26  android/media/AudioFocusRequest$Builder.setAudioAttributes  <- PlayerController.requestFocus
+26  android/media/AudioFocusRequest$Builder.setOnAudioFocusChangeListener  <- PlayerController.requestFocus
+26  android/media/AudioManager.abandonAudioFocusRequest  <- PlayerController.abandonFocus
+26  android/media/AudioManager.requestAudioFocus  <- PlayerController.requestFocus
+26  android/media/MediaPlayer.seekTo  <- PlayerController.doSeek
+26  android/widget/TextView.setAutoSizeTextTypeUniformWithConfiguration  <- Ui.fitLabel
+27  android/media/MediaMetadataRetriever.getScaledFrameAtTime  <- OverlayFrames.frameAt
+28  android/graphics/ImageDecoder.createSource  <- PhotoStore.decodeNew
+28  android/graphics/ImageDecoder.decodeBitmap  <- PhotoStore.decodeNew
+28  android/graphics/ImageDecoder.setAllocator  <- PhotoStore.lambda$decodeNew$0
+28  android/graphics/ImageDecoder.setTargetColorSpace  <- PhotoStore.lambda$decodeNew$0
+28  android/graphics/ImageDecoder.setTargetSize  <- PhotoStore.lambda$decodeNew$0
+28  android/graphics/ImageDecoder$ImageInfo.getSize  <- PhotoStore.lambda$decodeNew$0
+28  android/widget/TextView.setAccessibilityHeading  <- ActionBar.lambda$more$3
+29  android/media/MediaFormat.<init>  <- Media.copy
+29  android/media/MediaFormat.removeKey  <- Media.copy
+33  android/provider/MediaStore.getPickImagesMaxLimit  <- EditorActivity.openGallery, EditorActivity.pickPhotos

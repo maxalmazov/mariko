@@ -1,0 +1,15 @@
+ok    split
+ok    through the join: the line runs at 1.00 of real time
+ok    through the join: picture and line agree in 11 of 12 looks, worst 7 source frames, 12 different pictures
+ok    copy
+ok    delete
+ok    undo
+ok    redo
+ok    move to the right
+ok    move to the left
+ok    a transition is set
+ok    volume of the part: 40
+      export parts: 308 s for 34.066666 s of video; video/avc 1280x720 34066 ms; audio/mp4a-latm 34063 ms; 
+ok    the dimming between the parts is in the finished video: 16
+ok    sound is there: -19.252160911611462 dB
+DONE t03_parts: 13 ok, 0 bad
