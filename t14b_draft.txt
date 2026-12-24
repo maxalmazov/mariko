@@ -1,0 +1,9 @@
+ok    restored as it was: clips
+ok    restored as it was: stickers
+ok    restored as it was: tracks
+ok    restored as it was: audios
+      the restored project, attempt: pace 1.62, 10 of 10 looks agree, worst 8
+      the restored project, attempt: pace 1.62, 10 of 10 looks agree, worst 12
+ok    the restored project: the line runs at 1.03 of real time
+ok    the restored project: picture and line agree in 10 of 10 looks, worst 4 source frames, 10 different pictures
+DONE t14b_draft: 6 ok, 0 bad
