@@ -31,7 +31,7 @@ final class ZoomView extends View {
         super(c);
         dp = c.getResources().getDisplayMetrics().density;
         slop = ViewConfiguration.get(c).getScaledTouchSlop();
-        text.setTextSize(13 * dp);
+        text.setTextSize(Kit.SMALL * dp);
         text.setFakeBoldText(true);
         setContentDescription("Приближение. Щипком приближайте, пальцем двигайте картинку. Приближение задаёт и ползунок на панели внизу.");
         setVisibility(GONE);

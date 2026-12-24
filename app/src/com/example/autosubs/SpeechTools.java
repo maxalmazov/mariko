@@ -9,7 +9,6 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
@@ -22,7 +21,7 @@ final class SpeechTools {
 
     SpeechTools(EditorActivity e) { this.e = e; }
 
-    private void toast(String t) { Toast.makeText(e, t, Toast.LENGTH_LONG).show(); }
+    private void toast(String t) { Message.show(e, t); }
 
     // ---------------------------------------------------------------- паузы
     void pauses() {
@@ -104,14 +103,10 @@ final class SpeechTools {
     private void fillCheck(final LinearLayout col, final Map<Clip, SoundCheck.Measure> m) {
         col.removeAllViews();
         List<SoundCheck.Issue> all = SoundCheck.issues(Project.clips, m);
-        if (m.isEmpty()) col.addView(Ui.text(e, "Части слишком короткие, чтобы судить о звуке.", 15, Ui.TEXT, false));
-        else if (all.isEmpty()) col.addView(Ui.text(e, "Всё хорошо: речь чистая и ровная, ничего исправлять не нужно.", 15, Ui.TEXT, false));
+        if (m.isEmpty()) col.addView(Ui.text(e, "Части слишком короткие, чтобы судить о звуке.", Kit.BODY, Ui.TEXT, false));
+        else if (all.isEmpty()) col.addView(Ui.text(e, "Всё хорошо: речь чистая и ровная, ничего исправлять не нужно.", Kit.BODY, Ui.TEXT, false));
         for (final SoundCheck.Issue i : all) {
-            LinearLayout box = new LinearLayout(e);
-            box.setOrientation(LinearLayout.VERTICAL);
-            box.setBackground(Ui.round(e, Ui.SURFACE2, 16));
-            int q = Ui.dp(e, 14);
-            box.setPadding(q, q, q, q);
+            LinearLayout box = Kit.card(e);
             String title, text, fix = null;
             long v = Math.round(i.value);
             switch (i.kind) {
@@ -135,11 +130,11 @@ final class SpeechTools {
                     text = String.format(java.util.Locale.ROOT, "%.1f%% звука упирается в предел.", i.value).replace('.', ',').replaceAll(",$", ".")
                             + " Исправить это при монтаже нельзя: если можно, запишите заново, подальше от микрофона.";
             }
-            box.addView(Ui.text(e, title, 15, Ui.TEXT, true));
-            box.addView(Ui.text(e, text, 13, Ui.TEXT2, false), Ui.lp(e, -1, -2, 0, 4, 0, 0));
+            box.addView(Ui.text(e, title, Kit.BODY, Ui.TEXT, true));
+            box.addView(Ui.text(e, text, Kit.SMALL, Ui.TEXT2, false), Ui.lp(e, -1, -2, 0, 4, 0, 0));
             if (fix != null && SoundCheck.fixed(i.kind, Project.clips, m))
-                box.addView(Ui.text(e, "Исправление включено: " + fix.toLowerCase(java.util.Locale.ROOT) + ".", 13, Ui.ACCENT, false), Ui.lp(e, -1, -2, 0, 8, 0, 0));
-            else if (fix != null) box.addView(Ui.actionChip(e, R.drawable.ic_check, fix, false, x -> {
+                box.addView(Ui.text(e, "Исправление включено: " + fix.toLowerCase(java.util.Locale.ROOT) + ".", Kit.SMALL, Ui.ACCENT, false), Ui.lp(e, -1, -2, 0, 8, 0, 0));
+            else if (fix != null) box.addView(Kit.onCard(Kit.secondary(e, R.drawable.ic_check, fix, x -> {
                 Project.push();
                 SoundCheck.fix(i.kind, Project.clips, m);
                 e.onClipsChanged();
@@ -147,10 +142,10 @@ final class SpeechTools {
                 if ("sound".equals(e.panel)) e.showPanel("sound");
                 toast("Готово. Вернуть можно стрелкой «Отменить»");
                 fillCheck(col, m);
-            }), Ui.lp(e, -2, -2, 0, 10, 0, 0));
+            })), Ui.lp(e, -2, -2, 0, 10, 0, 0));
             col.addView(box, Ui.lp(e, -1, -2, 0, 0, 0, 8));
         }
-        col.addView(Ui.text(e, "Проверка только измеряет громкость. На музыке и в шумных местах она может ошибаться, поэтому доверяйте слуху.", 11, Ui.TEXT2, false), Ui.lp(e, -1, -2, 0, 6, 0, 4));
+        col.addView(Ui.text(e, "Проверка только измеряет громкость. На музыке и в шумных местах она может ошибаться, поэтому доверяйте слуху.", Kit.CAPTION, Ui.TEXT2, false), Ui.lp(e, -1, -2, 0, 6, 0, 4));
     }
 
     // ---------------------------------------------------------------- слова-паразиты
@@ -232,12 +227,12 @@ final class SpeechTools {
             root.setPadding(Ui.dp(e, 12), Ui.dp(e, 8), Ui.dp(e, 12), Ui.dp(e, 12));
             LinearLayout hd = new LinearLayout(e);
             hd.setGravity(Gravity.CENTER_VERTICAL);
-            ImageView x = Ui.iconButton(e, R.drawable.ic_back, Ui.TEXT, v -> d.dismiss());
+            ImageView x = Kit.icon(e, R.drawable.ic_back, Ui.TEXT, "Назад", v -> d.dismiss());
             x.setContentDescription("Закрыть");
             hd.addView(x);
-            hd.addView(Ui.text(e, "Монтаж по тексту", 18, Ui.TEXT, true), new LinearLayout.LayoutParams(0, -2, 1));
+            hd.addView(Ui.text(e, "Монтаж по тексту", Kit.TITLE, Ui.TEXT, true), new LinearLayout.LayoutParams(0, -2, 1));
             root.addView(hd);
-            root.addView(Ui.text(e, "Нажмите на слово, чтобы выделить его. Чтобы выделить много, нажмите первое слово и удерживайте последнее: выделится всё между ними, даже через части. Жёлтым отмечены слова-паразиты, серым — длинные паузы.", 12, Ui.TEXT2, false), Ui.lp(e, -2, -2, 4, 2, 4, 8));
+            root.addView(Ui.text(e, "Нажмите на слово, чтобы выделить его. Чтобы выделить много, нажмите первое слово и удерживайте последнее: выделится всё между ними, даже через части. Жёлтым отмечены слова-паразиты, серым — длинные паузы.", Kit.SMALL, Ui.TEXT2, false), Ui.lp(e, -2, -2, 4, 2, 4, 8));
             ListView list = new ListView(e);
             list.setDivider(null);
             list.setSelector(new android.graphics.drawable.ColorDrawable(0));
@@ -252,14 +247,14 @@ final class SpeechTools {
                 anchor = -1;
                 refresh();
             });
-            bar.addView(clear, Ui.lp(e, Ui.dp(e, 52), Ui.dp(e, 52), 0, 0, 10, 0));
+            bar.addView(clear, Ui.lp(e, Ui.dp(e, 48), Ui.dp(e, 48), 0, 0, 8, 0));
             listen = round(R.drawable.ic_play, "Прослушать выделенное", v -> listen());
-            bar.addView(listen, Ui.lp(e, Ui.dp(e, 52), Ui.dp(e, 52), 0, 0, 10, 0));
-            cut = Ui.primaryButton(e, "", v -> {
+            bar.addView(listen, Ui.lp(e, Ui.dp(e, 48), Ui.dp(e, 48), 0, 0, 8, 0));
+            cut = Kit.primary(e, "", v -> {
                 stop();
                 review(CutPlan.words(t, sel), d::dismiss);   // отмена возвращает сюда же, выделение на месте
             });
-            bar.addView(cut, new LinearLayout.LayoutParams(0, Ui.dp(e, 52), 1f));
+            bar.addView(cut, new LinearLayout.LayoutParams(0, -2, 1f));
             root.addView(bar, Ui.lp(e, -1, -2, 0, 8, 0, 0));
             d.setContentView(root);
             d.setOnDismissListener(v -> {
@@ -271,8 +266,7 @@ final class SpeechTools {
         }
 
         private ImageView round(int icon, String label, View.OnClickListener l) {
-            ImageView v = Ui.iconButton(e, icon, Ui.TEXT, l);
-            v.setBackground(Ui.ripple(e, Ui.SURFACE2, 26));
+            ImageView v = Kit.icon(e, icon, Ui.TEXT, null, l);
             v.setContentDescription(label);
             return v;
         }
@@ -306,7 +300,6 @@ final class SpeechTools {
             boolean any = len > 0;
             cut.setText(!any ? "Выделите слова" : n == 0 ? "Вырезать паузы · " + CutReview.sec(len) : "Вырезать: " + n + " сл. · " + CutReview.sec(len));
             cut.setEnabled(any);
-            cut.setAlpha(any ? 1f : 0.5f);
             clear.setVisibility(any ? View.VISIBLE : View.GONE);
             listen.setVisibility(any ? View.VISIBLE : View.GONE);
             listen.setImageResource(playing ? R.drawable.ic_stop : R.drawable.ic_play);
@@ -326,8 +319,8 @@ final class SpeechTools {
             int[] r = t.lines.get(i);
             Transcript.Token f = t.tokens.get(r[0]);
             boolean first = i == 0 || t.tokens.get(t.lines.get(i - 1)[0]).part != f.part;
-            if (first && Project.clips.size() > 1) l.addView(e.section("Часть " + (f.part + 1)));
-            l.addView(Ui.text(e, Ui.fmtClock(f.offUs + f.cue.startUs), 11, Ui.TEXT2, false), Ui.lp(e, -2, -2, 4, 8, 0, 2));
+            if (first && Project.clips.size() > 1) l.addView(Kit.section(e, "Часть " + (f.part + 1)));
+            l.addView(Ui.text(e, Ui.fmtClock(f.offUs + f.cue.startUs), Kit.CAPTION, Ui.TEXT2, false), Ui.lp(e, -2, -2, 4, 8, 0, 2));
             FlowLayout fl = new FlowLayout(e, Ui.dp(e, 2), Ui.dp(e, 2));
             for (int k = r[0]; k < r[1]; k++) fl.addView(word(k));
             l.addView(fl, new LinearLayout.LayoutParams(-1, -2));
@@ -337,13 +330,13 @@ final class SpeechTools {
         private View word(final int k) {
             Transcript.Token x = t.tokens.get(k);
             boolean on = sel[k];
-            TextView tv = Ui.text(e, x.pause() ? "пауза " + x.text : x.text, x.pause() ? 12 : 16, on || x.pause() ? Ui.TEXT2 : Ui.TEXT, false);
+            TextView tv = Ui.text(e, x.pause() ? "пауза " + x.text : x.text, x.pause() ? Kit.SMALL : Kit.PANEL, on || x.pause() ? Ui.TEXT2 : Ui.TEXT, false);
             tv.setPadding(Ui.dp(e, 5), Ui.dp(e, x.pause() ? 6 : 4), Ui.dp(e, 5), Ui.dp(e, 4));
             if (on) {
-                tv.setBackground(Ui.round(e, (Ui.ACCENT & 0x00FFFFFF) | 0x55000000, 8));
+                Kit.mark(tv, (Ui.ACCENT & 0x00FFFFFF) | 0x55000000);
                 tv.setPaintFlags(tv.getPaintFlags() | android.graphics.Paint.STRIKE_THRU_TEXT_FLAG);
-            } else if (x.filler) tv.setBackground(Ui.round(e, 0x44FFE14D, 8));
-            else if (x.pause()) tv.setBackground(Ui.round(e, Ui.SURFACE2, 8));
+            } else if (x.filler) Kit.mark(tv, 0x44FFE14D);
+            else if (x.pause()) Kit.mark(tv, Ui.SURFACE2);
             tv.setContentDescription((x.pause() ? "Пауза " : "") + x.text + (x.filler ? ", слово-паразит" : "") + (on ? ", выделено" : ""));
             tv.setOnClickListener(v -> {
                 sel[k] = !sel[k];

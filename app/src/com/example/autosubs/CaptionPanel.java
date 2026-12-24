@@ -10,7 +10,6 @@ import android.view.View;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -44,17 +43,11 @@ final class CaptionPanel {
         col.setOrientation(LinearLayout.VERTICAL);
 
         if (e.cueCount() == 0) {
-            col.addView(Ui.text(e, "Субтитров пока нет. Приложение распознает речь на телефоне, интернет не нужен.", 13, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 0, 0, 8));
-            col.addView(Ui.primaryButton(e, "Создать субтитры по речи", v -> e.askRecognize()), Ui.lp(e, -1, Ui.dp(e, 46), 0, 0, 0, 10));
+            col.addView(Ui.text(e, "Субтитров пока нет. Приложение распознает речь на телефоне, интернет не нужен.", Kit.SMALL, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 0, 0, 8));
+            col.addView(Kit.primary(e, "Создать субтитры по речи", v -> e.askRecognize()), Ui.lp(e, -1, -2, 0, 0, 0, 10));
         }
-        cueEdit = new EditText(e);
+        cueEdit = Kit.field(e, "Здесь нет субтитра — нажмите «Добавить»");
         cueEdit.setTag("cue");
-        cueEdit.setTextColor(Ui.TEXT);
-        cueEdit.setHintTextColor(Ui.TEXT2);
-        cueEdit.setHint("Здесь нет субтитра — нажмите «Добавить»");
-        cueEdit.setTextSize(16);
-        cueEdit.setBackground(Ui.round(e, Ui.SURFACE2, 10));
-        cueEdit.setPadding(Ui.dp(e, 12), Ui.dp(e, 8), Ui.dp(e, 12), Ui.dp(e, 8));
         cueEdit.setMinLines(1);
         cueEdit.setMaxLines(3);
         cueEdit.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
@@ -84,24 +77,16 @@ final class CaptionPanel {
         });
         col.addView(cueEdit, new LinearLayout.LayoutParams(-1, -2));
 
-        // главные действия — крупные кнопки в ряд
-        LinearLayout main = new LinearLayout(e);
-        main.addView(e.bigAction(R.drawable.ic_add, "Добавить", false, v -> addCue()), new LinearLayout.LayoutParams(0, -2, 1));
-        main.addView(e.bigAction(R.drawable.ic_cut, "Разбить", false, v -> splitCue()), Ui.lp(e, 0, -2, 8, 0, 0, 0, 1));
-        main.addView(e.bigAction(R.drawable.ic_text, "Склеить", false, v -> mergeCue()), Ui.lp(e, 0, -2, 8, 0, 0, 0, 1));
-        main.addView(e.bigAction(R.drawable.ic_delete, "Удалить", true, v -> deleteCue()), Ui.lp(e, 0, -2, 8, 0, 0, 0, 1));
-        col.addView(main, Ui.lp(e, -1, -2, 0, 10, 0, 0));
+        col.addView(Kit.tiles(e, Kit.tile(e, R.drawable.ic_add, "Добавить", v -> addCue()), Kit.tile(e, R.drawable.ic_cut, "Разбить", v -> splitCue()),
+                Kit.tile(e, R.drawable.ic_text, "Склеить", v -> mergeCue()), Kit.dangerTile(e, R.drawable.ic_delete, "Удалить", v -> deleteCue())), Ui.lp(e, -1, -2, 0, 10, 0, 0));
 
         col.addView(words.editor(), Ui.lp(e, -1, -2, 0, 10, 0, 0));
 
         // время выбранного субтитра: появляется, только когда субтитр выбран
-        timingCard = new LinearLayout(e);
-        timingCard.setOrientation(LinearLayout.VERTICAL);
-        timingCard.setBackground(Ui.round(e, Ui.SURFACE2, 16));
-        timingCard.setPadding(Ui.dp(e, 14), Ui.dp(e, 10), Ui.dp(e, 14), Ui.dp(e, 10));
-        tvStart = Ui.text(e, "", 15, Ui.TEXT, true);
-        tvEnd = Ui.text(e, "", 15, Ui.TEXT, true);
-        timingCard.addView(Ui.text(e, "Время субтитра — тяните края на дорожке пальцем или подправьте кнопками", 11, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 0, 0, 6));
+        timingCard = Kit.card(e);
+        tvStart = Ui.text(e, "", Kit.BODY, Ui.TEXT, true);
+        tvEnd = Ui.text(e, "", Kit.BODY, Ui.TEXT, true);
+        timingCard.addView(Ui.text(e, "Время субтитра — тяните края на дорожке пальцем или подправьте кнопками", Kit.CAPTION, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 0, 0, 6));
         timingCard.addView(timingGroup("Начало", tvStart, true));
         timingCard.addView(timingGroup("Конец", tvEnd, false), Ui.lp(e, -1, -2, 0, 6, 0, 0));
         col.addView(timingCard, Ui.lp(e, -1, -2, 0, 10, 0, 0));
@@ -109,13 +94,13 @@ final class CaptionPanel {
 
         final String[] subNote = {"В готовом видео субтитров не будет.", "Субтитры станут частью картинки.",
                 "Субтитры лягут в файл отдельно: их включают в плеере. На картинке их нет.", "И на картинке, и отдельной дорожкой."};
-        e.exportTiles(col, "Субтитры в готовом видео", TimedText.MODE_NAMES, null, Project.subMode, k -> {
-            if (TimedText.tracks(k) && !Convert.available()) Toast.makeText(e, "Отдельная дорожка субтитров работает только на 64-битных телефонах", Toast.LENGTH_LONG).show();
+        Kit.choice(col, "Субтитры в готовом видео", TimedText.MODE_NAMES, null, Project.subMode, null, k -> {
+            if (TimedText.tracks(k) && !Convert.available()) Message.show(e, "Дорожка субтитров работает только на 64-битных телефонах");
             else e.setSubtitles(k, Project.subLang);
         });
-        col.addView(Ui.text(e, subNote[Project.subMode], 12, Ui.TEXT2, false), Ui.lp(e, -1, -2, 0, 6, 0, 0));
+        col.addView(Ui.text(e, subNote[Project.subMode], Kit.SMALL, Ui.TEXT2, false), Ui.lp(e, -1, -2, 0, 6, 0, 0));
         if (e.cueCount() > 0) words.search(col);
-        col.addView(Ui.actionChip(e, R.drawable.ic_list, "Список, весь текст, .srt, сдвиг слов…", false, v -> showCaptionMore()), Ui.lp(e, -1, -2, 0, 10, 0, 0));
+        col.addView(Kit.secondary(e, R.drawable.ic_list, "Список, весь текст, .srt, сдвиг слов…", v -> showCaptionMore()), Ui.lp(e, -1, -2, 0, 10, 0, 0));
         return col;
     }
 
@@ -140,10 +125,10 @@ final class CaptionPanel {
     private View timingGroup(String label, TextView value, boolean isStart) {
         LinearLayout g = new LinearLayout(e);
         g.setGravity(Gravity.CENTER_VERTICAL);
-        g.addView(Ui.text(e, label, 13, Ui.TEXT2, false), Ui.lp(e, Ui.dp(e, 64), -2, 0, 0, 0, 0));
+        g.addView(Ui.text(e, label, Kit.SMALL, Ui.TEXT2, false), Ui.lp(e, Ui.dp(e, 64), -2, 0, 0, 0, 0));
         g.addView(value, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView minus = Ui.chip(e, "−0,1 с", false, v -> nudge(isStart, -100000));
-        TextView plus = Ui.chip(e, "+0,1 с", false, v -> nudge(isStart, 100000));
+        TextView minus = Kit.onCard(Kit.chip(e, "−0,1 с", false, v -> nudge(isStart, -100000)));
+        TextView plus = Kit.onCard(Kit.chip(e, "+0,1 с", false, v -> nudge(isStart, 100000)));
         g.addView(minus);
         g.addView(plus, Ui.lp(e, -2, -2, 8, 0, 0, 0));
         return g;
@@ -181,7 +166,7 @@ final class CaptionPanel {
     private void addCue() {
         Project.Ctx cx = Project.clips.isEmpty() ? null : Project.ctxAt(e.posUs);
         if (cx == null) {
-            Toast.makeText(e, "Сначала добавьте видео", Toast.LENGTH_SHORT).show();
+            Message.show(e, "Сначала добавьте видео");
             return;
         }
         long local = e.posUs - cx.off;
@@ -206,13 +191,13 @@ final class CaptionPanel {
         Project.Ctx cx = e.activeCtx;
         Cue q = e.activeCue;
         if (cx == null || q == null) {
-            Toast.makeText(e, "Поставьте линию внутрь субтитра", Toast.LENGTH_SHORT).show();
+            Message.show(e, "Поставьте линию внутрь субтитра");
             return;
         }
         long local = e.posUs - cx.off;
         String[] w = q.text.trim().split("\\s+");
         if (local <= q.startUs + 200000 || local >= q.endUs - 200000 || w.length < 2) {
-            Toast.makeText(e, "Нужна линия внутри субтитра и минимум два слова", Toast.LENGTH_LONG).show();
+            Message.show(e, "Нужна линия внутри субтитра и минимум два слова");
             return;
         }
         long[] ws = q.wordStarts();
@@ -232,12 +217,12 @@ final class CaptionPanel {
         Project.Ctx cx = e.activeCtx;
         Cue q = e.activeCue;
         if (cx == null || q == null) {
-            Toast.makeText(e, "Поставьте линию внутрь субтитра", Toast.LENGTH_SHORT).show();
+            Message.show(e, "Поставьте линию внутрь субтитра");
             return;
         }
         Cue next = Cue.nextOf(cx.list, q);
         if (next == null) {
-            Toast.makeText(e, "Дальше нет субтитра, с которым можно склеить", Toast.LENGTH_SHORT).show();
+            Message.show(e, "Дальше нет субтитра, с которым можно склеить");
             return;
         }
         Project.push();
@@ -274,7 +259,7 @@ final class CaptionPanel {
     /** Сдвигает подсветку слов у всех готовых субтитров: плюс — позже, минус — раньше. */
     private void shiftWordsDialog() {
         if (e.cueCount() == 0) {
-            Toast.makeText(e, "Сначала создайте субтитры", Toast.LENGTH_SHORT).show();
+            Message.show(e, "Сначала создайте субтитры");
             return;
         }
         final int[] val = {0};
@@ -282,7 +267,7 @@ final class CaptionPanel {
         box.setOrientation(LinearLayout.VERTICAL);
         int pad = Ui.dp(e, 20);
         box.setPadding(pad, pad / 2, pad, 0);
-        box.addView(Ui.text(e, "Если выделенное слово бежит раньше голоса, сдвиньте вправо (плюс). Если отстаёт, влево.", 13, Ui.TEXT2, false));
+        box.addView(Ui.text(e, "Если выделенное слово бежит раньше голоса, сдвиньте вправо (плюс). Если отстаёт, влево.", Kit.SMALL, Ui.TEXT2, false));
         box.addView(Ui.sliderFmt(e, "Сдвиг", -500, 500, 0, v -> (v > 0 ? "+" : "") + v + " мс", v -> val[0] = v), Ui.lp(e, -1, -2, 0, 8, 0, 0));
         Ui.dialog(e).setTitle("Сдвиг подсветки слов").setView(box)
                 .setPositiveButton("Применить", (d, w) -> {
@@ -293,7 +278,7 @@ final class CaptionPanel {
                     for (AudioItem a : Project.audios) for (Cue q : a.cues) shiftWords(q, dl);
                     e.updateUndoUi();
                     e.syncActive(true);
-                    Toast.makeText(e, "Подсветка сдвинута на " + val[0] + " мс", Toast.LENGTH_SHORT).show();
+                    Message.show(e, "Подсветка сдвинута на " + val[0] + " мс");
                 }).setNegativeButton("Отмена", null).show();
     }
 
@@ -312,31 +297,24 @@ final class CaptionPanel {
         final List<Cue> all = new ArrayList<>();
         for (Clip c : Project.clips) all.addAll(c.cues);
         if (all.isEmpty()) {
-            Toast.makeText(e, "Субтитров пока нет", Toast.LENGTH_SHORT).show();
+            Message.show(e, "Субтитров пока нет");
             return;
         }
         StringBuilder sb = new StringBuilder();
         for (Cue q : all) sb.append(q.text.replace('\n', ' ')).append('\n');
-        final EditText et = new EditText(e);
+        final EditText et = Kit.field(e, "");
         et.setText(sb.toString().trim());
-        et.setTextColor(Ui.TEXT);
-        et.setTextSize(15);
         et.setMinLines(8);
         et.setGravity(Gravity.TOP);
         et.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-        LinearLayout box = new LinearLayout(e);
-        box.setOrientation(LinearLayout.VERTICAL);
-        int pad = Ui.dp(e, 16);
-        box.setPadding(pad, pad / 2, pad, 0);
-        box.addView(Ui.text(e, "Одна строка текста = один субтитр. Меняйте слова, но не добавляйте и не удаляйте строки.", 12, Ui.TEXT2, false));
-        box.addView(et, Ui.lp(e, -1, -2, 0, 6, 0, 0));
+        LinearLayout box = Kit.inWindow(e, Ui.text(e, "Одна строка текста = один субтитр. Меняйте слова, но не добавляйте и не удаляйте строки.", Kit.SMALL, Ui.TEXT2, false), et);
         TypingMode.lift(Ui.dialog(e).setTitle("Весь текст (" + all.size() + ")").setView(box)
                 .setPositiveButton("Сохранить", (d, w) -> {
                     String[] lines = et.getText().toString().split("\n", -1);
                     int n = lines.length;
                     while (n > 0 && lines[n - 1].trim().isEmpty()) n--;
                     if (n != all.size()) {
-                        Toast.makeText(e, "Число строк изменилось (" + n + " вместо " + all.size() + "), ничего не сохранила", Toast.LENGTH_LONG).show();
+                        Message.show(e, "Строк стало " + n + " вместо " + all.size() + ": ничего не сохранено");
                         return;
                     }
                     Project.push();
@@ -360,7 +338,7 @@ final class CaptionPanel {
             while ((n = in.read(b)) > 0) bo.write(b, 0, n);
             List<Cue> cues = Srt.parse(bo.toString("UTF-8"));
             if (cues.isEmpty()) {
-                Toast.makeText(e, "В файле нет субтитров в формате .srt", Toast.LENGTH_LONG).show();
+                Message.show(e, "В файле нет субтитров в формате .srt");
                 return;
             }
             Project.push();
@@ -385,9 +363,9 @@ final class CaptionPanel {
             e.timeline.invalidate();
             e.syncActive(true);
             e.showPanel("captions");
-            Toast.makeText(e, "Загружено строк: " + placed + " из " + cues.size(), Toast.LENGTH_LONG).show();
+            Message.show(e, "Загружено строк: " + placed + " из " + cues.size());
         } catch (Throwable t) {
-            Toast.makeText(e, "Не открыть файл: " + t.getMessage(), Toast.LENGTH_LONG).show();
+            Message.problem(e, "Не удалось открыть файл", t.getMessage());
         }
     }
 
@@ -409,7 +387,7 @@ final class CaptionPanel {
             }
         }
         if (lines.isEmpty()) {
-            Toast.makeText(e, "Субтитров пока нет", Toast.LENGTH_SHORT).show();
+            Message.show(e, "Субтитров пока нет");
             return;
         }
         final String[] nm = new String[lines.size()];

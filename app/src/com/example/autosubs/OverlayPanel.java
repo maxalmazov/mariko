@@ -6,7 +6,6 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -32,7 +31,7 @@ final class OverlayPanel implements ActionBar.Host {
         final List<AudioItem> ovs = new ArrayList<>();
         for (AudioItem x : Project.audios) if (x.video) ovs.add(x);
         if (ovs.isEmpty()) {
-            col.addView(Ui.text(e, "Добавьте второе видео в маленьком окошке поверх основного: реакция, лицо в углу, вставка. Его можно двигать, менять форму и размер, обрезать, разрезать, ускорять и накладывать фильтры.", 13, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 6, 0, 10));
+            col.addView(Ui.text(e, "Добавьте второе видео в маленьком окошке поверх основного: реакция, лицо в углу, вставка. Его можно двигать, менять форму и размер, обрезать, разрезать, ускорять и накладывать фильтры.", Kit.SMALL, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 6, 0, 10));
             col.addView(addOverlayCard(), Ui.lp(e, -1, -2, 0, 0, 0, 4));
             return col;
         }
@@ -45,9 +44,9 @@ final class OverlayPanel implements ActionBar.Host {
         final Sticker st = e.overlaySticker(a);
         if (picking != null && (picking != a || section != Act.CHROMA || !a.keyOn)) stopPick();
         if (st != null) {
-            col.addView(Ui.text(e, "Наложение " + (ovs.indexOf(a) + 1) + " из " + ovs.size() + " · с " + Ui.fmtHund(a.startUs) + " до " + Ui.fmtHund(a.startUs + a.durUs), 13, Ui.TEXT2, false));
+            col.addView(Ui.text(e, "Наложение " + (ovs.indexOf(a) + 1) + " из " + ovs.size() + " · с " + Ui.fmtHund(a.startUs) + " до " + Ui.fmtHund(a.startUs + a.durUs), Kit.SMALL, Ui.TEXT2, false));
             col.addView(ActionBar.build(e, Actions.Kind.WINDOW, this), Ui.lp(e, -1, -2, 0, 8, 0, 0));
-            col.addView(e.section(section.label));
+            col.addView(Kit.section(e, section.label));
             switch (section) {
                 case VOLUME: volume(col, a); break;
                 case CHROMA: chroma(col, a); break;
@@ -58,7 +57,7 @@ final class OverlayPanel implements ActionBar.Host {
                 default: look(col, a, st);
             }
         }
-        col.addView(e.section("Наложения"));
+        col.addView(Kit.section(e, "Наложения"));
         for (int i = 0; i < ovs.size(); i++) {
             final AudioItem o = ovs.get(i);
             col.addView(overlayCard(o, i + 1, o == a), Ui.lp(e, -1, -2, 0, 6, 0, 0));
@@ -68,7 +67,7 @@ final class OverlayPanel implements ActionBar.Host {
     }
 
     private void look(LinearLayout col, final AudioItem a, final Sticker st) {
-        col.addView(Ui.segmented(e, new String[]{"Прямоуг.", "Скруглённое", "Круг"}, StickerStore.overlayShape(st.key), k -> {
+        col.addView(Kit.choice(e, null, new String[]{"Прямоуг.", "Скруглённое", "Круг"}, StickerStore.overlayShape(st.key), k -> {
             if (k == StickerStore.overlayShape(st.key)) return;   // та же форма — шаг отмены не нужен
             Project.push();
             st.key = StickerStore.overlayKey(StickerStore.overlayId(st.key), k);
@@ -151,37 +150,14 @@ final class OverlayPanel implements ActionBar.Host {
 
     /** Карточка наложения: значок, название, место на таймлайне, галочка у выбранного. */
     private View overlayCard(final AudioItem a, int n, boolean sel) {
-        LinearLayout row = new LinearLayout(e);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(Ui.dp(e, 56));
-        row.setBackground(e.cardBg(sel));
-        row.setPadding(Ui.dp(e, 12), Ui.dp(e, 6), Ui.dp(e, 12), Ui.dp(e, 6));
-        row.addView(Ui.icon(e, R.drawable.ic_overlay, 22, sel ? Ui.ACCENT : Ui.TEXT2), Ui.lp(e, Ui.dp(e, 22), Ui.dp(e, 22), 0, 0, 12, 0));
-        LinearLayout tx = new LinearLayout(e);
-        tx.setOrientation(LinearLayout.VERTICAL);
-        TextView nm = Ui.text(e, "Наложение " + n + (a.name != null ? " · " + e.shortName(a.name) : ""), 15, Ui.TEXT, sel);
-        nm.setSingleLine();
-        nm.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        tx.addView(nm);
-        tx.addView(Ui.text(e, Ui.fmtHund(a.startUs) + " – " + Ui.fmtHund(a.startUs + a.durUs) + " · " + Ui.fmtClock(a.durUs), 12, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 2, 0, 0));
-        row.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
-        if (sel) row.addView(Ui.icon(e, R.drawable.ic_check, 22, Ui.ACCENT));
-        row.setOnClickListener(v -> e.selectOverlay(a));
+        Kit.Row row = Kit.row(e, R.drawable.ic_overlay, "Наложение " + n + (a.name != null ? " · " + e.shortName(a.name) : ""),
+                Ui.fmtHund(a.startUs) + " – " + Ui.fmtHund(a.startUs + a.durUs) + " · " + Ui.fmtClock(a.durUs), sel).single().tap(v -> e.selectOverlay(a));
+        if (sel) row.end(Kit.tick(e));
         row.setContentDescription("Наложение " + n + (sel ? ", выбрано" : ""));
         return row;
     }
 
-    private View addOverlayCard() {
-        LinearLayout row = new LinearLayout(e);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(Ui.dp(e, 48));
-        row.setBackground(e.cardBg(false));
-        row.setPadding(Ui.dp(e, 12), Ui.dp(e, 6), Ui.dp(e, 12), Ui.dp(e, 6));
-        row.addView(Ui.icon(e, R.drawable.ic_add, 22, Ui.ACCENT), Ui.lp(e, Ui.dp(e, 22), Ui.dp(e, 22), 0, 0, 12, 0));
-        row.addView(Ui.text(e, "Добавить наложение", 15, Ui.ACCENT, true), new LinearLayout.LayoutParams(0, -2, 1));
-        row.setOnClickListener(v -> e.pickOverlay());
-        return row;
-    }
+    private View addOverlayCard() { return Kit.secondary(e, R.drawable.ic_add, "Добавить наложение", v -> e.pickOverlay()); }
 
     /** Хромакей: убрать однотонный фон наложения (зелёный, синий или свой цвет). */
     private void chroma(LinearLayout col, final AudioItem a) {
@@ -194,7 +170,7 @@ final class OverlayPanel implements ActionBar.Host {
         }), Ui.lp(e, -1, -2, 0, 4, 0, 0));
         if (!a.keyOn) return;
         int sel = a.keyColor == KEY_COLORS[0] ? 0 : a.keyColor == KEY_COLORS[1] ? 1 : 2;
-        e.exportTiles(col, "Цвет фона", new String[]{"Зелёный", "Синий", "Свой"}, null, sel, k -> {
+        Kit.choice(col, "Цвет фона", new String[]{"Зелёный", "Синий", "Свой"}, null, sel, null, k -> {
             if (k < 2) {
                 Project.push();
                 a.keyColor = KEY_COLORS[k];
@@ -212,18 +188,16 @@ final class OverlayPanel implements ActionBar.Host {
             }
         });
         if (picking == a) {
-            col.addView(Ui.text(e, "Ведите пальцем по фону в окошке и отпустите на цвете, который нужно убрать.", 13, Ui.TEXT, false), Ui.lp(e, -2, -2, 0, 10, 0, 0));
-            col.addView(Ui.actionChip(e, R.drawable.ic_close, "Не выбирать", false, v -> {
+            col.addView(Ui.text(e, "Ведите пальцем по фону в окошке и отпустите на цвете, который нужно убрать.", Kit.SMALL, Ui.TEXT, false), Ui.lp(e, -2, -2, 0, 10, 0, 0));
+            col.addView(Kit.secondary(e, R.drawable.ic_close, "Не выбирать", v -> {
                 stopPick();
                 e.showPanel("overlay");
             }), Ui.lp(e, -2, -2, 0, 8, 0, 0));
         } else {
             LinearLayout row = new LinearLayout(e);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.addView(Ui.actionChip(e, R.drawable.ic_style, "Выбрать цвет на видео", false, v -> startPick(a)));
-            View dot = new View(e);
-            dot.setBackground(Ui.round(e, 0xFF000000 | a.keyColor, 14));
-            dot.setContentDescription("Убираемый цвет");
+            row.addView(Kit.secondary(e, R.drawable.ic_style, "Выбрать цвет на видео", v -> startPick(a)));
+            View dot = Kit.dot(e, 0xFF000000 | a.keyColor, "Убираемый цвет");
             row.addView(dot, Ui.lp(e, Ui.dp(e, 28), Ui.dp(e, 28), 10, 0, 0, 0));
             col.addView(row, Ui.lp(e, -1, -2, 0, 10, 0, 0));
         }
@@ -239,7 +213,7 @@ final class OverlayPanel implements ActionBar.Host {
             a.keySpill = v;
             refreshOverlayLook();
         }), Ui.lp(e, -1, -2, 0, 2, 0, 0));
-        col.addView(Ui.text(e, "Больше порог — убирается больше оттенков фона. Если пропадают края лица или одежды, уменьшите порог.", 11, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 4, 0, 0));
+        col.addView(Ui.text(e, "Больше порог — убирается больше оттенков фона. Если пропадают края лица или одежды, уменьшите порог.", Kit.CAPTION, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 4, 0, 0));
     }
 
     /** Окошко, на котором сейчас выбирают цвет фона. */
@@ -290,7 +264,7 @@ final class OverlayPanel implements ActionBar.Host {
                     return;
                 }
                 stopPick();
-                Toast.makeText(e, "Не удалось прочитать кадр", Toast.LENGTH_SHORT).show();
+                Message.show(e, "Не удалось прочитать кадр");
                 e.showPanel("overlay");
             });
         });
@@ -304,7 +278,7 @@ final class OverlayPanel implements ActionBar.Host {
         final long off = e.posUs - a.startUs;
         final Sticker st = e.overlaySticker(a);
         if (st == null || off < 300000L || off > a.durUs - 300000L) {
-            Toast.makeText(e, "Поставьте линию внутри окошка, не у самого края", Toast.LENGTH_SHORT).show();
+            Message.show(e, "Поставьте линию внутри окошка, не у самого края");
             return;
         }
         Project.push();
@@ -413,8 +387,8 @@ final class OverlayPanel implements ActionBar.Host {
         LinearLayout top = new LinearLayout(e);
         top.setGravity(Gravity.CENTER_VERTICAL);
         top.setPadding(Ui.dp(e, 4), Ui.dp(e, 4), Ui.dp(e, 14), Ui.dp(e, 4));
-        top.addView(Ui.iconButton(e, R.drawable.ic_close, Ui.TEXT, v -> dlg.dismiss()));
-        top.addView(Ui.text(e, "Кадр окошка", 18, Ui.TEXT, true), new LinearLayout.LayoutParams(0, -2, 1));
+        top.addView(Kit.icon(e, R.drawable.ic_close, Ui.TEXT, "Закрыть", v -> dlg.dismiss()));
+        top.addView(Ui.text(e, "Кадр окошка", Kit.TITLE, Ui.TEXT, true), new LinearLayout.LayoutParams(0, -2, 1));
         root.addView(top, new LinearLayout.LayoutParams(-1, Ui.dp(e, 56)));
         final CropView cv = new CropView(e);
         cv.setFrameAspect(16f / 9f);
@@ -438,19 +412,19 @@ final class OverlayPanel implements ActionBar.Host {
         LinearLayout bottom = new LinearLayout(e);
         bottom.setOrientation(LinearLayout.VERTICAL);
         bottom.setPadding(Ui.dp(e, 14), Ui.dp(e, 10), Ui.dp(e, 14), Ui.dp(e, 14));
-        bottom.addView(Ui.text(e, "Тяните углы и стороны рамки. Пропорции можно зафиксировать:", 12, Ui.TEXT2, false));
+        bottom.addView(Ui.text(e, "Тяните углы и стороны рамки. Пропорции можно зафиксировать:", Kit.SMALL, Ui.TEXT2, false));
         LinearLayout pr = new LinearLayout(e);
         String[] names = {"Свободно", "9:16", "1:1", "4:5", "16:9", "Сброс"};
         final float[] vals = {0f, 9f / 16f, 1f, 4f / 5f, 16f / 9f, -1f};
         for (int i = 0; i < names.length; i++) {
             final int k = i;
-            pr.addView(Ui.chip(e, names[i], false, v -> {
+            pr.addView(Kit.chip(e, names[i], false, v -> {
                 if (vals[k] < 0) cv.reset();
                 else cv.setLock(vals[k]);
             }), Ui.lp(e, -2, -2, 0, 0, 6, 0));
         }
         bottom.addView(Ui.hscroll(e, pr), Ui.lp(e, -1, -2, 0, 8, 0, 0));
-        bottom.addView(Ui.primaryButton(e, "Готово", v -> {
+        bottom.addView(Kit.primary(e, "Готово", v -> {
             float[] q = cv.getCrop();
             Project.push();
             a.cropL = q[0]; a.cropT = q[1]; a.cropR = q[2]; a.cropB = q[3];
@@ -458,7 +432,7 @@ final class OverlayPanel implements ActionBar.Host {
             e.updateUndoUi();
             e.updateStageStickers();
             e.showPanel("overlay");
-        }), Ui.lp(e, -1, Ui.dp(e, 46), 0, 12, 0, 0));
+        }), Ui.lp(e, -1, -2, 0, 12, 0, 0));
         root.addView(bottom, new LinearLayout.LayoutParams(-1, -2));
         dlg.setContentView(root);
         dlg.show();
@@ -473,7 +447,7 @@ final class OverlayPanel implements ActionBar.Host {
         if (newOut >= 0 && out < in + MIN) in = Math.max(0, out - MIN);
         a.inUs = in;
         a.durUs = Math.max(MIN / 4, Math.round((out - in) / (double) a.speed));
-        e.timeLabel.setText(Ui.fmtHund(newIn >= 0 ? a.startUs : a.startUs + a.durUs) + " / " + Ui.fmtClock(e.total()));
+        e.controls.at(newIn >= 0 ? a.startUs : a.startUs + a.durUs, e.total());
         a.pcm = null;   // звук нарезается заново при экспорте
         Project.syncOverlays();
         e.player.refreshAudio();
@@ -484,7 +458,7 @@ final class OverlayPanel implements ActionBar.Host {
     /** Обработка видео-окошка: обрезка, фильтр и его сила. */
     private void trim(LinearLayout col, final AudioItem a) {
         if (a.srcDurUs <= 0) return;
-        col.addView(Ui.text(e, "Края удобно тянуть и прямо на дорожке таймлайна.", 12, Ui.TEXT2, false));
+        col.addView(Ui.text(e, "Края удобно тянуть и прямо на дорожке таймлайна.", Kit.SMALL, Ui.TEXT2, false));
         final int src = (int) (a.srcDurUs / 10000L);   // в сотых долях секунды
         edge(col, "Начало", 0, Math.max(1, src - 1), () -> (int) (a.inUs / 10000L), v -> trimOverlay(a, v * 10000L, -1));
         edge(col, "Конец", 1, Math.max(2, src), () -> (int) ((a.inUs + a.srcSpanUs()) / 10000L), v -> trimOverlay(a, -1, v * 10000L));

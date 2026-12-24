@@ -1,7 +1,6 @@
 package com.example.autosubs;
 
 import android.app.Dialog;
-import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -45,20 +44,16 @@ final class CutReview {
         final long back = e.posUs;
         LinearLayout col = new LinearLayout(e);
         col.setOrientation(LinearLayout.VERTICAL);
-        GradientDrawable bg = new GradientDrawable();
-        float r = Ui.dp(e, 24);
-        bg.setColor(Ui.SURFACE);
-        bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
-        col.setBackground(bg);
-        int p = Ui.dp(e, 16);
+        col.setBackground(Kit.sheet(e));
+        int p = Ui.dp(e, Kit.SIDE);
         col.setPadding(p, Ui.dp(e, 12), p, Ui.dp(e, 14));
 
         LinearLayout head = new LinearLayout(e);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        title = Ui.text(e, "", 18, Ui.TEXT, true);
+        title = Ui.text(e, "", Kit.TITLE, Ui.TEXT, true);
         head.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        head.addView(Ui.chip(e, "Все", false, v -> all(true)));
-        head.addView(Ui.chip(e, "Ни одного", false, v -> all(false)), Ui.lp(e, -2, -2, 6, 0, 0, 0));
+        head.addView(Kit.chip(e, "Все", false, v -> all(true)));
+        head.addView(Kit.chip(e, "Ни одного", false, v -> all(false)), Ui.lp(e, -2, -2, 6, 0, 0, 0));
         col.addView(head);
         if (sound != null) col.addView(Ui.sliderFmt(e, "Паузы не короче", 3, 30, (int) (minUs / 100_000), v -> String.format(Locale.ROOT, "%.1f с", v / 10f).replace('.', ','),
                 null, () -> {
@@ -71,7 +66,7 @@ final class CutReview {
         list.setAdapter(rows);
         list.setDivider(null);
         list.setSelector(new android.graphics.drawable.ColorDrawable(0));
-        TextView none = Ui.text(e, "Таких пауз нет. Сдвиньте ползунок влево.", 14, Ui.TEXT2, false);
+        TextView none = Ui.text(e, "Таких пауз нет. Сдвиньте ползунок влево.", Kit.BODY, Ui.TEXT2, false);
         none.setGravity(Gravity.CENTER);
         android.widget.FrameLayout mid = new android.widget.FrameLayout(e);
         mid.addView(list, new android.widget.FrameLayout.LayoutParams(-1, -1));
@@ -79,20 +74,21 @@ final class CutReview {
         list.setEmptyView(none);
         col.addView(mid, new LinearLayout.LayoutParams(-1, 0, 1));
 
-        total = Ui.text(e, "", 14, Ui.TEXT, true);
+        total = Ui.text(e, "", Kit.BODY, Ui.TEXT, true);
         total.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         col.addView(total, Ui.lp(e, -1, -2, 0, 8, 0, 2));
-        col.addView(Ui.text(e, "Поиск может ошибаться: сомнительные места послушайте. Вырезание можно отменить.", 11, Ui.TEXT2, false), Ui.lp(e, -1, -2, 0, 0, 0, 8));
+        col.addView(Ui.text(e, "Поиск может ошибаться: сомнительные места послушайте. Вырезание можно отменить.", Kit.CAPTION, Ui.TEXT2, false), Ui.lp(e, -1, -2, 0, 0, 0, 8));
         LinearLayout bar = new LinearLayout(e);
-        View no = Ui.actionChip(e, R.drawable.ic_close, "Отмена", false, v -> d.dismiss());
-        bar.addView(no, new LinearLayout.LayoutParams(-2, Ui.dp(e, 48)));
-        cut = Ui.primaryButton(e, "Вырезать", v -> {
+        View no = Kit.secondary(e, R.drawable.ic_close, "Отмена", v -> d.dismiss());
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.addView(no);
+        cut = Kit.primary(e, "Вырезать", v -> {
             if (plan.chosen() == 0) return;
             d.dismiss();
             e.applyCuts(plan);
             if (done != null) done.run();
         });
-        bar.addView(cut, Ui.lp(e, 0, Ui.dp(e, 48), 10, 0, 0, 0, 1f));
+        bar.addView(cut, Ui.lp(e, 0, -2, 8, 0, 0, 0, 1f));
         col.addView(bar);
 
         d.setContentView(col);
@@ -105,6 +101,7 @@ final class CutReview {
         w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);   // видно, как играет кусок
         w.setGravity(Gravity.BOTTOM);
         refresh();
+        Message.window(d);
         d.show();
         w.setLayout(-1, Math.round(e.getResources().getDisplayMetrics().heightPixels * 0.62f));
     }
@@ -118,7 +115,6 @@ final class CutReview {
         title.setText(plan.kind == CutPlan.Kind.PAUSES ? "Найденные паузы" : plan.kind == CutPlan.Kind.FILLERS ? "Слова-паразиты" : "Что вырезать");
         int n = plan.chosen();
         total.setText("Выбрано " + n + " из " + plan.items.size() + " · короче на " + sec(plan.savedUs()));
-        cut.setAlpha(n > 0 ? 1f : 0.4f);
         cut.setEnabled(n > 0);
         rows.notifyDataSetChanged();
     }
@@ -164,21 +160,19 @@ final class CutReview {
                 LinearLayout l = new LinearLayout(e);
                 l.setGravity(Gravity.CENTER_VERTICAL);
                 l.setMinimumHeight(Ui.dp(e, 56));
-                r.on = new Switch(e);
-                r.on.setThumbTintList(android.content.res.ColorStateList.valueOf(0xFFFFFFFF));
-                r.on.setTrackTintList(new android.content.res.ColorStateList(new int[][]{{android.R.attr.state_checked}, {}}, new int[]{Ui.ACCENT, 0x55FFFFFF}));
+                r.on = Ui.toggle(e);
                 r.on.setMinimumHeight(Ui.dp(e, 48));
                 l.addView(r.on);
                 LinearLayout t = new LinearLayout(e);
                 t.setOrientation(LinearLayout.VERTICAL);
-                r.time = Ui.text(e, "", 14, Ui.TEXT, true);
-                r.words = Ui.text(e, "", 12, Ui.TEXT2, false);
+                r.time = Ui.text(e, "", Kit.BODY, Ui.TEXT, true);
+                r.words = Ui.text(e, "", Kit.SMALL, Ui.TEXT2, false);
                 r.words.setSingleLine();
                 r.words.setEllipsize(android.text.TextUtils.TruncateAt.END);
                 t.addView(r.time);
                 t.addView(r.words);
                 l.addView(t, Ui.lp(e, 0, -2, 10, 0, 6, 0, 1f));
-                r.play = Ui.iconButton(e, R.drawable.ic_play, Ui.ACCENT, null);
+                r.play = Kit.icon(e, R.drawable.ic_play, Ui.ACCENT, "Воспроизвести", null);
                 l.addView(r.play);
                 l.setTag(r);
                 v = l;

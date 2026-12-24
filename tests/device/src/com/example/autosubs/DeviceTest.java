@@ -71,7 +71,11 @@ public class DeviceTest extends Device {
     private void tab(String name) {
         ui(() -> { if (e.panel != null) call0("showToolbar"); });
         rest(200);
-        tap(name);
+        String layer = name.equals("Текст") ? "Текст" : name.equals("Стикеры") ? "Стикер" : name.equals("Наложение") ? "Видео поверх" : null;
+        tapDesc(layer == null ? name : "Слои");
+        if (layer == null) return;
+        rest(300);
+        tap(tile(layer));
     }
 
     private void call0(String m) throws Exception {
@@ -94,15 +98,10 @@ public class DeviceTest extends Device {
         rest(300);
     }
 
-    /** Tabs of the panel have the same names (Фильтры, Текст): they stand in one row with the tick that closes the panel. */
+    /** The tabs below the panel have the same names (Фильтры, Видео): they are not tiles. */
     private View tile(String s) {
-        View tick = find(x -> x.isClickable() && desc(x).startsWith("Готово, закрыть"));
-        int[] t = {0, -9999}, at = new int[2];
-        if (tick != null) ui(() -> tick.getLocationOnScreen(t));
         for (View x : visible()) {
-            if (!x.isClickable() || !desc(x).startsWith(s)) continue;
-            ui(() -> x.getLocationOnScreen(at));
-            if (tick != null && x.getRootView() == tick.getRootView() && Math.abs(at[1] - t[1]) < tick.getHeight() / 2) continue;
+            if (!x.isClickable() || !desc(x).startsWith(s) || x.getParent() instanceof ToolTabs) continue;
             return x;
         }
         return null;
@@ -1161,18 +1160,14 @@ public class DeviceTest extends Device {
         open();
         add("speech.mp4", "face.mp4");
         check(Project.clips.size() == 2, "two videos at once");
-        tap(wait("the check button", x -> x.isClickable() && desc(x).length() > 0 && x == checkButton()));
+tapDesc("Экспорт видео");
+        rest(600);
+        tap("Быстрая проверка в 480p");
         idle(400_000, "480p check");
         rest(2500);
         check(seen("Проверка (черновое качество"), "the 480p check plays");
         shot("check");
         back();
-    }
-
-    private View checkButton() {
-        android.view.ViewGroup top = (android.view.ViewGroup) field(e, "topBar");
-        for (int i = 0; i < top.getChildCount() - 1; i++) if (desc(top.getChildAt(i + 1)).startsWith("Настройки")) return top.getChildAt(i);
-        return null;
     }
 
     void t14a_draft() throws Exception {
@@ -1432,16 +1427,16 @@ public class DeviceTest extends Device {
         shot("lanes");
         for (int s = 0; s < 3; s++) {
             final int k = s;
-            call(e, "applyTimelineSize", k, false);
+            ui(() -> e.timelineView.apply(k, false));
             rest(500);
             shot("size" + s);
         }
-        call(e, "setFolded", 15);
+        ui(() -> e.timelineView.setFolded(15));
         rest(600);
         shot("folded");
-        call(e, "setFolded", 0);
+        ui(() -> e.timelineView.setFolded(0));
         check(true, "lanes fold and the timeline changes its size");
-        tap(e.aspectChip);
+        tap(e.controls.format);
         rest(400);
         tap(wait("the format", v -> text(v).startsWith("1:1")));
         rest(700);
@@ -1516,7 +1511,7 @@ public class DeviceTest extends Device {
         keyboard(true);
         EditText f = fieldIn("cue");
         above(f, size + ", a new subtitle");
-        typing(size, tl, (View) field(e, "controlsV"));
+        typing(size, tl, e.controls, (View) field(e, "tabs"));
         shot("cue_" + size);
         check(Project.undoSteps() == undo0 + 1, "adding is one step");
         sendStringSync("one");
@@ -1596,13 +1591,13 @@ public class DeviceTest extends Device {
             ui(() -> { for (int i = 0; i < 30; i++) Project.clips.get(0).cues.add(new Cue(4_000_000 + i * 200_000, 4_200_000 + i * 200_000, "строка " + i)); });
             call(field(e, "captionPanel"), "editAllText");
             dialogField("all the text", "Сохранить");
-            call(e, "saveMyStyle");
+            call(field(e, "stylePanel"), "saveMine");
             dialogField("the name of a style", "Сохранить");
             ui(() -> Ui.pickColor(e, 0xFF00FF, c -> { }));
             dialogField("the code of a colour", "Применить");
             ui(() -> { Drafts.save(e, 0); });
             rest(800);
-            tap((View) field(e, "brand"));
+            tapDesc("Проект:");
             rest(700);
             List<View> icons = new ArrayList<>();   // close, then rename and delete of the first project
             for (View x : visible()) if (x instanceof android.widget.ImageView && x.isClickable() && x.getRootView() != e.getWindow().getDecorView()) icons.add(x);
@@ -1955,10 +1950,259 @@ public class DeviceTest extends Device {
         check(p.getVisibility() == View.GONE && a.keyColor == 0x00B140, "nothing is picked");
     }
 
+    // ---------------------------------------------------------------- the design (docs/design.md)
+    private float dp(float px) { return px / e.getResources().getDisplayMetrics().density; }
+
+    /** Every text on the screen is complete, no word is broken, and what can be pressed is large enough. */
+    private void whole(String where) {
+        final StringBuilder bad = new StringBuilder();
+        final int W = e.getResources().getDisplayMetrics().widthPixels;
+        for (final View v : visible()) ui(() -> {
+            int[] at = new int[2];
+            v.getLocationOnScreen(at);
+            boolean strip = false;
+            for (Object p = v.getParent(); p instanceof View; p = ((View) p).getParent()) if (p instanceof android.widget.HorizontalScrollView) strip = true;
+            String name = text(v).isEmpty() ? desc(v) : text(v);
+            if (!strip && !name.isEmpty() && (at[0] < 0 || at[0] + v.getWidth() > W)) bad.append("\n        beyond the edge: ").append(name);
+            if (v.isClickable() && !strip && !(v instanceof TimelineView) && v.getHeight() > 0) {
+                Object p = v.getParent();
+                boolean row = false;   // rows whose height is given by the spec: 46, 44 and the handle
+                for (Object q = p; q instanceof View; q = ((View) q).getParent()) if (q instanceof ControlsBar) row = true;
+                if (desc(v).startsWith("Готово, закрыть") || desc(v).equals("Назад") || desc(v).startsWith("Размер таймлайна")) row = true;
+                if (!row && (dp(v.getHeight()) < 47 || dp(v.getWidth()) < 44)) bad.append("\n        small: ").append(name).append(' ').append(Math.round(dp(v.getWidth()))).append('x').append(Math.round(dp(v.getHeight())));
+            }
+            if (!(v instanceof android.widget.TextView) || v instanceof EditText || text(v).trim().isEmpty() || "message".equals(v.getTag())) return;
+            android.text.Layout l = ((android.widget.TextView) v).getLayout();
+            if (l == null || v.getWidth() == 0) return;
+            boolean own = v.getParent() != null && v.getParent().getParent() instanceof Kit.Row;   // names of files and projects may be long
+            for (int i = 0; i < l.getLineCount(); i++) {
+                if (l.getEllipsisCount(i) > 0 && !own) bad.append("\n        cut: ").append(name);
+                if (l.getLineWidth(i) > v.getWidth() - v.getPaddingLeft() - v.getPaddingRight() + 2) bad.append("\n        too wide: ").append(name);
+                int end = l.getLineEnd(i);
+                if (i + 1 < l.getLineCount() && end > 0 && end < l.getText().length() && Character.isLetter(l.getText().charAt(end - 1)) && Character.isLetter(l.getText().charAt(end))) bad.append("\n        broken word: ").append(name);
+            }
+            if (l.getHeight() > v.getHeight() - v.getPaddingTop() - v.getPaddingBottom() + 3 && ((android.widget.TextView) v).getMaxLines() > 0) bad.append("\n        lower than its text: ").append(name);
+        });
+        check(bad.length() == 0, where + ": nothing is cut, broken or too small" + bad);
+    }
+
+    /** One of the screenshots that both platforms have under the same name. */
+    private void screen(String name) throws Exception {
+        rest(3600);   // without a message of the step before
+        Bitmap b = getUiAutomation().takeScreenshot().copy(Bitmap.Config.ARGB_8888, false);
+        try (java.io.FileOutputStream f = new java.io.FileOutputStream(new File(out, "screen_" + name + ".jpg"))) {
+            Bitmap.createScaledBitmap(b, b.getWidth() / 2, b.getHeight() / 2, true).compress(Bitmap.CompressFormat.JPEG, 88, f);
+        }
+    }
+
+    private void theme(int i) {
+        ctx.getSharedPreferences("ui", 0).edit().putInt("theme", i).commit();
+        open();
+    }
+
+    private void lines() {
+        ui(() -> {
+            List<Cue> l = Project.clips.get(0).cues;
+            l.add(new Cue(300_000, 2_300_000, "Мы заработали 100 тысяч рублей"));
+            l.add(new Cue(3_300_000, 5_000_000, "Ну вот, это праздник"));
+            e.onClipsChanged();
+        });
+    }
+
+    void t28_main_screen() throws Exception {
+        open();
+        screen("02-main-empty");
+        whole("the empty screen");
+        add("speech.mp4");
+        final TimelineView tl = e.timeline;
+        final View tabs = (View) field(e, "tabs"), badge = (View) field(e.stage, "badge");
+        check(((android.view.ViewGroup) tabs).getChildCount() == 5 && get(badge::isShown), "five tabs, the play button lies on the video");
+        check(find(x -> desc(x).startsWith("Проверка")) == null && find(x -> desc(x).equals("Что показывать на таймлайне")) == null, "no 480p button above and no second gear");
+        check(text(e.controls.format).equals("Авто") && desc(e.controls.format).equals("Формат кадра: Авто") && text(e.controls.time).matches("\\d+:\\d\\d,\\d / \\d+:\\d\\d"), "the row of controls: " + text(e.controls.time));
+        whole("the main screen");
+        // one height for all tabs, so the video does not jump
+        int stage = 0;
+        for (String k : ToolTabs.NAMES) {
+            tapDesc(k);
+            rest(500);
+            int h = e.stage.getHeight();
+            check(stage == 0 || h == stage, "«" + k + "»: the video is " + Math.round(dp(h)) + " dp high, as before");
+            stage = h;
+            check(!get(badge::isShown), "no play button over the video with an open panel");
+            whole("«" + k + "»");
+        }
+        tapDesc("Фильтры");
+        rest(400);
+        check(e.panel == null && get(badge::isShown), "a second tap closes the panel");
+        // layers: pages inside
+        for (String[] p : new String[][]{{"Видео поверх", "overlay"}, {"Текст", "text"}, {"Стикер", "stickers"}}) {
+            tapDesc("Слои");
+            rest(300);
+            tap(tile(p[0]));
+            rest(400);
+            check(p[1].equals(e.panel), p[0] + " opens its page");
+            whole(p[0]);
+            tapDesc("Назад");
+            rest(300);
+            check("layers".equals(e.panel), "the arrow leads back to the layers");
+            tapDesc("Слои");
+            rest(300);
+        }
+        // empty lanes
+        check(e.panel == null, "closed");
+        int[] at = new int[2];
+        ui(() -> tl.getLocationOnScreen(at));
+        LaneLayout lay = (LaneLayout) field(tl, "lay");
+        check(lay.rows[LaneLayout.TITLES] == 0 && lay.rows[LaneLayout.STICKERS] == 0 && lay.rows[LaneLayout.AUDIO] == 1, "one hint for the sound, none for the layers");
+        touch(at[0] + tl.getWidth() * 0.6f, at[1] + lay.top[LaneLayout.AUDIO] + lay.row[LaneLayout.AUDIO] / 2, 0, 0, 1);
+        rest(500);
+        check("sound".equals(e.panel), "the hint of the sound lane opens the sound");
+        tapDesc("Звук");
+        lines();
+        // view of the timeline
+        tapDesc("Вид таймлайна");
+        rest(500);
+        screen("18-timeline-view");
+        whole("view of the timeline");
+        float s0 = tl.trackScale();
+        tap("Крупный");
+        rest(500);
+        check(tl.trackScale() > s0 + 0.2f, "the size changes at once");
+        tap("Обычный");
+        rest(400);
+        tap("Паузы");
+        check(!tl.showPauses && tl.showFillers && !seen("Самая короткая показанная пауза"), "pauses and filler words are two switches");
+        tap("Паузы");
+        check(tl.showPauses && seen("Самая короткая показанная пауза"), "and the slider for the shortest pause is back");
+        tap("Доли музыки");
+        check(!tl.showBeats, "beats are off");
+        tap("Доли музыки");
+        back();
+        // messages
+        int[] v = new int[2];
+        ui(() -> { e.stage.getLocationOnScreen(v); Message.show(e, "Сообщение вверху видео"); });
+        rest(400);
+        View m = wait("the message", x -> "message".equals(x.getTag()));
+        int[] q = new int[2];
+        ui(() -> m.getLocationOnScreen(q));
+        check(q[1] >= v[1] && q[1] + m.getHeight() < v[1] + e.stage.getHeight() / 2 && !m.isClickable(), "a message lies at the top of the video and lets touches through");
+        rest(3400);
+        check(find(x -> "message".equals(x.getTag())) == null, "and goes away by itself");
+    }
+
+    void t29_screens() throws Exception {
+        open();
+        add("speech.mp4", "shaky.mp4");
+        lines();
+        at(1_000_000);
+        screen("01-main");
+        tapDesc("Видео");
+        screen("03-video");
+        tapDesc(Act.MORE.label);
+        screen("04-video-more");
+        back();
+        tapDesc("Субтитры");
+        screen("07-subtitles");
+        tap("Оформление");
+        screen("09-subtitle-style");
+        tap("Текст и время");
+        shell("settings put secure show_ime_with_hard_keyboard 1");
+        tap(fieldIn("cue"));
+        keyboard(true);
+        screen("08-subtitles-typing");
+        tap("Готово");
+        keyboard(false);
+        shell("settings put secure show_ime_with_hard_keyboard 0");
+        tapDesc("Звук");
+        screen("10-sound");
+        pick(EditorActivity.REQ_MUSIC, media("music.m4a"));
+        rest(1500);
+        screen("11-sound-selected");
+        tapDesc("Фильтры");
+        screen("17-filters");
+        tapDesc("Фильтры");
+        rest(400);
+        ui(() -> Message.show(e, "Копия добавлена следом"));
+        rest(400);
+        Bitmap b = getUiAutomation().takeScreenshot().copy(Bitmap.Config.ARGB_8888, false);
+        try (java.io.FileOutputStream f = new java.io.FileOutputStream(new File(out, "screen_22-message.jpg"))) {
+            Bitmap.createScaledBitmap(b, b.getWidth() / 2, b.getHeight() / 2, true).compress(Bitmap.CompressFormat.JPEG, 88, f);
+        }
+        for (Object[] t : new Object[][]{{3, "forest"}, {5, "cream"}}) {
+            ui(() -> e.finish());
+            rest(1000);
+            theme((int) t[0]);
+            Project.clearAll();
+            Project.cleared = false;
+            add("speech.mp4", "shaky.mp4");
+            lines();
+            at(1_000_000);
+            screen("01-main-" + t[1]);
+            tapDesc("Видео");
+            screen("03-video-" + t[1]);
+        }
+        ctx.getSharedPreferences("ui", 0).edit().putInt("theme", 0).commit();
+    }
+
+    /** 360 x 640 and 412 x 915 dp, system font 1.0 and 1.3, gestures and three buttons. */
+    void t30_sizes() throws Exception {
+        try {
+            for (String[] z : new String[][]{{"720x1280", "320", "360x640"}, {"1080x2400", "420", "412x915"}}) for (String font : new String[]{"1.0", "1.3"}) for (String nav : new String[]{"gestural", "threebutton"}) {
+                String name = z[2] + ", font " + font + ", " + nav;
+                if (e != null) ui(() -> e.finish());
+                shell("wm size " + z[0]);
+                shell("wm density " + z[1]);
+                shell("settings put system font_scale " + font);
+                shell("cmd overlay enable-exclusive --category com.android.internal.systemui.navbar." + nav);
+                rest(4000);
+                Project.clearAll();
+                Project.cleared = false;
+                open();
+                whole(name + ", empty");
+                add("speech.mp4");
+                lines();
+                pick(EditorActivity.REQ_MUSIC, media("music.m4a"));
+                rest(1200);
+                ui(() -> { e.addSticker(StickerStore.PACKS[0][0]); e.titlePanel.add(); });
+                rest(600);
+                int fold = ctx.getSharedPreferences("ui", 0).getInt("tlFold", 0);
+                for (String k : new String[]{"overlay", "text", "stickers", "video", "captions", "style", "sound", "layers", "filters", "speed", "zoom", "mask"}) {
+                    ui(() -> e.showPanel(k));
+                    rest(500);
+                    whole(name + ", " + k);
+                    float h = dp(e.stage.getHeight());
+                    check(h >= 149, name + ", " + k + ": the video is " + Math.round(h) + " dp high");
+                    if (k.equals("video") || k.equals("captions") || k.equals("sound")) shot(z[2] + "_" + font + "_" + nav + "_" + k);
+                }
+                check(ctx.getSharedPreferences("ui", 0).getInt("tlFold", 0) == fold, name + ": the folding chosen by the user is the same");
+                ui(() -> e.showPanel("video"));
+                rest(300);
+                tapDesc(Act.MORE.label);
+                rest(500);
+                whole(name + ", other actions");
+                shot(z[2] + "_" + font + "_" + nav + "_more");
+                back();
+                ui(() -> e.timelineView.show());
+                rest(500);
+                whole(name + ", view of the timeline");
+                back();
+                ui(() -> call0("showToolbar"));
+                rest(400);
+                whole(name + ", main");
+                shot(z[2] + "_" + font + "_" + nav + "_main");
+            }
+        } finally {
+            shell("wm size reset");
+            shell("wm density reset");
+            shell("settings put system font_scale 1.0");
+            shell("cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural");
+        }
+    }
+
     void t20_projects() throws Exception {
         open();
         add("speech.mp4");
-        tap((View) field(e, "brand"));
+        tapDesc("Проект:");
         rest(700);
         String first = Drafts.curId(ctx);
         shot("projects");
@@ -1966,7 +2210,7 @@ public class DeviceTest extends Device {
         rest(900);
         check(Project.clips.isEmpty(), "a new project is empty");
         add("green.mp4");
-        tap((View) field(e, "brand"));
+        tapDesc("Проект:");
         rest(900);
         shot("two_projects");
         check(Drafts.list(ctx).size() == 2, "two projects in the list: " + Drafts.list(ctx).size());

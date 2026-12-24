@@ -1,12 +1,12 @@
 package com.example.autosubs;
 
 /**
- * Дорожки под субтитрами: окошки, стикеры, тексты и звук. Считает, где какая строка, и что под пальцем.
+ * Дорожки под субтитрами: видео поверх, стикеры, текст и звук. Считает, где какая строка, и что под пальцем.
  * Свёрнутая группа — одна тонкая строка на всех. Чистая логика — проверяется тестом.
  */
 final class LaneLayout {
     static final int WINDOWS = 0, STICKERS = 1, TITLES = 2, AUDIO = 3, COUNT = 4;
-    static final String[] NAMES = {"Окошки", "Стикеры", "Тексты", "Звук"};
+    static final String[] NAMES = {"Видео поверх", "Стикеры", "Текст", "Музыка и голос"};
     /** Больше строк в группе не показываем: лишние ложатся на последнюю. */
     static final int[] MAX_ROWS = {2, 3, 3, 4};
     private static final float GAP = 3, THIN = 12;
@@ -46,11 +46,4 @@ final class LaneLayout {
     }
 
     static int toggle(int mask, int g) { return mask ^ 1 << g; }
-
-    /** «Свёрнуто: окошки, звук» для настроек таймлайна. */
-    static String describe(int mask) {
-        StringBuilder b = new StringBuilder();
-        for (int g = 0; g < COUNT; g++) if ((mask >> g & 1) != 0) b.append(b.length() == 0 ? "Свёрнуто: " : ", ").append(NAMES[g].toLowerCase(java.util.Locale.ROOT));
-        return b.length() == 0 ? "Все дорожки развёрнуты" : b.toString();
-    }
 }

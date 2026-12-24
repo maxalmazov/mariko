@@ -3,7 +3,6 @@ package com.example.autosubs;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
-import android.widget.Toast;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -110,7 +109,7 @@ final class ZoomPanel implements ZoomView.Host {
     }
 
     // ---------------------------------------------------------------- панель
-    private void note(LinearLayout col, String s) { col.addView(Ui.text(e, s, 12, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 8, 0, 0)); }
+    private void note(LinearLayout col, String s) { col.addView(Ui.text(e, s, Kit.SMALL, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 8, 0, 0)); }
 
     private interface Edit { void on(Clip c); }
 
@@ -135,14 +134,8 @@ final class ZoomPanel implements ZoomView.Host {
     }
 
     View build() {
-        LinearLayout col = new LinearLayout(e), hd = new LinearLayout(e);
+        LinearLayout col = new LinearLayout(e);
         col.setOrientation(LinearLayout.VERTICAL);
-        hd.setGravity(Gravity.CENTER_VERTICAL);
-        View back = Ui.iconButton(e, R.drawable.ic_back, Ui.TEXT, v -> e.showPanel("video"));
-        back.setContentDescription("Назад к видео");
-        hd.addView(back);
-        hd.addView(Ui.text(e, "Приближение", 17, Ui.TEXT, true), new LinearLayout.LayoutParams(0, -2, 1));
-        col.addView(hd);
         built = state();
         Clip c = clip();
         if (c == null) note(col, "Поставьте линию на часть с видео: у фото своё движение.");
@@ -169,7 +162,7 @@ final class ZoomPanel implements ZoomView.Host {
             LinearLayout row = new LinearLayout(e);
             for (final ZoomPoints.Shown s : shown) {
                 String t = Ui.fmtHund(s.local) + " · " + ZoomView.label(s.key.zoom);
-                View chip = Ui.chip(e, t, here != null && here.index == s.index, v -> goTo(c, s.local));
+                View chip = Kit.chip(e, t, here != null && here.index == s.index, v -> goTo(c, s.local));
                 chip.setContentDescription("Точка " + t);
                 row.addView(chip, Ui.lp(e, -2, -2, 0, 0, 6, 0));
             }
@@ -177,19 +170,19 @@ final class ZoomPanel implements ZoomView.Host {
         }
         if (here != null) {
             LinearLayout row = new LinearLayout(e);
-            View less = Ui.chip(e, "−0,1 с", false, v -> shift(here, -100_000)), more = Ui.chip(e, "+0,1 с", false, v -> shift(here, 100_000));
+            View less = Kit.chip(e, "−0,1 с", false, v -> shift(here, -100_000)), more = Kit.chip(e, "+0,1 с", false, v -> shift(here, 100_000));
             less.setContentDescription("Сдвинуть точку раньше");
             more.setContentDescription("Сдвинуть точку позже");
             row.addView(less, Ui.lp(e, -2, -2, 0, 0, 6, 0));
             row.addView(more, Ui.lp(e, -2, -2, 0, 0, 6, 0));
-            row.addView(Ui.actionChip(e, R.drawable.ic_close, "Убрать точку", true, v -> change(k -> ZoomPoints.remove(k, here.index))));
+            row.addView(Kit.danger(e, R.drawable.ic_close, "Убрать точку", v -> change(k -> ZoomPoints.remove(k, here.index))));
             col.addView(row, Ui.lp(e, -1, -2, 0, 8, 0, 0));
             col.addView(Ui.switchRow(e, "Сменить сразу", "Без движения от предыдущей точки", here.key.travelUs == 0,
                     on -> change(k -> ZoomPoints.instant(k, here.index, on))), Ui.lp(e, -1, -2, 0, 8, 0, 0));
         } else if (c.zoomKeys.length > 0)
-            col.addView(Ui.actionChip(e, R.drawable.ic_add, "Точка здесь", false, v -> change(k -> ZoomPoints.set(k, w, local))), Ui.lp(e, -2, -2, 0, 8, 0, 0));
+            col.addView(Kit.secondary(e, R.drawable.ic_add, "Точка здесь", v -> change(k -> ZoomPoints.set(k, w, local))), Ui.lp(e, -2, -2, 0, 8, 0, 0));
         if (c.zoomKeys.length > 0)
-            col.addView(Ui.actionChip(e, R.drawable.ic_delete, "Убрать все точки", true, v -> change(k -> k.zoomKeys = ZoomKey.NONE)), Ui.lp(e, -2, -2, 0, 8, 0, 0));
+            col.addView(Kit.danger(e, R.drawable.ic_delete, "Убрать все точки", v -> change(k -> k.zoomKeys = ZoomKey.NONE)), Ui.lp(e, -2, -2, 0, 8, 0, 0));
     }
 
     private void shift(ZoomPoints.Shown s, long by) {
@@ -216,7 +209,7 @@ final class ZoomPanel implements ZoomView.Host {
     }
 
     private void auto(LinearLayout col) {
-        col.addView(e.section("Автозум"));
+        col.addView(Kit.section(e, "Автозум"));
         note(col, "Показывает одни фразы ближе, другие в обычном размере, по субтитрам и паузам. Если в кадре есть лицо, приближает к нему.");
         String[] s = new String[3];
         int si = 0, pi = 0;
@@ -225,18 +218,18 @@ final class ZoomPanel implements ZoomView.Host {
             if (AutoZoom.STRENGTHS[i] == auto.strength) si = i;
             if (AutoZoom.SPACINGS[i] == auto.spacing) pi = i;
         }
-        e.exportTiles(col, "Сила", s, null, si, k -> set(() -> auto.strength = AutoZoom.STRENGTHS[k]));
-        e.exportTiles(col, "Движение", new String[]{"Плавно", "Сразу"}, null, auto.smooth ? 0 : 1, k -> set(() -> auto.smooth = k == 0));
-        e.exportTiles(col, "Как часто", new String[]{"Часто", "Обычно", "Редко"}, null, pi, k -> set(() -> auto.spacing = AutoZoom.SPACINGS[k]));
-        e.exportTiles(col, "Где", new String[]{"Эта часть", "Всё видео"}, null, whole ? 1 : 0, k -> set(() -> whole = k == 1));
+        Kit.choice(col, "Сила", s, null, si, null, k -> set(() -> auto.strength = AutoZoom.STRENGTHS[k]));
+        Kit.choice(col, "Движение", new String[]{"Плавно", "Сразу"}, null, auto.smooth ? 0 : 1, null, k -> set(() -> auto.smooth = k == 0));
+        Kit.choice(col, "Как часто", new String[]{"Часто", "Обычно", "Редко"}, null, pi, null, k -> set(() -> auto.spacing = AutoZoom.SPACINGS[k]));
+        Kit.choice(col, "Где", new String[]{"Эта часть", "Всё видео"}, null, whole ? 1 : 0, null, k -> set(() -> whole = k == 1));
         List<Clip> parts = scope();
         if (parts.isEmpty()) return;
         if (cues(parts).isEmpty()) {
             note(col, "Для автозума нужны субтитры: по ним видно, где фразы.");
-            col.addView(Ui.primaryButton(e, "Создать субтитры по речи", v -> e.askRecognize()), Ui.lp(e, -1, Ui.dp(e, 46), 0, 10, 0, 0));
+            col.addView(Kit.primary(e, "Создать субтитры по речи", v -> e.askRecognize()), Ui.lp(e, -1, -2, 0, 10, 0, 0));
             return;
         }
-        col.addView(Ui.primaryButton(e, "Сделать автозум", v -> run()), Ui.lp(e, -1, Ui.dp(e, 46), 0, 12, 0, 0));
+        col.addView(Kit.primary(e, "Сделать автозум", v -> run()), Ui.lp(e, -1, -2, 0, 12, 0, 0));
         note(col, "Ваши точки останутся, прежние автоматические заменятся.");
     }
 
@@ -245,7 +238,7 @@ final class ZoomPanel implements ZoomView.Host {
         e.showPanel("zoom");
     }
 
-    private void toast(String s) { Toast.makeText(e.getApplicationContext(), s, Toast.LENGTH_LONG).show(); }
+    private void toast(String s) { Message.show(e, s); }
 
     private void run() {
         final List<Clip> parts = scope(), copies = new ArrayList<>();

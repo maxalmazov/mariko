@@ -7,7 +7,6 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.RippleDrawable;
 import android.text.InputType;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -21,7 +20,6 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import java.util.Locale;
 
@@ -32,7 +30,8 @@ final class Ui {
     static int SURFACE2 = 0xFF21242D;
     static int ACCENT = 0xFFE9449F;
     static int ACCENT2 = 0xFF6A3DFF;
-    static final int ON_ACCENT = 0xFFFFFFFF;
+    /** Текст на акценте и градиенте: белый, если читается, иначе фон темы. */
+    static int ON_ACCENT = 0xFFFFFFFF;
     static int TEXT = 0xFFF4F5F8;
     static int TEXT2 = 0xFF9AA0AD;
     static int DANGER = 0xFFFF6B7A;
@@ -76,6 +75,27 @@ final class Ui {
         int[] t = THEMES[i];
         themeIdx = i;
         BG = t[0]; SURFACE = t[1]; SURFACE2 = t[2]; ACCENT = t[3]; ACCENT2 = t[4]; TEXT = t[5]; TEXT2 = t[6];
+        ON_ACCENT = onAccent(i);
+    }
+
+    static int onAccent(int theme) { return contrast(0xFFFFFFFF, THEMES[theme][3]) >= 3 ? 0xFFFFFFFF : THEMES[theme][0]; }
+
+    static int accent(int theme) { return THEMES[theme][3]; }
+
+    /** Контраст двух цветов по WCAG. */
+    static double contrast(int a, int b) {
+        double x = light(a), y = light(b);
+        return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+    }
+
+    private static double light(int c) {
+        double r = 0;
+        double[] k = {0.0722, 0.7152, 0.2126};
+        for (int i = 0; i < 3; i++) {
+            double v = (c >> 8 * i & 255) / 255.0;
+            r += k[i] * (v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
+        }
+        return r;
     }
 
     static void initFonts(Context c) {
@@ -95,6 +115,10 @@ final class Ui {
     }
 
     static android.graphics.Typeface brandFont() { return fBrand; }
+
+    static android.graphics.Typeface semibold() { return fSemi; }
+
+    static android.graphics.Typeface regular() { return fReg; }
 
     /** Фирменный градиент для главных кнопок и акцентов. */
     static GradientDrawable brandGradient(Context c, float radiusDp) {
@@ -137,10 +161,6 @@ final class Ui {
         return g;
     }
 
-    static Drawable ripple(Context c, int color, float radiusDp) {
-        return new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), round(c, color, radiusDp), round(c, 0xFFFFFFFF, radiusDp));
-    }
-
     static TextView text(Context c, String s, int sp, int color, boolean bold) {
         TextView t = new TextView(c);
         t.setText(s);
@@ -159,176 +179,13 @@ final class Ui {
         return v;
     }
 
-    static ImageView iconButton(Context c, int res, int tint, View.OnClickListener l) {
-        ImageView v = new ImageView(c);
-        v.setImageResource(res);
-        v.setImageTintList(ColorStateList.valueOf(tint));
-        int p = dp(c, 10);
-        v.setPadding(p, p, p, p);
-        TypedValue tv = new TypedValue();
-        c.getTheme().resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, tv, true);
-        v.setBackgroundResource(tv.resourceId);
-        v.setOnClickListener(l);
-        // 48 dp — минимальная зона касания по рекомендациям Android; подпись для TalkBack по значку
-        v.setLayoutParams(new LinearLayout.LayoutParams(dp(c, 48), dp(c, 48)));
-        v.setContentDescription(describeIcon(res));
-        return v;
-    }
-
-    /** Подпись для кнопки-значка без текста (TalkBack). */
-    static String describeIcon(int res) {
-        if (res == R.drawable.ic_undo) return "Отменить";
-        if (res == R.drawable.ic_redo) return "Повторить";
-        if (res == R.drawable.ic_video) return "Проверка: быстрый черновик видео";
-        if (res == R.drawable.ic_settings) return "Настройки";
-        if (res == R.drawable.ic_play) return "Воспроизвести";
-        if (res == R.drawable.ic_pause) return "Пауза";
-        if (res == R.drawable.ic_close) return "Закрыть";
-        if (res == R.drawable.ic_back) return "Назад";
-        if (res == R.drawable.ic_text) return "Переименовать";
-        if (res == R.drawable.ic_delete) return "Удалить";
-        if (res == R.drawable.ic_check) return "Готово";
-        return null;
-    }
-
-    /** Закруглённая «таблетка»: выбранная — акцентная. */
-    static TextView chip(Context c, String label, boolean selected, View.OnClickListener l) {
-        TextView t = text(c, label, 15, selected ? ON_ACCENT : TEXT, selected);
-        t.setGravity(Gravity.CENTER);
-        t.setBackground(ripple(c, selected ? ACCENT : SURFACE2, 40));
-        t.setPadding(dp(c, 18), 0, dp(c, 18), 0);
-        t.setMinHeight(dp(c, 46));
-        t.setSingleLine();
-        t.setOnClickListener(l);
-        return t;
-    }
-
-    static LinearLayout actionChip(Context c, int iconRes, String label, boolean danger, View.OnClickListener l) {
-        LinearLayout r = new LinearLayout(c);
-        r.setOrientation(LinearLayout.HORIZONTAL);
-        r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setBackground(ripple(c, SURFACE2, 40));
-        r.setPadding(dp(c, 16), 0, dp(c, 18), 0);
-        int col = danger ? DANGER : TEXT;
-        ImageView ic = icon(c, iconRes, 20, col);
-        r.addView(ic);
-        TextView t = text(c, label, 15, col, false);
-        t.setSingleLine();
-        r.addView(t, lp(c, -2, -2, 8, 0, 0, 0));
-        r.setMinimumHeight(dp(c, 46));
-        r.setOnClickListener(l);
-        return r;
-    }
-
-    static TextView primaryButton(Context c, String label, View.OnClickListener l) {
-        TextView t = text(c, label, 15, ON_ACCENT, true);
-        t.setGravity(Gravity.CENTER);
-        t.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), brandGradient(c, 40), null));
-        t.setPadding(dp(c, 18), 0, dp(c, 18), 0);
-        t.setMinHeight(dp(c, 52));
-        t.setOnClickListener(l);
-        return t;
-    }
-
-    /** Подпись в одну строку по центру; длинная («Наложение») чуть уменьшается, а не обрезается. */
-    static void fitLabel(TextView t, int minSp, int maxSp) {
-        t.setGravity(Gravity.CENTER);
-        if (android.os.Build.VERSION.SDK_INT >= 26) {
-            t.setMaxLines(1);   // не setSingleLine: с ней строка считается бесконечной и размер не подбирается
-            t.setAutoSizeTextTypeUniformWithConfiguration(minSp, maxSp, 1, TypedValue.COMPLEX_UNIT_SP);
-        } else {
-            t.setSingleLine();
-            t.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        }
-    }
-
-    static LinearLayout toolItem(Context c, int iconRes, String label, View.OnClickListener l) {
-        LinearLayout v = new LinearLayout(c);
-        v.setOrientation(LinearLayout.VERTICAL);
-        v.setGravity(Gravity.CENTER);
-        v.setPadding(0, dp(c, 10), 0, dp(c, 10));
-        TypedValue tv = new TypedValue();
-        c.getTheme().resolveAttribute(android.R.attr.selectableItemBackground, tv, true);
-        v.setBackgroundResource(tv.resourceId);
-        ImageView ic = icon(c, iconRes, 28, TEXT);
-        v.addView(ic);
-        TextView lb = text(c, label, 12, TEXT2, false);
-        fitLabel(lb, 9, 12);
-        v.addView(lb, lp(c, -1, -2, 0, 3, 0, 0));
-        v.setOnClickListener(l);
-        return v;
-    }
-
-    /**
-     * Вкладка инструмента в шапке панели. Активная видна не только цветом: плашка, жирная подпись
-     * и полоска снизу; TalkBack слышит «выбрано».
-     */
-    static LinearLayout toolTab(Context c, int iconRes, String label, boolean active, View.OnClickListener l) {
-        LinearLayout v = new LinearLayout(c);
-        v.setOrientation(LinearLayout.VERTICAL);
-        v.setGravity(Gravity.CENTER_HORIZONTAL);
-        v.setPadding(0, dp(c, 6), 0, 0);
-        v.setMinimumHeight(dp(c, 52));
-        LinearLayout pill = new LinearLayout(c);
-        pill.setOrientation(LinearLayout.VERTICAL);
-        pill.setGravity(Gravity.CENTER);
-        pill.setPadding(dp(c, 4), dp(c, 4), dp(c, 4), dp(c, 3));
-        if (active) pill.setBackground(round(c, SURFACE2, 12));
-        pill.addView(icon(c, iconRes, 20, active ? ACCENT : TEXT2));
-        TextView t = text(c, label, 10, active ? TEXT : TEXT2, active);
-        fitLabel(t, 7, 10);
-        pill.addView(t, lp(c, -1, -2, 0, 1, 0, 0));
-        v.addView(pill, new LinearLayout.LayoutParams(-1, -2));
-        View bar = new View(c);
-        bar.setBackground(round(c, active ? ACCENT : 0x00000000, 2));
-        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(dp(c, 18), dp(c, 3));
-        bp.gravity = Gravity.CENTER_HORIZONTAL;
-        bp.topMargin = dp(c, 3);
-        v.addView(bar, bp);
-        v.setSelected(active);
-        v.setContentDescription(label + (active ? ", выбрано" : ""));
-        v.setOnClickListener(l);
-        return v;
-    }
-
     static View slider(Context c, String title, int min, int max, int val, String suffix, IntCb cb) {
         return slider(c, title, min, max, val, suffix, null, null, cb);
     }
 
     /** То же, но сообщает о начале и конце каждого движения — чтобы одно движение было одним шагом отмены. */
     static View slider(Context c, String title, int min, int max, int val, String suffix, Runnable onStart, Runnable onStop, IntCb cb) {
-        LinearLayout l = new LinearLayout(c);
-        l.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout head = new LinearLayout(c);
-        TextView t = text(c, title, 13, TEXT2, false);
-        final TextView v = text(c, val + suffix, 13, TEXT, true);
-        head.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
-        head.addView(v);
-        SeekBar sb = new SeekBar(c);
-        sb.setContentDescription(title);
-        sb.setPadding(dp(c, 12), dp(c, 12), dp(c, 12), dp(c, 12));
-        sb.setMax(max - min);
-        sb.setProgress(val - min);
-        sb.setProgressTintList(ColorStateList.valueOf(ACCENT));
-        sb.setThumbTintList(ColorStateList.valueOf(ACCENT));
-        sb.setProgressBackgroundTintList(ColorStateList.valueOf(0x44FFFFFF));
-        sb.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override public void onProgressChanged(SeekBar s, int p, boolean user) {
-                v.setText((min + p) + suffix);
-                if (!user) return;
-                // клавиатура и TalkBack меняют значение без касания: каждый такой шаг — отдельное движение
-                boolean single = !touching;
-                if (single && onStart != null) onStart.run();
-                cb.on(min + p);
-                if (single && onStop != null) onStop.run();
-            }
-            private boolean touching;
-            @Override public void onStartTrackingTouch(SeekBar s) { touching = true; if (onStart != null) onStart.run(); }
-            @Override public void onStopTrackingTouch(SeekBar s) { touching = false; if (onStop != null) onStop.run(); }
-        });
-        l.addView(head);
-        l.addView(sb, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        return l;
+        return sliderFmt(c, title, min, max, val, v -> v + suffix, onStart, onStop, cb);
     }
 
     interface Fmt { String f(int v); }
@@ -352,7 +209,7 @@ final class Ui {
         sb.setMax(Math.max(1, max - min));
         sb.setProgress(Math.max(0, Math.min(max - min, val - min)));
         sb.setProgressTintList(ColorStateList.valueOf(ACCENT));
-        sb.setThumbTintList(ColorStateList.valueOf(ACCENT));
+        sb.setThumbTintList(ColorStateList.valueOf(0xFFFFFFFF));
         sb.setProgressBackgroundTintList(ColorStateList.valueOf(0x44FFFFFF));
         sb.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar s, int p, boolean user) {
@@ -372,45 +229,32 @@ final class Ui {
         return l;
     }
 
-    /** Сегментный переключатель на всю ширину: крупные равные части, выбранная — акцентная. sel = -1 — ничего не выбрано. */
-    static LinearLayout segmented(Context c, String[] names, int sel, IntCb cb) {
-        LinearLayout row = new LinearLayout(c);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setBackground(round(c, SURFACE2, 16));
-        row.setPadding(dp(c, 3), dp(c, 3), dp(c, 3), dp(c, 3));
-        for (int i = 0; i < names.length; i++) {
-            final int k = i;
-            boolean on = i == sel;
-            TextView t = text(c, names[i], 14, on ? ON_ACCENT : TEXT, on);
-            t.setGravity(Gravity.CENTER);
-            t.setSingleLine();
-            t.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            t.setBackground(on ? round(c, ACCENT, 13) : null);
-            t.setOnClickListener(v -> cb.on(k));
-            row.addView(t, new LinearLayout.LayoutParams(0, dp(c, 42), 1));
-        }
-        return row;
-    }
-
     interface BoolCb { void on(boolean v); }
+
+    static android.widget.Switch toggle(Context c) {
+        android.widget.Switch sw = new android.widget.Switch(c);
+        sw.setThumbTintList(ColorStateList.valueOf(0xFFFFFFFF));
+        sw.setTrackTintList(new ColorStateList(new int[][]{{android.R.attr.state_checked}, {}}, new int[]{ACCENT, 0x55FFFFFF}));
+        return sw;
+    }
 
     /** Строка-переключатель: заголовок, пояснение и крупный выключатель справа. */
     static LinearLayout switchRow(Context c, String title, String sub, boolean on, BoolCb cb) {
         LinearLayout row = new LinearLayout(c);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setBackground(ripple(c, SURFACE2, 16));
-        row.setPadding(dp(c, 16), dp(c, 10), dp(c, 12), dp(c, 10));
+        row.setBackground(round(c, SURFACE2, Kit.CARD));
+        row.setMinimumHeight(dp(c, 56));
+        row.setPadding(dp(c, Kit.SIDE), dp(c, 8), dp(c, 10), dp(c, 8));
         LinearLayout tx = new LinearLayout(c);
         tx.setOrientation(LinearLayout.VERTICAL);
         tx.addView(text(c, title, 15, TEXT, true));
-        if (sub != null) tx.addView(text(c, sub, 12, TEXT2, false), lp(c, -2, -2, 0, 2, 0, 0));
+        if (sub != null) tx.addView(text(c, sub, Kit.SMALL, TEXT2, false), lp(c, -2, -2, 0, 2, 0, 0));
         row.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
-        android.widget.Switch sw = new android.widget.Switch(c);
+        android.widget.Switch sw = toggle(c);
         sw.setChecked(on);
-        sw.setThumbTintList(ColorStateList.valueOf(0xFFFFFFFF));
-        sw.setTrackTintList(new ColorStateList(new int[][]{{android.R.attr.state_checked}, {}}, new int[]{ACCENT, 0x55FFFFFF}));
         sw.setOnCheckedChangeListener((b, v) -> cb.on(v));
         row.addView(sw);
+        sw.setContentDescription(title);
         row.setOnClickListener(v -> sw.toggle());
         return row;
     }
@@ -442,10 +286,14 @@ final class Ui {
 
     /** Контейнер с переносом: элементы идут слева направо и переходят на новую строку. */
     static final class Flow extends ViewGroup {
-        private final int gap;
-        Flow(Context c) {
+        private final int gap, line;
+        Flow(Context c) { this(c, 8); }
+
+        /** Между элементами gap; у капсул есть своё поле сверху и снизу, поэтому строки стоят плотнее. */
+        Flow(Context c, int gap) {
             super(c);
-            gap = dp(c, 8);
+            this.gap = dp(c, gap);
+            line = dp(c, gap == 0 ? 0 : 2);
         }
 
         @Override protected LayoutParams generateDefaultLayoutParams() { return new MarginLayoutParams(-2, -2); }
@@ -463,12 +311,12 @@ final class Ui {
                 measureChildWithMargins(v, MeasureSpec.makeMeasureSpec(maxW, MeasureSpec.AT_MOST), 0, MeasureSpec.UNSPECIFIED, 0);
                 int w = v.getMeasuredWidth() + lp.leftMargin + lp.rightMargin;
                 int h = v.getMeasuredHeight() + lp.topMargin + lp.bottomMargin;
-                if (x > 0 && x + w > maxW) {
-                    y += rowH + gap;
+                if (x > 0 && x + gap + w > maxW) {
+                    y += rowH + line;
                     x = 0;
                     rowH = 0;
                 }
-                x += w;
+                x += (x > 0 ? gap : 0) + w;
                 used = Math.max(used, x);
                 rowH = Math.max(rowH, h);
             }
@@ -484,11 +332,12 @@ final class Ui {
                 MarginLayoutParams lp = (MarginLayoutParams) v.getLayoutParams();
                 int w = v.getMeasuredWidth() + lp.leftMargin + lp.rightMargin;
                 int h = v.getMeasuredHeight() + lp.topMargin + lp.bottomMargin;
-                if (x > 0 && x + w > maxW) {
-                    y += rowH + gap;
+                if (x > 0 && x + gap + w > maxW) {
+                    y += rowH + line;
                     x = 0;
                     rowH = 0;
                 }
+                if (x > 0) x += gap;
                 v.layout(x + lp.leftMargin, y + lp.topMargin, x + lp.leftMargin + v.getMeasuredWidth(), y + lp.topMargin + v.getMeasuredHeight());
                 x += w;
                 rowH = Math.max(rowH, h);
@@ -509,7 +358,7 @@ final class Ui {
     static View noneSwatch(Context c, boolean sel, Runnable onClick) {
         View sw = new View(c) {
             @Override protected void onDraw(android.graphics.Canvas cv) {
-                float w = getWidth(), h = getHeight(), r = Math.min(w, h) / 2f - 2f;
+                float w = getWidth(), h = getHeight(), r = Math.min(w, h) / 2f - dp(c, 6);
                 android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
                 p.setStyle(android.graphics.Paint.Style.STROKE);
                 p.setStrokeWidth(dp(c, sel ? 3 : 1));
@@ -531,7 +380,7 @@ final class Ui {
         LinearLayout row = new LinearLayout(c);
         row.setGravity(Gravity.CENTER_VERTICAL);
         if (withNone) {
-            row.addView(noneSwatch(c, selected == 0, none), lp(c, dp(c, 38), dp(c, 38), 4, 4, 4, 4));
+            row.addView(noneSwatch(c, selected == 0, none), lp(c, dp(c, 48), dp(c, 48), 0, 0, 0, 0));
         }
         for (final int col : PALETTE) {
             View sw = new View(c);
@@ -540,21 +389,29 @@ final class Ui {
             g.setColor(col);
             boolean sel = (col & 0xFFFFFF) == (selected & 0xFFFFFF);
             g.setStroke(dp(c, sel ? 3 : 1), sel ? ACCENT : 0x66FFFFFF);
-            sw.setBackground(g);
+            sw.setBackground(new android.graphics.drawable.InsetDrawable(g, dp(c, 5)));
+            sw.setContentDescription("Цвет " + String.format(Locale.ROOT, "#%06X", col & 0xFFFFFF) + (sel ? ", выбран" : ""));
             sw.setOnClickListener(v -> cb.on(col));
-            row.addView(sw, lp(c, dp(c, 38), dp(c, 38), 4, 4, 4, 4));
+            row.addView(sw, lp(c, dp(c, 48), dp(c, 48), 0, 0, 0, 0));
         }
         FrameLayout plus = new FrameLayout(c);
         GradientDrawable g = new GradientDrawable();
         g.setShape(GradientDrawable.OVAL);
         g.setColor(SURFACE2);
-        plus.setBackground(g);
+        plus.setBackground(new android.graphics.drawable.InsetDrawable(g, dp(c, 5)));
+        plus.setContentDescription("Свой цвет");
         ImageView ic = icon(c, R.drawable.ic_add, 18, TEXT);
         FrameLayout.LayoutParams ip = new FrameLayout.LayoutParams(dp(c, 18), dp(c, 18), Gravity.CENTER);
         plus.addView(ic, ip);
         plus.setOnClickListener(v -> pickColor(c, selected, cb));
-        row.addView(plus, lp(c, dp(c, 34), dp(c, 34), 4, 4, 8, 4));
-        return hscroll(c, row);
+        row.addView(plus, lp(c, dp(c, 48), dp(c, 48), 0, 0, 0, 0));
+        Flow f = new Flow(c, 0);
+        while (row.getChildCount() > 0) {
+            View v = row.getChildAt(0);
+            row.removeViewAt(0);
+            f.addView(v, new ViewGroup.MarginLayoutParams(dp(c, 48), dp(c, 48)));
+        }
+        return f;
     }
 
     /** Что открыть заново, когда закроется окно, вызванное из шторки. */
@@ -587,6 +444,7 @@ final class Ui {
         android.app.Dialog d = new android.app.Dialog(c, android.R.style.Theme_DeviceDefault_NoActionBar);
         d.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(BG));
         d.getWindow().setWindowAnimations(0);
+        Message.window(d);
         return d;
     }
 
@@ -606,87 +464,15 @@ final class Ui {
                     for (int w : which) {
                         android.widget.Button b = d.getButton(w);
                         if (b != null) {
-                            b.setTextColor(ACCENT);
-                            b.setAllCaps(false);
-                            b.setTextSize(15);
-                            b.setMinHeight(dp(c, 48));
+                            Kit.link(b);
                         }
                     }
                 } catch (Throwable ignored) { }
+                Message.window(d);
                 d.show();
                 return d;
             }
         };
-    }
-
-    /** Нижняя шторка со списком действий: иконка-плитка, название, подпись. */
-    /** Плитка: значок или крупный символ сверху, подпись снизу. Выбранная подсвечена. */
-    /** Компактная плитка для диалогов: строка названия и мелкая подпись, тонкая рамка у выбранной. */
-    static LinearLayout miniTile(Context c, String title, String sub, boolean sel, View.OnClickListener l) {
-        LinearLayout t = new LinearLayout(c);
-        t.setOrientation(LinearLayout.VERTICAL);
-        t.setGravity(Gravity.CENTER);
-        t.setMinimumHeight(dp(c, sub == null ? 38 : 46));
-        GradientDrawable g = new GradientDrawable();
-        g.setCornerRadius(dp(c, 12));
-        g.setColor(sel ? (ACCENT & 0x00FFFFFF) | 0x26000000 : SURFACE2);
-        g.setStroke(dp(c, sel ? 1.5f : 1f), sel ? ACCENT : 0x14FFFFFF);
-        t.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22FFFFFF), g, null));
-        t.setPadding(dp(c, 4), dp(c, 5), dp(c, 4), dp(c, 5));
-        TextView tt = text(c, title, 14, sel ? ACCENT : TEXT, true);
-        tt.setGravity(Gravity.CENTER);
-        tt.setSingleLine();
-        t.addView(tt);
-        if (sub != null) {
-            TextView st = text(c, sub, 10, TEXT2, false);
-            st.setGravity(Gravity.CENTER);
-            st.setSingleLine();
-            st.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            t.addView(st);
-        }
-        t.setOnClickListener(l);
-        return t;
-    }
-
-    static LinearLayout tile(Context c, int iconRes, String glyph, String label, boolean sel, View.OnClickListener l) {
-        LinearLayout t = new LinearLayout(c);
-        t.setOrientation(LinearLayout.VERTICAL);
-        t.setGravity(Gravity.CENTER);
-        t.setMinimumHeight(dp(c, 64));
-        GradientDrawable g = new GradientDrawable();
-        g.setCornerRadius(dp(c, 14));
-        g.setColor(sel ? (ACCENT & 0x00FFFFFF) | 0x33000000 : SURFACE2);
-        if (sel) g.setStroke(dp(c, 2), ACCENT);
-        t.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), g, null));
-        t.setPadding(dp(c, 4), dp(c, 8), dp(c, 4), dp(c, 8));
-        if (iconRes != 0) t.addView(icon(c, iconRes, 22, sel ? ACCENT : TEXT));
-        else if (glyph != null) {
-            TextView gt = text(c, glyph, 22, sel ? ACCENT : TEXT, false);
-            gt.setGravity(Gravity.CENTER);
-            t.addView(gt);
-        }
-        TextView lb = text(c, label, 12, sel ? TEXT : TEXT2, sel);
-        lb.setGravity(Gravity.CENTER);
-        lb.setSingleLine();
-        lb.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        t.addView(lb, lp(c, -2, -2, 0, 3, 0, 0));
-        t.setOnClickListener(l);
-        return t;
-    }
-
-    /** Сетка плиток одинаковой ширины в cols колонок. */
-    static LinearLayout grid(Context c, int cols, java.util.List<View> items) {
-        LinearLayout g = new LinearLayout(c);
-        g.setOrientation(LinearLayout.VERTICAL);
-        for (int i = 0; i < items.size(); i += cols) {
-            LinearLayout r = new LinearLayout(c);
-            for (int j = 0; j < cols; j++) {
-                View v = i + j < items.size() ? items.get(i + j) : new View(c);
-                r.addView(v, lp(c, 0, -2, j == 0 ? 0 : 6, 0, 0, 0, 1f));
-            }
-            g.addView(r, lp(c, -1, -2, 0, i == 0 ? 0 : 6, 0, 0));
-        }
-        return g;
     }
 
     static android.app.Dialog sheet(Context c, String title, int[] icons, String[] names, String[] subs, boolean[] danger, int selected, IntCb cb) {
@@ -700,25 +486,11 @@ final class Ui {
             for (int i = 0; i < names.length; i++) {
                 final int k = i;
                 boolean dg = danger != null && danger[i];
-                LinearLayout row = new LinearLayout(c);
-                row.setGravity(Gravity.CENTER_VERTICAL);
-                row.setMinimumHeight(dp(c, 60));
-                row.setBackground(ripple(c, i == selected ? SURFACE2 : 0x00000000, 16));
-                row.setPadding(dp(c, 8), dp(c, 6), dp(c, 12), dp(c, 6));
-                if (icons != null && icons[i] != 0) {
-                    FrameLayout tile = new FrameLayout(c);
-                    tile.setBackground(round(c, dg ? 0x33E5484D : SURFACE2, 14));
-                    tile.addView(icon(c, icons[i], 22, dg ? DANGER : ACCENT), new FrameLayout.LayoutParams(dp(c, 22), dp(c, 22), Gravity.CENTER));
-                    row.addView(tile, lp(c, dp(c, 44), dp(c, 44), 0, 0, 14, 0));
-                }
-                LinearLayout tx = new LinearLayout(c);
-                tx.setOrientation(LinearLayout.VERTICAL);
-                tx.addView(text(c, names[i], 16, dg ? DANGER : TEXT, false));
-                if (subs != null && subs[i] != null && !subs[i].isEmpty())
-                    tx.addView(text(c, subs[i], 12, TEXT2, false), lp(c, -2, -2, 0, 2, 0, 0));
-                row.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
-                if (i == selected) row.addView(icon(c, R.drawable.ic_check, 22, ACCENT));
-                row.setOnClickListener(v -> {
+                String sub = subs == null || subs[i] == null || subs[i].isEmpty() ? null : subs[i];
+                int icon = icons == null ? 0 : icons[i];
+                Kit.Row row = dg ? Kit.dangerRow(c, icon, names[i], sub) : Kit.row(c, icon, names[i], sub, i == selected);
+                if (i == selected) row.end(Kit.tick(c));
+                row.tap(v -> {
                     close.run();
                     if (returns) {
                         pendingReopen = again;
@@ -726,7 +498,7 @@ final class Ui {
                         if (pendingReopen == again) pendingReopen = null;
                     } else cb.on(k);
                 });
-                list.addView(row, lp(c, -1, -2, 0, 2, 0, 2));
+                list.addView(row, lp(c, -1, -2, 0, 4, 0, 4));
             }
         });
     }
@@ -780,12 +552,8 @@ final class Ui {
             }
         };
         root.setOrientation(LinearLayout.VERTICAL);
-        float r = dp(c, 24);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(SURFACE);
-        bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
-        root.setBackground(bg);
-        root.setPadding(dp(c, 12), dp(c, 8), dp(c, 12), dp(c, 16));
+        root.setBackground(Kit.sheet(c));
+        root.setPadding(dp(c, Kit.SIDE), dp(c, 8), dp(c, Kit.SIDE), dp(c, 16));
         View grab = new View(c);
         grab.setBackground(round(c, TEXT2, 3));
         LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(dp(c, 40), dp(c, 5));
@@ -799,7 +567,7 @@ final class Ui {
                 if (activeSheet == null || !activeSheet.isShowing()) parent.run();
             });
         });
-        if (title != null) root.addView(text(c, title, 18, TEXT, true), lp(c, -2, -2, 10, 0, 10, 8));
+        if (title != null) root.addView(text(c, title, Kit.TITLE, TEXT, true), lp(c, -2, -2, 2, 0, 2, 8));
         ScrollView sv = new ScrollView(c);
         LinearLayout list = new LinearLayout(c);
         list.setOrientation(LinearLayout.VERTICAL);
@@ -816,22 +584,17 @@ final class Ui {
         w.setLayout(-1, -2);
         w.setGravity(Gravity.BOTTOM);
         w.setWindowAnimations(android.R.style.Animation_InputMethod);
+        Message.window(dlg);
         dlg.show();
         return dlg;
     }
 
     static void pickColor(Context c, int initial, IntCb cb) {
-        final EditText hex = new EditText(c);
+        final EditText hex = Kit.field(c, "#RRGGBB");
         hex.setSingleLine();
         hex.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         hex.setText(String.format(Locale.ROOT, "#%06X", initial & 0xFFFFFF));
-        hex.setTextColor(TEXT);
-        LinearLayout box = new LinearLayout(c);
-        box.setOrientation(LinearLayout.VERTICAL);
-        int p = dp(c, 20);
-        box.setPadding(p, p / 2, p, 0);
-        box.addView(text(c, "Код цвета в формате #RRGGBB", 13, TEXT2, false));
-        box.addView(hex);
+        LinearLayout box = Kit.inWindow(c, text(c, "Код цвета в формате #RRGGBB", Kit.SMALL, TEXT2, false), hex);
         TypingMode.lift(dialog(c).setTitle("Свой цвет").setView(box)
                 .setPositiveButton("Применить", (d, w) -> {
                     try {
@@ -839,7 +602,7 @@ final class Ui {
                         if (!s.startsWith("#")) s = "#" + s;
                         cb.on(Color.parseColor(s) | 0xFF000000);
                     } catch (Exception e) {
-                        Toast.makeText(c, "Неверный код цвета", Toast.LENGTH_SHORT).show();
+                        Message.show(c, "Неверный код цвета");
                     }
                 })
                 .setNegativeButton("Отмена", null).show());
@@ -849,6 +612,9 @@ final class Ui {
         long s = Math.max(0, us) / 1000000;
         return String.format(Locale.ROOT, "%d:%02d", s / 60, s % 60);
     }
+
+    /** Время с десятыми долями: 0:03,2. */
+    static String fmtTenth(long us) { return fmtPrecise(us).replace('.', ','); }
 
     /** Время с сотыми долями: 0:03,27. */
     static String fmtHund(long us) {

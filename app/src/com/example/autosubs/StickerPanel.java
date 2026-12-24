@@ -6,7 +6,6 @@ import android.view.View;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -46,7 +45,7 @@ final class StickerPanel implements ActionBar.Host {
             library(col);
             return col;
         }
-        col.addView(Ui.segmented(e, new String[]{"Настройка", "Библиотека"}, library ? 1 : 0, k -> {
+        col.addView(Kit.choice(e, null, new String[]{"Настройка", "Библиотека"}, library ? 1 : 0, k -> {
             library = k == 1;
             e.showPanel("stickers");
         }));
@@ -60,16 +59,16 @@ final class StickerPanel implements ActionBar.Host {
         pv.setScaleType(ImageView.ScaleType.FIT_CENTER);
         head.addView(pv, Ui.lp(e, Ui.dp(e, 44), Ui.dp(e, 44), 0, 0, 12, 0));
         String kind = st.key.startsWith("a:") ? "Анимированный стикер" : st.key.startsWith("g:") ? "GIF" : st.key.startsWith("t:") ? "Надпись" : st.key.startsWith("e:") ? "Смайлик" : st.key.startsWith("v:") ? "Стикер" : "Своя картинка";
-        head.addView(Ui.text(e, kind + "\nНа видео с " + Ui.fmtHund(st.startUs) + " до " + Ui.fmtHund(st.endUs), 13, Ui.TEXT2, false), new LinearLayout.LayoutParams(0, -2, 1));
+        head.addView(Ui.text(e, kind + "\nНа видео с " + Ui.fmtHund(st.startUs) + " до " + Ui.fmtHund(st.endUs), Kit.SMALL, Ui.TEXT2, false), new LinearLayout.LayoutParams(0, -2, 1));
         col.addView(head, Ui.lp(e, -1, -2, 0, 10, 0, 0));
         col.addView(ActionBar.build(e, Actions.Kind.STICKER, this), Ui.lp(e, -1, -2, 0, 8, 0, 0));
-        col.addView(e.section(section.label));
+        col.addView(Kit.section(e, section.label));
         if (section == Act.MOTION) {
             motion(col, st);
             return col;
         }
         if (!st.key.startsWith("g:") && !st.key.startsWith("a:")) animation(col, st, "Анимация стикера", "stickers");
-        else col.addView(Ui.text(e, st.key.startsWith("a:") ? "Анимация встроена и идёт по кругу, пока стикер виден." : "GIF играет по кругу, пока стикер виден.", 12, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 4, 0, 0));
+        else col.addView(Ui.text(e, st.key.startsWith("a:") ? "Анимация встроена и идёт по кругу, пока стикер виден." : "GIF играет по кругу, пока стикер виден.", Kit.SMALL, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 4, 0, 0));
         sizeAndAlpha(col, st, 4);
         return col;
     }
@@ -109,7 +108,7 @@ final class StickerPanel implements ActionBar.Host {
     // ---------------------------------------------------------------- общее для стикеров, окошек и текста
     void endHere(Sticker st, String of) {
         if (e.posUs <= st.startUs + 200000) {
-            Toast.makeText(e, "Поставьте линию правее начала " + of, Toast.LENGTH_SHORT).show();
+            Message.show(e, "Поставьте линию правее начала " + of);
             return;
         }
         Project.push();
@@ -152,7 +151,7 @@ final class StickerPanel implements ActionBar.Host {
         LinearLayout tabs = new LinearLayout(e);
         for (int i = 0; i <= packs; i++) {
             final int k = i;
-            tabs.addView(Ui.chip(e, i < packs ? StickerStore.PACK_NAMES[i] : "Мои / GIF", i == pack, v -> {
+            tabs.addView(Kit.chip(e, i < packs ? StickerStore.PACK_NAMES[i] : "Мои / GIF", i == pack, v -> {
                 pack = k;
                 e.showPanel("stickers");
             }), Ui.lp(e, -2, -2, 0, 0, 6, 0));
@@ -167,11 +166,7 @@ final class StickerPanel implements ActionBar.Host {
                 grid.addView(stickerCell(key), Ui.lp(e, wdt, sz, 0, 8, 6, 0));
             }
         } else {
-            TextView add = Ui.text(e, "+", 28, Ui.TEXT, true);
-            add.setGravity(Gravity.CENTER);
-            add.setBackground(Ui.round(e, Ui.ACCENT, 14));
-            add.setTextColor(Ui.ON_ACCENT);
-            add.setOnClickListener(v -> {
+            View add = Kit.tile(e, R.drawable.ic_add, "Добавить", v -> {
                 Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*");
                 e.startActivityForResult(i, EditorActivity.REQ_STICKER);
             });
@@ -180,18 +175,17 @@ final class StickerPanel implements ActionBar.Host {
         }
         col.addView(Ui.hscroll(e, grid));
         if (pack == packs) {
-            col.addView(Ui.text(e, "Нажмите «+»: можно добавить свою картинку (PNG, WebP, JPG) или анимированный GIF из галереи или файлов — они сохранятся в приложении и будут работать без интернета.", 12, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 8, 0, 0));
+            col.addView(Ui.text(e, "Нажмите «+»: можно добавить свою картинку (PNG, WebP, JPG) или анимированный GIF из галереи или файлов — они сохранятся в приложении и будут работать без интернета.", Kit.SMALL, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 8, 0, 0));
         }
-        col.addView(Ui.text(e, "Коснитесь стикера, чтобы поставить его в кадр. После этого откроется «Настройка».", 12, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 10, 0, 0));
+        col.addView(Ui.text(e, "Коснитесь стикера, чтобы поставить его в кадр. После этого откроется «Настройка».", Kit.SMALL, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 10, 0, 0));
     }
 
     private View stickerCell(final String key) {
         ImageView iv = liveImage(key);
         iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
         iv.setPadding(Ui.dp(e, 3), Ui.dp(e, 3), Ui.dp(e, 3), Ui.dp(e, 3));
-        iv.setBackground(Ui.round(e, Ui.SURFACE2, 14));
         iv.setOnClickListener(v -> e.addSticker(key));
-        return iv;
+        return Kit.states(Kit.thumb(iv, false));
     }
 
     /** Картинка стикера; анимированные («a:») крутятся прямо в списке. */
@@ -229,9 +223,9 @@ final class StickerPanel implements ActionBar.Host {
         long tl = e.posUs - st.startUs;
         boolean inside = e.posUs >= st.startUs && e.posUs < st.endUs;
         List<View> kf = new ArrayList<>();
-        kf.add(e.bigAction(R.drawable.ic_add, st.hasKeyNear(tl) ? "Обновить ключ" : "Ключ здесь", false, v -> {
+        kf.add(Kit.tile(e, R.drawable.ic_add, st.hasKeyNear(tl) ? "Обновить ключ" : "Ключ здесь", v -> {
             if (!inside) {
-                Toast.makeText(e, "Поставьте линию на время, когда виден стикер", Toast.LENGTH_SHORT).show();
+                Message.show(e, "Поставьте линию на время, когда виден стикер");
                 return;
             }
             Project.push();
@@ -239,33 +233,33 @@ final class StickerPanel implements ActionBar.Host {
             st.setKey(tl);
             e.afterStickerEdit();
         }));
-        if (st.hasKeyNear(tl)) kf.add(e.bigAction(R.drawable.ic_close, "Убрать ключ", true, v -> {
+        if (st.hasKeyNear(tl)) kf.add(Kit.dangerTile(e, R.drawable.ic_close, "Убрать ключ", v -> {
             Project.push();
             st.removeKeyNear(tl);
             e.afterStickerEdit();
         }));
-        if (!st.keys.isEmpty()) kf.add(e.bigAction(R.drawable.ic_delete, "Убрать движение", true, v -> {
+        if (!st.keys.isEmpty()) kf.add(Kit.dangerTile(e, R.drawable.ic_delete, "Убрать движение", v -> {
             Project.push();
             st.keys.clear();
             e.afterStickerEdit();
         }));
-        col.addView(e.tiles(kf.toArray(new View[0])));
+        col.addView(Kit.tiles(e, kf));
         col.addView(Ui.text(e, st.keys.isEmpty()
                 ? "Поставьте ключ в одном месте, перейдите дальше по времени, подвиньте стикер — появится второй ключ, а между ними он поедет сам."
-                : "Ключей: " + st.keys.size() + ". Двигайте, масштабируйте или меняйте прозрачность в любой момент — ключ создастся сам.", 11, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 4, 0, 0));
+                : "Ключей: " + st.keys.size() + ". Двигайте, масштабируйте или меняйте прозрачность в любой момент — ключ создастся сам.", Kit.CAPTION, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 4, 0, 0));
         String[] mn = {"Влёт слева", "Влёт справа", "Всплыть", "Приблизить", "Мигнуть"};
         int[] mi = {R.drawable.ic_forward, R.drawable.ic_back, R.drawable.ic_up, R.drawable.ic_add, R.drawable.ic_sticker};
-        col.addView(Ui.text(e, "Готовые движения", 12, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 10, 0, 6));
+        col.addView(Ui.text(e, "Готовые движения", Kit.SMALL, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 10, 0, 6));
         List<View> mp = new ArrayList<>();
         for (int i = 0; i < mn.length; i++) {
             final int k = i;
-            mp.add(Ui.tile(e, mi[i], null, mn[i], false, v -> {
+            mp.add(Kit.tile(e, mi[i], mn[i], v -> {
                 Project.push();
                 motionPreset(st, k);
                 e.afterStickerEdit();
             }));
         }
-        col.addView(Ui.grid(e, 3, mp));
+        col.addView(Kit.tiles(e, mp));
     }
 
     /** Готовые движения: ставят два-три ключа от начала стикера. */
@@ -298,19 +292,6 @@ final class StickerPanel implements ActionBar.Host {
 
     /** Строка-кнопка с иконкой, названием и текущим значением. */
     View settingRow(int icon, String title, String sub, View.OnClickListener l) {
-        LinearLayout row = new LinearLayout(e);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(Ui.dp(e, 60));
-        row.setBackground(Ui.ripple(e, Ui.SURFACE2, 16));
-        row.setPadding(Ui.dp(e, 14), Ui.dp(e, 8), Ui.dp(e, 14), Ui.dp(e, 8));
-        row.addView(Ui.icon(e, icon, 24, Ui.ACCENT), Ui.lp(e, Ui.dp(e, 24), Ui.dp(e, 24), 0, 0, 14, 0));
-        LinearLayout tx = new LinearLayout(e);
-        tx.setOrientation(LinearLayout.VERTICAL);
-        tx.addView(Ui.text(e, title, 15, Ui.TEXT, true));
-        tx.addView(Ui.text(e, sub, 12, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 2, 0, 0));
-        row.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
-        row.addView(Ui.icon(e, R.drawable.ic_forward, 20, Ui.TEXT2));
-        row.setOnClickListener(l);
-        return row;
+        return Kit.openRow(e, icon, title, sub, l);
     }
 }

@@ -34,8 +34,8 @@ final class CurveView extends View {
         dash.setStyle(Paint.Style.STROKE);
         dash.setStrokeWidth(dp);
         dash.setPathEffect(new DashPathEffect(new float[]{4 * dp, 4 * dp}, 0));
-        p.setTextSize(11 * dp);
-        setBackground(Ui.round(c, Ui.SURFACE2, 16));
+        p.setTextSize(Kit.CAPTION * dp);
+        Kit.plate(this);
         describe();
     }
 

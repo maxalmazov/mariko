@@ -102,14 +102,12 @@ final class WorkDialog {
         card.setOrientation(LinearLayout.VERTICAL);
         card.setGravity(Gravity.CENTER_HORIZONTAL);
         int p = Ui.dp(a, 24);
-        card.setPadding(p, Ui.dp(a, 26), p, Ui.dp(a, 18));
-        GradientDrawable bg = Ui.round(a, Ui.SURFACE, 28);
-        bg.setStroke(Ui.dp(a, 1), Ui.SURFACE2);
-        card.setBackground(bg);
+        Kit.window(card);
+        card.setPadding(p, p, p, Ui.dp(a, 18));
 
         FrameLayout badgeBox = new FrameLayout(a);
-        badgeBox.setBackground(Ui.brandGradient(a, 36));
-        ImageView ic = Ui.icon(a, iconRes, 30, 0xFFFFFFFF);
+        Kit.badge(badgeBox);
+        ImageView ic = Ui.icon(a, iconRes, 30, Ui.ON_ACCENT);
         badgeBox.addView(ic, new FrameLayout.LayoutParams(Ui.dp(a, 30), Ui.dp(a, 30), Gravity.CENTER));
         card.addView(badgeBox, Ui.lp(a, Ui.dp(a, 72), Ui.dp(a, 72), 0, 0, 0, 14));
         pulse = ObjectAnimator.ofPropertyValuesHolder(badgeBox,
@@ -120,18 +118,18 @@ final class WorkDialog {
         pulse.setRepeatMode(ValueAnimator.REVERSE);
         pulse.start();
 
-        TextView t = Ui.text(a, title, 19, Ui.TEXT, true);
+        TextView t = Ui.text(a, title, Kit.TITLE, Ui.TEXT, true);
         t.setGravity(Gravity.CENTER);
         card.addView(t);
 
-        badge = Ui.text(a, "", 11, Ui.ACCENT, true);
+        badge = Ui.text(a, "", Kit.CAPTION, Ui.ACCENT, true);
         badge.setGravity(Gravity.CENTER);
         badge.setPadding(Ui.dp(a, 10), Ui.dp(a, 3), Ui.dp(a, 10), Ui.dp(a, 3));
-        badge.setBackground(Ui.round(a, 0x33E9449F, 12));
+        Kit.mark(badge, (Ui.ACCENT & 0x00FFFFFF) | 0x33000000);
         badge.setVisibility(View.GONE);
         card.addView(badge, Ui.lp(a, -2, -2, 0, 8, 0, 0));
 
-        pct = Ui.text(a, "", 34, Ui.TEXT, true);
+        pct = Ui.text(a, "", Kit.DIGITS, Ui.TEXT, true);
         pct.setTypeface(Ui.brandFont());
         pct.setGravity(Gravity.CENTER);
         card.addView(pct, Ui.lp(a, -1, -2, 0, 12, 0, 6));
@@ -139,27 +137,23 @@ final class WorkDialog {
         bar = new Bar(a);
         card.addView(bar, Ui.lp(a, -1, Ui.dp(a, 10), 0, 0, 0, 12));
 
-        stage = Ui.text(a, "Подготовка…", 14, Ui.TEXT, false);
+        stage = Ui.text(a, "Подготовка…", Kit.BODY, Ui.TEXT, false);
         // TalkBack зачитывает смену этапа без перехода фокуса
         stage.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         stage.setGravity(Gravity.CENTER);
         card.addView(stage, Ui.lp(a, -1, -2, 0, 0, 0, 4));
 
-        eta = Ui.text(a, " ", 12, Ui.TEXT2, false);
+        eta = Ui.text(a, " ", Kit.SMALL, Ui.TEXT2, false);
         eta.setGravity(Gravity.CENTER);
         card.addView(eta, Ui.lp(a, -1, -2, 0, 0, 0, 18));
 
-        TextView cancel = Ui.text(a, "Отмена", 14, Ui.TEXT, true);
-        cancel.setGravity(Gravity.CENTER);
-        GradientDrawable st = Ui.round(a, 0x00000000, 22);
-        st.setStroke(Ui.dp(a, 1), Ui.TEXT2);
-        cancel.setBackground(st);
+        final LinearLayout cancel = Kit.secondary(a, 0, "Отмена", null);
         cancel.setOnClickListener(v -> {
-            cancel.setText("Останавливаю…");
+            ((TextView) cancel.getChildAt(0)).setText("Останавливаю…");
             cancel.setEnabled(false);
             if (onCancel != null) onCancel.run();
         });
-        card.addView(cancel, Ui.lp(a, -1, Ui.dp(a, 44), 0, 0, 0, 0));
+        card.addView(cancel, Ui.lp(a, -1, -2, 0, 0, 0, 0));
 
         dlg.setContentView(card);
         Window w = dlg.getWindow();

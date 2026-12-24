@@ -1,13 +1,11 @@
 package com.example.autosubs;
 
 import android.app.Activity;
-import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -45,13 +43,26 @@ final class ExportSheet {
         box.setPadding(pad, pad / 2, pad, 0);
     }
 
-    static void show(Activity a, Choice c, Sizes sizes, long durUs, boolean hasCues, Done done) {
+    static void show(Activity a, Choice c, Sizes sizes, long durUs, boolean hasCues, Runnable check, Done done) {
         ExportSheet s = new ExportSheet(a, c, sizes, durUs, hasCues);
         s.keepCodecHonest();
         s.draw();
         ScrollView sv = new ScrollView(a);
-        sv.addView(s.box);
-        Ui.dialog(a).setTitle("Сохранить видео").setView(sv)
+        LinearLayout page = new LinearLayout(a);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.addView(s.box);
+        final android.app.Dialog[] win = {null};
+        int p = Ui.dp(a, 20);
+        LinearLayout more = new LinearLayout(a);
+        more.setOrientation(LinearLayout.VERTICAL);
+        more.setPadding(p, 0, p, p / 2);
+        more.addView(Kit.secondary(a, R.drawable.ic_video, "Быстрая проверка в 480p", v -> {
+            win[0].dismiss();
+            check.run();
+        }), new LinearLayout.LayoutParams(-1, -2));
+        page.addView(more);
+        sv.addView(page);
+        win[0] = Ui.dialog(a).setTitle("Сохранить видео").setView(sv)
                 .setPositiveButton("Сохранить", (d, w) -> done.on(c))
                 .setNegativeButton("Отмена", null).show();
     }
@@ -104,7 +115,7 @@ final class ExportSheet {
         final boolean can = hevcOk();
         tiles("Кодек", new String[]{"H.264", "HEVC"}, new String[]{"откроется везде", can ? "файл меньше на треть" : "недоступен"}, p.hevc ? 1 : 0,
                 new boolean[]{false, !can}, k -> {
-                    if (k == 1 && !can) toast("Телефон не умеет кодировать HEVC в таком размере и с такой частотой кадров. Попробуйте качество ниже.");
+                    if (k == 1 && !can) toast("HEVC в таком размере телефон не кодирует. Выберите качество ниже");
                     else change(() -> p.hevc = k == 1);
                 });
         if (!codecNote.isEmpty()) note(codecNote);
@@ -113,7 +124,7 @@ final class ExportSheet {
 
         final boolean track = Convert.available();
         tiles("Субтитры", TimedText.MODE_NAMES, new String[]{"", "в картинке", "в плеере", "сразу два"}, c.subMode, new boolean[]{false, false, !track, !track}, k -> {
-            if (TimedText.tracks(k) && !track) toast("Отдельная дорожка субтитров работает только на 64-битных телефонах.");
+            if (TimedText.tracks(k) && !track) toast("Дорожка субтитров работает только на 64-битных телефонах");
             else change(() -> c.subMode = k);
         });
         if (!track) note("Отдельная дорожка доступна только на 64-битных телефонах.");
@@ -131,7 +142,7 @@ final class ExportSheet {
         TextView sum = Ui.text(a, "Итог: " + wh[0] + "×" + wh[1] + ", " + p.fps + " к/с, " + (p.hevc ? "HEVC" : "H.264") + ", " + Ui.fmtClock(durUs)
                 + ", файл " + sizeText(ExportPlan.bytes(wh[0], wh[1], p.fps, p.level, p.hevc, durUs)) + " (примерно)"
                 + (p.quality >= 1440 ? "\nЭто тяжело для телефона: дольше и больше файл." : "")
-                + (ok(p.hevc, wh[0], wh[1], p.fps) ? "" : "\nТелефон не обещает такой размер: если не получится, выберите качество ниже."), 13, Ui.TEXT, false);
+                + (ok(p.hevc, wh[0], wh[1], p.fps) ? "" : "\nТелефон не обещает такой размер: если не получится, выберите качество ниже."), Kit.SMALL, Ui.TEXT, false);
         box.addView(sum, Ui.lp(a, -1, -2, 0, 12, 0, 8));
     }
 
@@ -139,47 +150,23 @@ final class ExportSheet {
     private View preset(final int i, boolean on) {
         ExportPlan.Preset ps = ExportPlan.PRESETS[i];
         final ExportPlan r = ExportPlan.of(ps, this::size, this::ok);
-        LinearLayout row = new LinearLayout(a);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(Ui.dp(a, 56));
-        row.setPadding(Ui.dp(a, 14), Ui.dp(a, 8), Ui.dp(a, 12), Ui.dp(a, 8));
-        GradientDrawable g = new GradientDrawable();
-        g.setCornerRadius(Ui.dp(a, 16));
-        g.setColor(on ? (Ui.ACCENT & 0x00FFFFFF) | 0x33000000 : Ui.SURFACE2);
-        if (on) g.setStroke(Ui.dp(a, 2), Ui.ACCENT);
-        row.setBackground(g);
-        LinearLayout tx = new LinearLayout(a);
-        tx.setOrientation(LinearLayout.VERTICAL);
-        tx.addView(Ui.text(a, ps.name, 15, Ui.TEXT, true));
         String what = ExportPlan.QUALITY_NAMES[index(ExportPlan.QUALITY, r.quality)] + ", " + r.fps + " к/с, " + (r.hevc ? "HEVC" : "H.264")
                 + (i == 0 ? ": откроется везде" : i == 1 ? ": лучшая картинка" : ": небольшой файл")
                 + (r.lowered ? ". " + ExportPlan.QUALITY_NAMES[index(ExportPlan.QUALITY, ps.quality)] + " этот телефон не кодирует" : "");
-        tx.addView(Ui.text(a, what, 12, Ui.TEXT2, false), Ui.lp(a, -2, -2, 0, 2, 0, 0));
-        row.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
-        if (on) row.addView(Ui.icon(a, R.drawable.ic_check, 22, Ui.ACCENT));
+        Kit.Row row = Kit.row(a, 0, ps.name, what, on);
+        if (on) row.end(Kit.tick(a));
         row.setContentDescription(ps.name + ", " + what + (on ? ", выбрано" : ""));
-        row.setOnClickListener(v -> change(() -> c.plan = new ExportPlan(r.quality, r.fps, r.level, r.hevc)));
-        return row;
+        return row.tap(v -> change(() -> c.plan = new ExportPlan(r.quality, r.fps, r.level, r.hevc)));
     }
 
-    private void title(String t) { box.addView(Ui.text(a, t, 12, Ui.TEXT2, false), Ui.lp(a, -2, -2, 0, 10, 0, 6)); }
+    private void title(String t) { box.addView(Ui.text(a, t, Kit.SMALL, Ui.TEXT2, false), Ui.lp(a, -2, -2, 0, 10, 0, 6)); }
 
-    private void note(String t) { box.addView(Ui.text(a, t, 11, Ui.TEXT2, false), Ui.lp(a, -1, -2, 0, 6, 0, 0)); }
+    private void note(String t) { box.addView(Ui.text(a, t, Kit.CAPTION, Ui.TEXT2, false), Ui.lp(a, -1, -2, 0, 6, 0, 0)); }
 
-    private void toast(String t) { Toast.makeText(a, t, Toast.LENGTH_LONG).show(); }
+    private void toast(String t) { Message.show(a, t); }
 
     private void tiles(String t, String[] names, String[] subs, int sel, boolean[] off, Ui.IntCb cb) {
-        title(t);
-        LinearLayout row = new LinearLayout(a);
-        for (int i = 0; i < names.length; i++) {
-            final int k = i;
-            boolean no = off != null && off[i];
-            LinearLayout m = Ui.miniTile(a, names[i], subs == null ? null : subs[i], i == sel, v -> cb.on(k));
-            if (no) m.setAlpha(0.4f);
-            m.setContentDescription(t + ": " + names[i] + (i == sel ? ", выбрано" : "") + (no ? ", недоступно" : ""));
-            row.addView(m, Ui.lp(a, 0, -1, i == 0 ? 0 : 6, 0, 0, 0, 1f));
-        }
-        box.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        Kit.choice(box, t, names, subs, sel, off, cb);
     }
 
     /** Ближайшее значение из списка. */

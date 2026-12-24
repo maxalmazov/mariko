@@ -37,10 +37,10 @@ final class LookPanel {
         col.setOrientation(LinearLayout.VERTICAL);
         final Clip c = e.clipAt(e.posUs);
         if (c == null) {
-            col.addView(Ui.text(e, "Сначала добавьте видео.", 14, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 6, 0, 8));
+            col.addView(Ui.text(e, "Сначала добавьте видео.", Kit.BODY, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 6, 0, 8));
             return col;
         }
-        col.addView(Ui.segmented(e, new String[]{"Цвет", "Стилизация", "Коррекция"}, tab, k -> { tab = k; e.showPanel("filters"); }));
+        col.addView(Kit.choice(e, null, new String[]{"Цвет", "Стилизация", "Коррекция"}, tab, k -> { tab = k; e.showPanel("filters"); }));
         if (Project.clips.size() > 1) {
             col.addView(Ui.switchRow(e, "Для всех частей", tab == 2 ? "Коррекция применяется ко всему видео" : "Фильтр применяется ко всему видео", all,
                     v -> { all = v; e.showPanel("filters"); }), Ui.lp(e, -1, -2, 0, 8, 0, 0));
@@ -64,7 +64,7 @@ final class LookPanel {
             }), Ui.lp(e, -1, -2, 0, 6, 0, 0));
         }
         if (tab == 1) {
-            col.addView(Ui.text(e, "Стили рисует сам телефон (не нейросеть): без интернета, но на слабых телефонах экспорт медленнее.", 11, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 6, 0, 0));
+            col.addView(Ui.text(e, "Стили рисует сам телефон (не нейросеть): без интернета, но на слабых телефонах экспорт медленнее.", Kit.CAPTION, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 6, 0, 0));
         }
         return col;
     }
@@ -92,16 +92,16 @@ final class LookPanel {
     // ---------------------------------------------------------------- окошки
     void windowFilters(LinearLayout col, final AudioItem a) {
         final int tw = Ui.dp(e, 64);
-        col.addView(Ui.text(e, "Цвет", 12, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 4, 0, 6));
+        col.addView(Ui.text(e, "Цвет", Kit.SMALL, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 4, 0, 6));
         List<View> t1 = new ArrayList<>(), t2 = new ArrayList<>();
         for (int i = 0; i < Filters.COLOR_NAMES.length; i++) {
             final int id = i;
             t1.add(cell(a.thumb, id, null, a.filter == id, tw, v -> setWindowFilter(a, id)));
         }
-        col.addView(Ui.grid(e, 4, t1));
-        col.addView(Ui.text(e, "Стилизация", 12, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 12, 0, 6));
+        col.addView(Kit.tiles(e, t1));
+        col.addView(Ui.text(e, "Стилизация", Kit.SMALL, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 12, 0, 6));
         for (final int id : Filters.STYLIZED_IDS) t2.add(cell(null, id, Filters.STYLE_ICONS[id - Filters.STYLE_BASE], a.filter == id, tw, v -> setWindowFilter(a, id)));
-        col.addView(Ui.grid(e, 4, t2));
+        col.addView(Kit.tiles(e, t2));
         if (a.filter != 0) {
             col.addView(e.projectSlider("Сила фильтра", 0, 100, "%", () -> a.filterPct, v -> {
                 a.filterPct = v;
@@ -110,7 +110,7 @@ final class LookPanel {
         }
         if (Filters.isStyle(a.filter)) {
             col.addView(Ui.text(e, OverlayFrames.stylesShown() ? "В просмотре стилизация окошка примерная и обновляется несколько раз в секунду. В готовом видео — точная и плавная."
-                    : "Этот телефон не успевает показать стилизацию окошка в просмотре. В готовом видео она будет.", 11, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 4, 0, 0));
+                    : "Этот телефон не успевает показать стилизацию окошка в просмотре. В готовом видео она будет.", Kit.CAPTION, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 4, 0, 0));
         }
     }
 
@@ -137,7 +137,7 @@ final class LookPanel {
                 e.lookChanged();
             }), Ui.lp(e, -1, -2, 0, i == 0 ? 8 : 2, 0, 0));
         }
-        col.addView(Ui.actionChip(e, R.drawable.ic_undo, "Сбросить коррекцию", false, v -> {
+        col.addView(Kit.secondary(e, R.drawable.ic_undo, "Сбросить коррекцию", v -> {
             Project.beginGesture();
             Project.gestureStep();
             for (int k = 0; k < Tone.SIZE; k++) put.set(k, 0);
@@ -145,7 +145,7 @@ final class LookPanel {
             e.lookChanged();
             e.showPanel(panel);
         }), Ui.lp(e, -2, -2, 0, 8, 0, 0));
-        col.addView(Ui.text(e, "Применяется после фильтра, одинаково в просмотре и в готовом видео.", 11, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 6, 0, 0));
+        col.addView(Ui.text(e, "Применяется после фильтра, одинаково в просмотре и в готовом видео.", Kit.CAPTION, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 6, 0, 0));
     }
 
     // ---------------------------------------------------------------- плитка
@@ -158,11 +158,7 @@ final class LookPanel {
         cell.setContentDescription("Фильтр «" + Filters.name(id) + "»" + (sel ? ", выбран" : ""));
         View thumb;
         if (emoji != null) {
-            TextView t = new TextView(e);
-            t.setText(emoji);
-            t.setTextSize(26);
-            t.setGravity(Gravity.CENTER);
-            thumb = t;
+            thumb = Kit.emoji(e, emoji, 0, null);
         } else {
             ImageView iv = new ImageView(e);
             iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -174,14 +170,14 @@ final class LookPanel {
                 new Canvas(out).drawBitmap(frame, new Rect(x, y, x + s, y + s), new Rect(0, 0, 96, 96), p);
                 iv.setImageBitmap(out);
             }
-            int b = sel ? 4 : 0;
+            int b = Ui.dp(e, sel ? 3 : 0);
             iv.setPadding(b, b, b, b);
-            iv.setClipToOutline(true);
             thumb = iv;
         }
-        thumb.setBackground(Ui.round(e, sel ? Ui.ACCENT : Ui.SURFACE2, 14));
+        Kit.thumb(thumb, sel);
+        Kit.states(cell);
         cell.addView(thumb, new LinearLayout.LayoutParams(tw, tw));
-        TextView lab = Ui.text(e, Filters.name(id), 11, sel ? Ui.TEXT : Ui.TEXT2, sel);
+        TextView lab = Ui.text(e, Filters.name(id), Kit.CAPTION, sel ? Ui.TEXT : Ui.TEXT2, sel);
         lab.setSingleLine(true);
         lab.setGravity(Gravity.CENTER);
         cell.addView(lab, Ui.lp(e, -2, -2, 0, 3, 0, 0));

@@ -12,7 +12,6 @@ import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import java.io.File;
 import java.util.concurrent.ExecutorService;
@@ -43,14 +42,14 @@ public class SettingsActivity extends Activity {
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
         top.setPadding(Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 14), Ui.dp(this, 4));
-        top.addView(Ui.iconButton(this, R.drawable.ic_back, Ui.TEXT, v -> onBackPressed()));
-        titleView = Ui.text(this, "Настройки", 20, Ui.TEXT, true);
+        top.addView(Kit.icon(this, R.drawable.ic_back, Ui.TEXT, "Назад", v -> onBackPressed()));
+        titleView = Ui.text(this, "Настройки", Kit.TITLE, Ui.TEXT, true);
         top.addView(titleView, Ui.lp(this, -2, -2, 4, 0, 0, 0));
         root.addView(top, new LinearLayout.LayoutParams(-1, Ui.dp(this, 56)));
         ScrollView sv = new ScrollView(this);
         page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
-        page.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 16), Ui.dp(this, 32));
+        page.setPadding(Ui.dp(this, Kit.SIDE), 0, Ui.dp(this, Kit.SIDE), Ui.dp(this, 32));
         sv.addView(page);
         root.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
         setContentView(root);
@@ -72,12 +71,8 @@ public class SettingsActivity extends Activity {
     private boolean advOpen = false;
 
     private LinearLayout card(String title) {
-        TextView h = Ui.text(this, title.toUpperCase(), 12, Ui.ACCENT, true);
-        page.addView(h, Ui.lp(this, -2, -2, 4, 22, 0, 8));
-        LinearLayout c = new LinearLayout(this);
-        c.setOrientation(LinearLayout.VERTICAL);
-        c.setBackground(Ui.round(this, Ui.SURFACE, 22));
-        c.setPadding(Ui.dp(this, 14), Ui.dp(this, 10), Ui.dp(this, 14), Ui.dp(this, 12));
+        page.addView(Kit.section(this, title), Ui.lp(this, -2, -2, 0, 8, 0, 0));
+        LinearLayout c = Kit.card(this, Ui.SURFACE);
         page.addView(c, new LinearLayout.LayoutParams(-1, -2));
         return c;
     }
@@ -89,45 +84,17 @@ public class SettingsActivity extends Activity {
         }), Ui.lp(this, -1, -2, 0, 4, 0, 4));
     }
 
-    /** Значок в скруглённой плитке слева от строки. */
-    private View iconTile(int icon, boolean danger) {
-        android.widget.FrameLayout t = new android.widget.FrameLayout(this);
-        t.setBackground(Ui.round(this, danger ? 0x33E5484D : Ui.SURFACE2, 14));
-        t.addView(Ui.icon(this, icon, 22, danger ? Ui.DANGER : Ui.ACCENT),
-                new android.widget.FrameLayout.LayoutParams(Ui.dp(this, 22), Ui.dp(this, 22), Gravity.CENTER));
-        return t;
-    }
-
     /** Строка-действие: значок, название, подпись. Как пункты в шторках редактора. */
     private void actionRow(LinearLayout c, int icon, String title, String sub, boolean danger, View.OnClickListener l) {
-        LinearLayout row = new LinearLayout(this);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(Ui.dp(this, 60));
-        row.setBackground(Ui.ripple(this, Ui.SURFACE2, 16));
-        row.setPadding(Ui.dp(this, 10), Ui.dp(this, 8), Ui.dp(this, 12), Ui.dp(this, 8));
-        row.addView(iconTile(icon, danger), Ui.lp(this, Ui.dp(this, 44), Ui.dp(this, 44), 0, 0, 12, 0));
-        LinearLayout tx = new LinearLayout(this);
-        tx.setOrientation(LinearLayout.VERTICAL);
-        tx.addView(Ui.text(this, title, 15, danger ? Ui.DANGER : Ui.TEXT, true));
-        if (sub != null) tx.addView(Ui.text(this, sub, 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 2, 0, 0));
-        row.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
-        row.addView(Ui.icon(this, R.drawable.ic_forward, 18, Ui.TEXT2));
-        row.setOnClickListener(l);
-        c.addView(row, Ui.lp(this, -1, -2, 0, 6, 0, 0));
+        c.addView(danger ? Kit.dangerRow(this, icon, title, sub).tap(l) : Kit.openRow(this, icon, title, sub, l), Ui.lp(this, -1, -2, 0, 6, 0, 0));
     }
 
-    /** Выбор одного варианта плитками: крупная надпись или значок и подпись. */
-    private void choiceRow(LinearLayout c, String title, String[] glyphs, String[] labels, int[] icons, int selected, Ui.IntCb cb) {
-        c.addView(Ui.text(this, title, 14, Ui.TEXT, true), Ui.lp(this, -2, -2, 0, 10, 0, 6));
-        java.util.List<View> ts = new java.util.ArrayList<>();
-        for (int i = 0; i < labels.length; i++) {
-            final int k = i;
-            ts.add(Ui.tile(this, icons == null ? 0 : icons[i], glyphs == null ? null : glyphs[i], labels[i], i == selected, v -> {
-                cb.on(k);
-                render();
-            }));
-        }
-        c.addView(Ui.grid(this, labels.length <= 4 ? labels.length : 3, ts));
+    /** Выбор одного варианта; пояснение — к выбранному. */
+    private void choiceRow(LinearLayout c, String title, String[] names, String[] subs, int selected, Ui.IntCb cb) {
+        Kit.choice(c, title, names, subs, selected, null, k -> {
+            cb.on(k);
+            render();
+        });
     }
 
     private static int keepSection = 0;
@@ -165,20 +132,7 @@ public class SettingsActivity extends Activity {
     }
 
     private void menuRow(int sec, String title, String sub) {
-        LinearLayout row = new LinearLayout(this);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setBackground(Ui.ripple(this, Ui.SURFACE, 18));
-        row.setPadding(Ui.dp(this, 10), Ui.dp(this, 10), Ui.dp(this, 12), Ui.dp(this, 10));
-        row.setMinimumHeight(Ui.dp(this, 64));
-        row.addView(iconTile(sectionIcon(sec), false), Ui.lp(this, Ui.dp(this, 44), Ui.dp(this, 44), 0, 0, 12, 0));
-        LinearLayout tx = new LinearLayout(this);
-        tx.setOrientation(LinearLayout.VERTICAL);
-        tx.addView(Ui.text(this, title, 16, Ui.TEXT, true));
-        if (sub != null) tx.addView(Ui.text(this, sub, 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 2, 0, 0));
-        row.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
-        row.addView(Ui.icon(this, R.drawable.ic_forward, 18, Ui.TEXT2));
-        row.setOnClickListener(v -> open(sec));
-        page.addView(row, Ui.lp(this, -1, -2, 0, 8, 0, 0));
+        page.addView(Kit.openRow(this, sectionIcon(sec), title, sub, v -> open(sec)), Ui.lp(this, -1, -2, 0, 8, 0, 0));
     }
 
     private void renderMenu() {
@@ -208,16 +162,15 @@ public class SettingsActivity extends Activity {
         if (section == 1) {
         // ---- Главное: что сейчас распознаёт и что с этим делать
         LinearLayout hero = card("Главное");
-        hero.setBackground(Ui.round(this, Ui.SURFACE, 22));
         String state = giga && inst ? "Точное распознавание включено"
                 : giga ? "Выбрана точная модель, но она не скачана"
                 : "Включено быстрое распознавание (Vosk)";
-        hero.addView(Ui.text(this, state, 17, Ui.TEXT, true));
+        hero.addView(Ui.text(this, state, Kit.PANEL, Ui.TEXT, true));
         hero.addView(Ui.text(this, giga && inst
                 ? "GigaAM, " + mb(ModelStore.installedBytes(this)) + ". Работает без интернета, ставит запятые и точки."
                 : giga ? "Пока она не скачана, речь распознаёт Vosk. Скачать нужно один раз (≈225 МБ), дальше интернет не нужен."
-                : "Быстрее, но менее точно и без знаков препинания.", 13, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 4, 0, 10));
-        if (!SpeechEngine.diag(this).isEmpty()) hero.addView(Ui.text(this, "Последнее распознавание: " + SpeechEngine.diag(this), 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 0, 0, 10));
+                : "Быстрее, но менее точно и без знаков препинания.", Kit.SMALL, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 4, 0, 10));
+        if (!SpeechEngine.diag(this).isEmpty()) hero.addView(Ui.text(this, "Последнее распознавание: " + SpeechEngine.diag(this), Kit.SMALL, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 0, 0, 10));
         if (!inst) {
             actionRow(hero, R.drawable.ic_download, "Скачать точную модель", "Около 225 МБ, один раз", false, v -> confirmDownload());
             actionRow(hero, R.drawable.ic_add, "У меня уже есть файлы", "Отметьте сразу три: model.int8.onnx, tokens.txt, silero_vad.onnx", false, v -> {
@@ -229,8 +182,7 @@ public class SettingsActivity extends Activity {
 
         // ---- Распознавание
         LinearLayout c1 = card("Распознавание речи");
-        choiceRow(c1, "Движок", null, new String[]{"GigaAM — точнее", "Vosk — быстрее"},
-                new int[]{R.drawable.ic_mic, R.drawable.ic_speed}, giga ? 0 : 1, k -> SpeechEngine.setGiga(this, k == 0));
+        choiceRow(c1, "Движок", new String[]{"GigaAM — точнее", "Vosk — быстрее"}, null, giga ? 0 : 1, k -> SpeechEngine.setGiga(this, k == 0));
         toggleRow(c1, "Сразу распознавать речь", "После добавления видео субтитры создаются сами", prefs.autoRecognize, v -> {
             prefs.autoRecognize = v == 1;
             prefs.save(this);
@@ -241,13 +193,13 @@ public class SettingsActivity extends Activity {
         }), Ui.lp(this, -1, -2, 0, 8, 0, 0));
         c1.addView(Ui.sliderFmt(this, "Сдвиг подсветки слов", -500, 500, SpeechEngine.hlShiftMs(this),
                 v -> (v > 0 ? "+" : "") + v + " мс", v -> SpeechEngine.setHlShiftMs(this, v)), Ui.lp(this, -1, -2, 0, 8, 0, 0));
-        c1.addView(Ui.text(this, "Если слово загорается раньше голоса, увеличьте. Действует на новые распознавания; у готовых субтитров сдвиг есть во вкладке «Субтитры».", 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 0, 0, 2));
+        c1.addView(Ui.text(this, "Если слово загорается раньше голоса, увеличьте. Действует на новые распознавания; у готовых субтитров сдвиг есть во вкладке «Субтитры».", Kit.SMALL, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 0, 0, 2));
 
         }
         if (section == 2) {
         LinearLayout adv = card("Модели и диагностика");
         {
-            adv.addView(Ui.text(this, "Точная модель (GigaAM)", 14, Ui.TEXT, true), Ui.lp(this, -2, -2, 0, 8, 0, 6));
+            adv.addView(Ui.text(this, "Точная модель (GigaAM)", Kit.BODY, Ui.TEXT, true), Ui.lp(this, -2, -2, 0, 8, 0, 6));
             if (!inst) actionRow(adv, R.drawable.ic_download, "Скачать", "Около 225 МБ, докачивается при обрыве", false, v -> confirmDownload());
             actionRow(adv, R.drawable.ic_add, "Выбрать файлы", "model.int8.onnx, tokens.txt, silero_vad.onnx", false, v -> {
                 Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
@@ -261,19 +213,19 @@ public class SettingsActivity extends Activity {
                                 ModelStore.delete(this);
                                 render();
                             }).setNegativeButton("Отмена", null).show());
-            adv.addView(Ui.text(this, "Запасная модель (Vosk)", 14, Ui.TEXT, true), Ui.lp(this, -2, -2, 0, 16, 0, 2));
-            adv.addView(Ui.text(this, "Сейчас: " + SpeechEngine.modelTitle(this) + ". Для другого языка добавьте модель Vosk (ZIP).", 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 0, 0, 6));
+            adv.addView(Ui.text(this, "Запасная модель (Vosk)", Kit.BODY, Ui.TEXT, true), Ui.lp(this, -2, -2, 0, 16, 0, 2));
+            adv.addView(Ui.text(this, "Сейчас: " + SpeechEngine.modelTitle(this) + ". Для другого языка добавьте модель Vosk (ZIP).", Kit.SMALL, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 0, 0, 6));
             actionRow(adv, R.drawable.ic_folder, "Добавить модель (ZIP)", "Модель Vosk для другого языка", false, v -> {
                 Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
                 startActivityForResult(i, REQ_MODEL);
             });
             actionRow(adv, R.drawable.ic_undo, "Встроенная русская", "Вернуть модель из приложения", false, v -> {
                 SpeechEngine.useBuiltin(this);
-                Toast.makeText(this, "Включена встроенная модель", Toast.LENGTH_SHORT).show();
+                Message.show(this, "Включена встроенная модель");
                 render();
             });
-            adv.addView(Ui.text(this, "Диагностика", 14, Ui.TEXT, true), Ui.lp(this, -2, -2, 0, 16, 0, 2));
-            adv.addView(Ui.text(this, SpeechEngine.diag(this).isEmpty() ? "Появится после первого распознавания." : SpeechEngine.diag(this), 12, Ui.TEXT2, false));
+            adv.addView(Ui.text(this, "Диагностика", Kit.BODY, Ui.TEXT, true), Ui.lp(this, -2, -2, 0, 16, 0, 2));
+            adv.addView(Ui.text(this, SpeechEngine.diag(this).isEmpty() ? "Появится после первого распознавания." : SpeechEngine.diag(this), Kit.SMALL, Ui.TEXT2, false));
         }
 
         }
@@ -281,24 +233,21 @@ public class SettingsActivity extends Activity {
         if (section == 3) {
         LinearLayout c2 = card("Экспорт видео");
         final int[] QV = {720, 1080, 1440, 2160};
-        choiceRow(c2, "Качество", new String[]{"720p", "1080p", "2K", "4K"}, new String[]{"HD", "Full HD", "QHD", "Ultra HD"}, null,
+        choiceRow(c2, "Качество", new String[]{"720p", "1080p", "2K", "4K"}, new String[]{"HD", "Full HD", "QHD", "Ultra HD"},
                 prefs.quality >= 2160 ? 3 : prefs.quality >= 1440 ? 2 : prefs.quality == 720 ? 0 : 1, v -> {
             prefs.quality = QV[v];
             prefs.save(this);
         });
-        choiceRow(c2, "Кадров в секунду", new String[]{"24", "30", "60"}, new String[]{"как в кино", "обычно", "плавно"}, null,
+        choiceRow(c2, "Кадров в секунду", new String[]{"24", "30", "60"}, new String[]{"как в кино", "обычно", "плавно"},
                 prefs.fps >= 60 ? 2 : prefs.fps <= 24 ? 0 : 1, v -> {
             prefs.fps = v == 0 ? 24 : v == 1 ? 30 : 60;
             prefs.save(this);
         });
-        int[] aIc = new int[ASPECT_NAMES.length];
-        java.util.Arrays.fill(aIc, R.drawable.ic_crop);
-        choiceRow(c2, "Формат кадра", null, ASPECT_NAMES, aIc, prefs.aspectIdx, v -> {
+        choiceRow(c2, "Формат кадра", ASPECT_NAMES, null, prefs.aspectIdx, v -> {
             prefs.aspectIdx = v;
             prefs.save(this);
         });
-        choiceRow(c2, "Сжатие", null, new String[]{"Меньше файл", "Обычное", "Лучше картинка"},
-                new int[]{R.drawable.ic_download, R.drawable.ic_video, R.drawable.ic_style}, prefs.bitrateLevel, v -> {
+        choiceRow(c2, "Сжатие", new String[]{"Меньше файл", "Обычное", "Лучше картинка"}, null, prefs.bitrateLevel, v -> {
             prefs.bitrateLevel = v;
             prefs.save(this);
         });
@@ -307,28 +256,13 @@ public class SettingsActivity extends Activity {
 
         if (section == 4) {
             LinearLayout ct = card("Тема");
-            ct.addView(Ui.text(this, "Выберите оформление. Применяется сразу, редактор подхватит его при возврате.", 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 0, 0, 6));
+            ct.addView(Ui.text(this, "Выберите оформление. Применяется сразу, редактор подхватит его при возврате.", Kit.SMALL, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 0, 0, 6));
             for (int i = 0; i < Ui.THEME_NAMES.length; i++) {
                 final int k = i;
                 int[] pv = Ui.themePreview(i);
-                LinearLayout row = new LinearLayout(this);
-                row.setGravity(Gravity.CENTER_VERTICAL);
-                row.setBackground(Ui.round(this, i == Ui.themeIdx ? Ui.SURFACE2 : Ui.SURFACE, 16));
-                row.setPadding(Ui.dp(this, 10), Ui.dp(this, 10), Ui.dp(this, 10), Ui.dp(this, 10));
-                View sw = new View(this);
-                android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable(
-                        android.graphics.drawable.GradientDrawable.Orientation.TL_BR, new int[]{pv[0], pv[1]});
-                g.setCornerRadius(Ui.dp(this, 12));
-                g.setStroke(Ui.dp(this, 2), pv[2]);
-                sw.setBackground(g);
-                row.addView(sw, Ui.lp(this, Ui.dp(this, 44), Ui.dp(this, 44), 0, 0, 12, 0));
-                LinearLayout tx = new LinearLayout(this);
-                tx.setOrientation(LinearLayout.VERTICAL);
-                tx.addView(Ui.text(this, Ui.THEME_NAMES[i], 15, Ui.TEXT, true));
-                tx.addView(Ui.text(this, Ui.THEME_SUB[i], 12, Ui.TEXT2, false));
-                row.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
-                if (i == Ui.themeIdx) row.addView(Ui.text(this, "✓", 18, Ui.ACCENT, true));
-                row.setOnClickListener(v -> {
+                Kit.Row row = Kit.row(this, Kit.swatch(this, pv[0], pv[1], pv[2]), Ui.THEME_NAMES[i], Ui.THEME_SUB[i], i == Ui.themeIdx);
+                if (i == Ui.themeIdx) row.end(Kit.tick(this));
+                row.tap(v -> {
                     Ui.setTheme(this, k);
                     keepSection = 4;
                     keepOnce = true;
@@ -346,7 +280,7 @@ public class SettingsActivity extends Activity {
         });
 
         LinearLayout c4 = card("Оформление субтитров");
-        c4.addView(Ui.text(this, "Внешний вид, положение и поворот настраиваются в редакторе: вкладка «Субтитры» → «Оформление» или жестами прямо на видео.", 13, Ui.TEXT2, false));
+        c4.addView(Ui.text(this, "Внешний вид, положение и поворот настраиваются в редакторе: вкладка «Субтитры» → «Оформление» или жестами прямо на видео.", Kit.SMALL, Ui.TEXT2, false));
         actionRow(c4, R.drawable.ic_style, "Сбросить стиль к стандартному", "Шрифт, цвета, позиция субтитров", false, v -> {
             if (Project.style == null) Project.style = StyleSettings.load(this);
             StyleSettings std = new StyleSettings();
@@ -356,7 +290,7 @@ public class SettingsActivity extends Activity {
                 Project.style.save(this);   // только сам стиль: «Мои стили» лежат рядом и остаются
                 Project.styleReset = true;
             }
-            Toast.makeText(this, "Стиль сброшен", Toast.LENGTH_SHORT).show();
+            Message.show(this, "Стиль сброшен");
         });
 
         }
@@ -365,7 +299,7 @@ public class SettingsActivity extends Activity {
         LinearLayout c5 = card("Память и данные");
         long cache = size(getCacheDir());
         long fonts = size(new File(getFilesDir(), "fonts"));
-        c5.addView(Ui.text(this, "Временные файлы: " + mb(cache) + "\nШрифты: " + mb(fonts), 14, Ui.TEXT, false));
+        c5.addView(Ui.text(this, "Временные файлы: " + mb(cache) + "\nШрифты: " + mb(fonts), Kit.BODY, Ui.TEXT, false));
         actionRow(c5, R.drawable.ic_delete, "Очистить временные файлы", "Звук и кадры пересоздадутся при необходимости", false, v -> {
             clearCache();
             render();
@@ -377,18 +311,18 @@ public class SettingsActivity extends Activity {
                         .setPositiveButton("Убрать", (d, w) -> {
                             Project.clearAll();
                             Drafts.startNew(this);
-                            Toast.makeText(this, "Проект очищен", Toast.LENGTH_SHORT).show();
+                            Message.show(this, "Проект очищен");
                         }).setNegativeButton("Отмена", null).show());
 
         }
 
 
         if (section == 8) {
-            page.addView(Ui.primaryButton(this, "▶  Пройти интерактивный тур", v -> {
+            page.addView(Kit.primary(this, "▶  Пройти интерактивный тур", v -> {
                 getSharedPreferences("ui", MODE_PRIVATE).edit().putBoolean("tourPending", true).apply();
                 finish();
-            }), Ui.lp(this, -1, Ui.dp(this, 54), 0, 8, 0, 4));
-            page.addView(Ui.text(this, "Тур подсветит каждую часть редактора и расскажет о ней. Ниже то же самое подробнее: нажимайте на разделы.", 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 4, 4, 0, 6));
+            }), Ui.lp(this, -1, -2, 0, 8, 0, 4));
+            page.addView(Ui.text(this, "Тур подсветит каждую часть редактора и расскажет о ней. Ниже то же самое подробнее: нажимайте на разделы.", Kit.SMALL, Ui.TEXT2, false), Ui.lp(this, -2, -2, 4, 4, 0, 6));
             String[][] g = GUIDE;
             for (String[] it : g) guideItem(it[0], it[1]);
         }
@@ -399,7 +333,7 @@ public class SettingsActivity extends Activity {
                 PerfMon.setEnabled(this, v);
                 render();
             }));
-            final TextView live = Ui.text(this, PerfMon.live(), 13, Ui.TEXT, false);
+            final TextView live = Ui.text(this, PerfMon.live(), Kit.SMALL, Ui.TEXT, false);
             c9.addView(live, Ui.lp(this, -2, -2, 0, 10, 0, 0));
             final Runnable upd = new Runnable() {
                 @Override public void run() {
@@ -409,12 +343,12 @@ public class SettingsActivity extends Activity {
                 }
             };
             live.post(upd);
-            c9.addView(Ui.text(this, "Как пользоваться: включите запись, вернитесь в редактор и сделайте обычный сценарий: загрузите длинное видео, распознайте речь, поиграйте предпросмотр, сделайте экспорт. Затем вернитесь сюда и скопируйте отчёт.", 12, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 10, 0, 0));
+            c9.addView(Ui.text(this, "Как пользоваться: включите запись, вернитесь в редактор и сделайте обычный сценарий: загрузите длинное видео, распознайте речь, поиграйте предпросмотр, сделайте экспорт. Затем вернитесь сюда и скопируйте отчёт.", Kit.SMALL, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 10, 0, 0));
             LinearLayout c9b = card("Отчёт");
-            c9b.addView(Ui.primaryButton(this, "Скопировать отчёт", v -> {
+            c9b.addView(Kit.primary(this, "Скопировать отчёт", v -> {
                 android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
                 cm.setPrimaryClip(android.content.ClipData.newPlainText("Mariko perf", PerfMon.report(this)));
-                Toast.makeText(this, "Отчёт скопирован", Toast.LENGTH_SHORT).show();
+                Message.show(this, "Отчёт скопирован");
             }));
             actionRow(c9b, R.drawable.ic_export, "Поделиться отчётом", null, false, v -> {
                 android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_SEND);
@@ -424,7 +358,7 @@ public class SettingsActivity extends Activity {
             });
             actionRow(c9b, R.drawable.ic_list, "Показать отчёт", null, false, v -> {
                 ScrollView sv = new ScrollView(this);
-                TextView tv = Ui.text(this, PerfMon.report(this), 11, Ui.TEXT, false);
+                TextView tv = Ui.text(this, PerfMon.report(this), Kit.CAPTION, Ui.TEXT, false);
                 tv.setTypeface(android.graphics.Typeface.MONOSPACE);
                 tv.setTextIsSelectable(true);
                 int p = Ui.dp(this, 16);
@@ -452,7 +386,7 @@ public class SettingsActivity extends Activity {
         brandRow.addView(logo, Ui.lp(this, Ui.dp(this, 56), Ui.dp(this, 56), 0, 0, 12, 0));
         LinearLayout bt = new LinearLayout(this);
         bt.setOrientation(LinearLayout.VERTICAL);
-        TextView name = Ui.text(this, "Mariko", 20, Ui.TEXT, true);
+        TextView name = Ui.text(this, "Mariko", Kit.TITLE, Ui.TEXT, true);
         name.setTypeface(Ui.brandFont());
         bt.addView(name);
         String ver = "";
@@ -460,7 +394,7 @@ public class SettingsActivity extends Activity {
             android.content.pm.PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
             ver = pi.versionName + " (сборка " + pi.versionCode + ")";
         } catch (Throwable ignored) { }
-        TextView verTv = Ui.text(this, "Версия " + ver, 13, Ui.TEXT2, false);
+        TextView verTv = Ui.text(this, "Версия " + ver, Kit.SMALL, Ui.TEXT2, false);
         final int[] taps = {0};
         verTv.setOnClickListener(v -> {
             if (PerfMon.unlocked(this)) {
@@ -469,19 +403,19 @@ public class SettingsActivity extends Activity {
             }
             if (++taps[0] >= 7) {
                 PerfMon.setUnlocked(this, true);
-                Toast.makeText(this, "Открыт раздел «Диагностика производительности»", Toast.LENGTH_SHORT).show();
+                Message.show(this, "Открыт раздел «Диагностика производительности»");
                 open(9);
             } else if (taps[0] >= 4) {
-                Toast.makeText(this, "Ещё " + (7 - taps[0]), Toast.LENGTH_SHORT).show();
+                Message.show(this, "Ещё " + (7 - taps[0]));
             }
         });
         bt.addView(verTv);
-        bt.addView(Ui.text(this, "Конвертация редких форматов: FFmpeg (ffmpeg.org) через FFmpegKit, лицензия LGPL 3.0.", 11, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 6, 0, 0));
+        bt.addView(Ui.text(this, "Конвертация редких форматов: FFmpeg (ffmpeg.org) через FFmpegKit, лицензия LGPL 3.0.", Kit.CAPTION, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 6, 0, 0));
         brandRow.addView(bt);
         c7.addView(brandRow);
-        c7.addView(Ui.text(this, "Субтитры по голосу, монтаж и музыка. Всё работает на телефоне, без интернета.", 13, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 10, 0, 0));
+        c7.addView(Ui.text(this, "Субтитры по голосу, монтаж и музыка. Всё работает на телефоне, без интернета.", Kit.SMALL, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 10, 0, 0));
         int year = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR);
-        c7.addView(Ui.text(this, "© 1917–" + year + " Mariko. Собственность автора.\nЧто хочу, то ворочу.", 14, Ui.TEXT, false), Ui.lp(this, -2, -2, 0, 10, 0, 8));
+        c7.addView(Ui.text(this, "© 1917–" + year + " Mariko. Собственность автора.\nЧто хочу, то ворочу.", Kit.BODY, Ui.TEXT, false), Ui.lp(this, -2, -2, 0, 10, 0, 8));
         actionRow(c7, R.drawable.ic_list, "Как пользоваться", "Подробное руководство и интерактивный тур", false, v -> open(8));
         actionRow(c7, R.drawable.ic_text, "Лицензия", "Условия использования", false, v -> showLicense());
         }
@@ -523,17 +457,16 @@ public class SettingsActivity extends Activity {
     };
 
     private void guideItem(String title, String body) {
-        final LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setBackground(Ui.round(this, Ui.SURFACE, 18));
+        final LinearLayout box = Kit.card(this, Ui.SURFACE);
+        box.setPadding(0, 0, 0, 0);
         LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.setMinimumHeight(Ui.dp(this, 56));
         head.setPadding(Ui.dp(this, 16), Ui.dp(this, 8), Ui.dp(this, 14), Ui.dp(this, 8));
-        head.addView(Ui.text(this, title, 16, Ui.TEXT, true), new LinearLayout.LayoutParams(0, -2, 1));
-        final TextView arrow = Ui.text(this, "▾", 18, Ui.TEXT2, false);
+        head.addView(Ui.text(this, title, Kit.PANEL, Ui.TEXT, true), new LinearLayout.LayoutParams(0, -2, 1));
+        final TextView arrow = Ui.text(this, "▾", Kit.TITLE, Ui.TEXT2, false);
         head.addView(arrow);
-        final TextView tv = Ui.text(this, body.replace("\\n", "\n"), 14, Ui.TEXT2, false);
+        final TextView tv = Ui.text(this, body.replace("\\n", "\n"), Kit.BODY, Ui.TEXT2, false);
         tv.setLineSpacing(0, 1.15f);
         tv.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 16), Ui.dp(this, 14));
         tv.setVisibility(View.GONE);
@@ -560,7 +493,7 @@ public class SettingsActivity extends Activity {
         }
         txt = txt.replaceFirst("1917–\\d{4}", "1917–" + java.util.Calendar.getInstance().get(java.util.Calendar.YEAR));
         ScrollView sv = new ScrollView(this);
-        TextView tv = Ui.text(this, txt, 13, Ui.TEXT, false);
+        TextView tv = Ui.text(this, txt, Kit.SMALL, Ui.TEXT, false);
         int p = Ui.dp(this, 20);
         tv.setPadding(p, p / 2, p, 0);
         sv.addView(tv);
@@ -585,7 +518,7 @@ public class SettingsActivity extends Activity {
         for (Clip c : Project.clips) c.pcm = null;
         File[] l = getCacheDir().listFiles();
         if (l != null) for (File f : l) SpeechEngine.deleteRec(f);
-        Toast.makeText(this, "Готово", Toast.LENGTH_SHORT).show();
+        Message.show(this, "Готово");
     }
 
     @Override
@@ -614,7 +547,7 @@ public class SettingsActivity extends Activity {
             final String m = msg;
             ui.post(() -> {
                 wd.dismiss();
-                Toast.makeText(this, m, Toast.LENGTH_LONG).show();
+                Message.tell(this, "Модель распознавания", m);
                 render();
             });
         });
@@ -628,17 +561,10 @@ public class SettingsActivity extends Activity {
     }
 
     private void editBase() {
-        final android.widget.EditText et = new android.widget.EditText(this);
+        final android.widget.EditText et = Kit.field(this, "https://");
         et.setSingleLine();
         et.setText(ModelStore.base(this));
-        et.setTextColor(Ui.TEXT);
-        et.setTextSize(13);
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        int p = Ui.dp(this, 20);
-        box.setPadding(p, p / 2, p, 0);
-        box.addView(Ui.text(this, "Папка в интернете, где лежат model.int8.onnx и tokens.txt. Нужно менять, только если ссылка перестала работать.", 12, Ui.TEXT2, false));
-        box.addView(et);
+        LinearLayout box = Kit.inWindow(this, Ui.text(this, "Папка в интернете, где лежат model.int8.onnx и tokens.txt. Нужно менять, только если ссылка перестала работать.", Kit.SMALL, Ui.TEXT2, false), et);
         TypingMode.lift(Ui.dialog(this).setTitle("Адрес загрузки").setView(box)
                 .setPositiveButton("Сохранить", (d, w) -> ModelStore.setBase(this, et.getText().toString()))
                 .setNeutralButton("По умолчанию", (d, w) -> ModelStore.setBase(this, null))
@@ -671,12 +597,12 @@ public class SettingsActivity extends Activity {
             Work.stop(app);
             ui.post(() -> {
                 if (isDestroyed()) {
-                    Toast.makeText(app, m, Toast.LENGTH_LONG).show();
+                    Message.background(app, m);
                     return;
                 }
                 try { wd.dismiss(); } catch (Throwable ignored) { }
                 getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                Toast.makeText(this, m, Toast.LENGTH_LONG).show();
+                Message.tell(this, "Модель распознавания", m);
                 render();
             });
         });
@@ -689,14 +615,14 @@ public class SettingsActivity extends Activity {
                 final String n = SpeechEngine.importZip(this, uri, (m, f) -> { });
                 ui.post(() -> {
                     d.dismiss();
-                    Toast.makeText(this, "Модель добавлена: " + n, Toast.LENGTH_LONG).show();
+                    Message.show(this, "Модель добавлена: " + n);
                     render();
                 });
             } catch (Throwable t) {
                 final String m = t.getMessage();
                 ui.post(() -> {
                     d.dismiss();
-                    Toast.makeText(this, "Ошибка: " + m, Toast.LENGTH_LONG).show();
+                    Message.problem(this, "Не удалось добавить модель", m);
                 });
             }
         });

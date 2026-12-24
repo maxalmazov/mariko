@@ -37,7 +37,6 @@ public class LaneLayoutTest {
         }
         check(!lay(15, 0, 0, 0, 0).folded(1) && lay(15, 0, 0, 0, 0).rows[1] == 1, "nothing to fold in an empty group");
         check(LaneLayout.toggle(LaneLayout.toggle(5, 1), 1) == 5 && LaneLayout.toggle(0, 3) == 8, "toggle");
-        check(LaneLayout.describe(0).equals("Все дорожки развёрнуты") && LaneLayout.describe(9).equals("Свёрнуто: окошки, звук"), "description");
         System.out.println("LaneLayoutTest ok: " + ok);
     }
 }
