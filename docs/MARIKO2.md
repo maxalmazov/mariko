@@ -360,7 +360,25 @@ for Android; their projects are not migrated.
   than 150 ms switch it off for this run.
 - **Cache:** `DiskTrim`, 20 MB or three months, never files of the open project.
 
+### Emulator run (4.9.24)
+
+- **`tests/device`**, started by hand with the `Emulator` workflow: an instrumentation inside the app's process runs 22
+  scenarios through the real screens on Android 11 and 14. The test videos carry their frame number as a code in the
+  picture, so the preview and the finished file are checked frame by frame. The test APK is never published.
+- The emulator has no graphics card and decodes in software. Pace and lag checks of the preview (2x, 4x, joins) fail there
+  on some runs. That says nothing about a phone.
+- FFmpeg is built for ARM only. On Android 14 it runs through the emulator's translator, after `patch-ffmpeg.py` works around
+  `longjmp(buf, 0)` returning 0 there. On Android 11 it cannot run. Releases use the unmodified library.
+- **`StallGuard`:** `eglSwapBuffers` waits without a limit for the encoder. While a frame waits, a second thread takes the
+  finished data out of the encoder; without progress for 15 s, or on cancel, it releases the encoder. The export then
+  starts writing once more. Before, 3 exports on Android 11 hung for ever; the restart itself is tested on the JVM only.
+- **`Convert`** opens the result before accepting it: `h264_mediacodec` reported success on the emulator and wrote no video.
+- **Slow decoder:** `PlayerController` watches whether new frames arrive at 1.5x and faster and goes over to separate frames.
+- Tests: `StallGuardTest`, `BundledFfmpegTest`, `PanelScrollTest`, `PreviewPlaybackTest`.
+
 ## 4. Acceptance status
+
+"Device" below means a real phone; the emulator run is described above.
 
 | Increment | Builds | JVM tests | Undo/redo | Saved/restored | Device-tested |
 |---|---|---|---|---|---|

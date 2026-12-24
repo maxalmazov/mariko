@@ -8,8 +8,10 @@ on:
       only:
         description: 'Scenarios to run, parts of names separated by spaces (empty: all)'
         default: ''
-  push:
-    branches: ['emulator-tests']
+      branches:
+        description: 'Also put logs and screenshots into the branches emulator-results-*'
+        type: boolean
+        default: false
 
 permissions:
   contents: write      # only for the branch emulator-results-*
@@ -121,7 +123,7 @@ jobs:
           retention-days: 14
 
       - name: Put logs and screenshots into a branch
-        if: always()
+        if: always() && inputs.branches
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
