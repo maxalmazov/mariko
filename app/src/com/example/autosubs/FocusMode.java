@@ -200,7 +200,7 @@ final class FocusMode {
         }
         long[] span = tool.time();
         final int most = bar(span != null);
-        tight = tool.pages() != null && most < Ui.dp(e, 130);
+        tight = tool.pages() != null && most < Ui.dp(e, 130 * Math.max(1, e.getResources().getConfiguration().fontScale));
         head.removeAllViews();
         head.addView(top());
         foot.removeAllViews();
