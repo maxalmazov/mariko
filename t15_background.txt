@@ -1,0 +1,19 @@
+FAIL  the export runs
+FAIL  the editor is closed, the work goes on
+FAIL  stopped: java.lang.SecurityException: Permission Denial: reading com.android.providers.media.MediaProvider uri content://media/external/video/media from pid=31441, uid=10086 requires android.permission.READ_EXTERNAL_STORAGE, or grantUriPermission()
+	at android.os.Parcel.createException(Parcel.java:1950)
+	at android.os.Parcel.readException(Parcel.java:1918)
+	at android.database.DatabaseUtils.readExceptionFromParcel(DatabaseUtils.java:183)
+	at android.database.DatabaseUtils.readExceptionFromParcel(DatabaseUtils.java:135)
+	at android.content.ContentProviderProxy.query(ContentProviderNative.java:418)
+	at android.content.ContentResolver.query(ContentResolver.java:802)
+	at android.content.ContentResolver.query(ContentResolver.java:752)
+	at android.content.ContentResolver.query(ContentResolver.java:710)
+	at com.example.autosubs.Device.saved(Device.java:294)
+	at com.example.autosubs.DeviceTest.t15_background(DeviceTest.java:1162)
+	at java.lang.reflect.Method.invoke(Native Method)
+	at com.example.autosubs.Device.onStart(Device.java:59)
+	at com.example.autosubs.DeviceTest.onStart(DeviceTest.java:22)
+	at android.app.Instrumentation$InstrumentationThread.run(Instrumentation.java:2145)
+
+DONE t15_background: 0 ok, 3 bad

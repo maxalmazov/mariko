@@ -1,0 +1,12 @@
+ok    chroma key is on
+ok    a stylized filter of the window
+ok    the style of a window is drawn in the preview
+ok    all styles of a window are drawn fast enough here
+ok    a round window
+ok    speed of the window
+ok    a mask of the window
+      export window: 144 s for 18.533333 s of video; video/avc 1280x720 18466 ms; audio/mp4a-latm 18552 ms; 
+ok    a frame of the video at 2000 ms is taken in 201 ms
+ok    the circle of the window is in the finished video: ffda1e1b
+ok    its green background is not: ff3d6750
+DONE t07_overlay: 10 ok, 0 bad
