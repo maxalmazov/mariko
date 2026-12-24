@@ -1,0 +1,41 @@
+ok    the empty screen: nothing is cut, broken or too small
+ok    five tabs, the play button lies on the video
+ok    no 480p button above and no second gear
+ok    the row of controls: 0:00,0 / 0:18
+ok    the main screen: nothing is cut, broken or too small
+ok    «Видео»: the video is 150 dp high, as before
+ok    no play button over the video with an open panel
+ok    «Видео»: nothing is cut, broken or too small
+ok    «Субтитры»: the video is 150 dp high, as before
+ok    no play button over the video with an open panel
+ok    «Субтитры»: nothing is cut, broken or too small
+ok    «Звук»: the video is 150 dp high, as before
+ok    no play button over the video with an open panel
+ok    «Звук»: nothing is cut, broken or too small
+ok    «Слои»: the video is 150 dp high, as before
+ok    no play button over the video with an open panel
+ok    «Слои»: nothing is cut, broken or too small
+ok    «Фильтры»: the video is 150 dp high, as before
+ok    no play button over the video with an open panel
+ok    «Фильтры»: nothing is cut, broken or too small
+ok    a second tap closes the panel
+ok    Видео поверх opens its page
+ok    Видео поверх: nothing is cut, broken or too small
+ok    the arrow leads back to the layers
+ok    Текст opens its page
+ok    Текст: nothing is cut, broken or too small
+ok    the arrow leads back to the layers
+ok    Стикер opens its page
+ok    Стикер: nothing is cut, broken or too small
+ok    the arrow leads back to the layers
+ok    closed
+ok    one hint for the sound, none for the layers
+ok    the hint of the sound lane opens the sound
+ok    view of the timeline: nothing is cut, broken or too small
+ok    the size changes at once
+ok    pauses and filler words are two switches
+ok    and the slider for the shortest pause is back
+ok    beats are off
+ok    a message lies at the top of the video and lets touches through
+ok    and goes away by itself
+DONE t28_main_screen: 40 ok, 0 bad

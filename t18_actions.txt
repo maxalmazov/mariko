@@ -1,0 +1,8 @@
+ok    VIDEO: 20 of 20 actions work
+ok    PHOTO: 11 of 11 actions work
+ok    MUSIC: 11 of 11 actions work
+ok    VOICE: 10 of 10 actions work
+ok    WINDOW: 14 of 14 actions work
+ok    STICKER: 6 of 6 actions work
+ok    TITLE: 8 of 8 actions work
+DONE t18_actions: 7 ok, 0 bad
