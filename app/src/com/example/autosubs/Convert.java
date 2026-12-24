@@ -52,7 +52,6 @@ final class Convert {
         if (!available()) throw new Exception("конвертация доступна только на 64-битных телефонах");
         File out = outFile(c, u);
         if (out.isFile() && out.length() > 0) return out;
-        String in = "file".equals(u.getScheme()) ? u.getPath() : FFmpegKitConfig.getSafParameterForRead(c, u);
         File tmp = new File(out.getPath() + ".part.mp4");
         // не больше 1920 по длинной стороне, размеры чётные — так любой кодер примет кадр
         String scale = "scale='if(gte(iw,ih),min(1920,iw),-2)':'if(gte(iw,ih),-2,min(1920,ih))',format=yuv420p";
@@ -63,6 +62,8 @@ final class Convert {
         };
         for (String[] v : video) {
             cancel.check();
+            // ссылка FFmpegKit на файл одноразовая: каждой попытке нужна своя, иначе запасная всегда падает
+            String in = "file".equals(u.getScheme()) ? u.getPath() : FFmpegKitConfig.getSafParameterForRead(c, u);
             List<String> a = new ArrayList<>(Arrays.asList("-y", "-hide_banner", "-i", in, "-map", "0:v:0", "-map", "0:a:0?", "-vf", scale));
             a.addAll(Arrays.asList(v));
             a.addAll(Arrays.asList("-c:a", "aac", "-b:a", "192k", "-ac", "2", "-movflags", "+faststart", tmp.getAbsolutePath()));

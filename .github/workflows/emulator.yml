@@ -76,6 +76,7 @@ jobs:
           export MARIKO_KEYSTORE="$RUNNER_TEMP/release.keystore"
           trap 'rm -f "$MARIKO_KEYSTORE"' EXIT
           printf '%s' "$KS_B64" | base64 -d > "$MARIKO_KEYSTORE"
+          python3 tests/device/patch-ffmpeg.py libs/ffmpeg/x/jni/arm64-v8a/libffmpegkit.so
           MARIKO_EXTRA_ABI=x86_64 ./build.sh "$(sed -n 's/^versionCode=//p' VERSION)" "$(sed -n 's/^versionName=//p' VERSION)"
           tests/device/build.sh "$RUNNER_TEMP/media"
 
