@@ -1,0 +1,12 @@
+ok    a gallery video opens: 1280x720, 18666 ms
+ok    standing at 1000 ms: frame 30, expected 30
+ok    standing at 4500 ms: frame 135, expected 135
+ok    standing at 2200 ms: frame 66, expected 66
+ok    standing at 0 ms: frame 0, expected 0
+      playback, attempt: pace 0.73, 24 of 25 looks agree, worst 6
+      playback, attempt: pace 0.76, 26 of 26 looks agree, worst 4
+FAIL  playback: the line runs at 0.79 of real time
+ok    playback: picture and line agree in 26 of 26 looks, worst 4 source frames, 26 different pictures
+ok    dragging the ruler moves the line to 10199 ms
+ok    and the picture is of that place
+DONE t02_play: 8 ok, 1 bad

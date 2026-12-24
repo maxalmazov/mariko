@@ -1,0 +1,17 @@
+ok    split
+      through the join, attempt: pace 0.59, 14 of 15 looks agree, worst 6
+      through the join, attempt: pace 0.71, 15 of 15 looks agree, worst 3
+FAIL  through the join: the line runs at 0.74 of real time
+ok    through the join: picture and line agree in 18 of 18 looks, worst 3 source frames, 17 different pictures
+ok    copy
+ok    delete
+ok    undo
+ok    redo
+ok    move to the right
+ok    move to the left
+ok    a transition is set
+ok    volume of the part: 40
+      export parts: 274 s for 34.333332 s of video; video/avc 1280x720 34333 ms; audio/mp4a-latm 34319 ms; 
+ok    the dimming between the parts is in the finished video: 16
+ok    sound is there: -20.37509581645557 dB
+DONE t03_parts: 12 ok, 1 bad

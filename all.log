@@ -1,0 +1,61 @@
+ok    a gallery video opens: 1280x720, 18666 ms
+ok    standing at 1000 ms: frame 30, expected 30
+ok    standing at 4500 ms: frame 135, expected 135
+ok    standing at 2200 ms: frame 66, expected 66
+ok    standing at 0 ms: frame 0, expected 0
+      playback, attempt: pace 0.73, 24 of 25 looks agree, worst 6
+      playback, attempt: pace 0.76, 26 of 26 looks agree, worst 4
+FAIL  playback: the line runs at 0.79 of real time
+ok    playback: picture and line agree in 26 of 26 looks, worst 4 source frames, 26 different pictures
+ok    dragging the ruler moves the line to 10199 ms
+ok    and the picture is of that place
+DONE t02_play: 8 ok, 1 bad
+ok    split
+      through the join, attempt: pace 0.59, 14 of 15 looks agree, worst 6
+      through the join, attempt: pace 0.71, 15 of 15 looks agree, worst 3
+FAIL  through the join: the line runs at 0.74 of real time
+ok    through the join: picture and line agree in 18 of 18 looks, worst 3 source frames, 17 different pictures
+ok    copy
+ok    delete
+ok    undo
+ok    redo
+ok    move to the right
+ok    move to the left
+ok    a transition is set
+ok    volume of the part: 40
+      export parts: 274 s for 34.333332 s of video; video/avc 1280x720 34333 ms; audio/mp4a-latm 34319 ms; 
+ok    the dimming between the parts is in the finished video: 16
+ok    sound is there: -20.37509581645557 dB
+DONE t03_parts: 12 ok, 1 bad
+      recognized: Привет это проверка виде редактора / Сегодня хорошая погода мы идём гулять в / Парк / Но вот э потом мы вернёмся домой / Спасибо за внимание до свидания /  (1:22 PM: Распознавала быстрая модель Vosk (точная модель не скачана))
+ok    Russian speech is recognized: 8 of 8 words
+ok    a caption is split
+ok    pauses are found
+ok    the pause of 2 seconds is cut: 18666 → 13690 ms
+      after the cut, attempt: pace 0.62, 17 of 22 looks agree, worst 11
+      after the cut, attempt: pace 0.62, 18 of 21 looks agree, worst 11
+FAIL  after the cut: the line runs at 0.68 of real time
+ok    after the cut: picture and line agree in 20 of 23 looks, worst 11 source frames, 17 different pictures
+ok    filler words are listed
+ok    edit by text opens
+      export plain: 105 s for 13.69 s of video; video/avc 1280x720 13720 ms; audio/mp4a-latm 13676 ms; 
+      FFmpeg here: false
+      export subtitled: 110 s for 13.69 s of video; video/avc 1280x720 13720 ms; audio/mp4a-latm 13676 ms; 
+ok    a frame of the video at 565 ms is taken in 71 ms
+ok    a frame of the video at 565 ms is taken in 65 ms
+ok    captions are drawn into the picture: 2.2592881944444443
+ok    and there is a subtitle track: video/avc 1280x720 13720 ms; audio/mp4a-latm 13676 ms; 
+ok    an .srt file is loaded: [Первая строка, Вторая строка]
+ok    and saved
+DONE t10_speech: 13 ok, 1 bad
+ok    the project is left
+DONE t14a_draft: 1 ok, 0 bad
+ok    restored as it was: clips
+ok    restored as it was: stickers
+ok    restored as it was: tracks
+ok    restored as it was: audios
+      the restored project, attempt: pace 0.39, 12 of 12 looks agree, worst 10
+      the restored project, attempt: pace 0.40, 14 of 15 looks agree, worst 15
+FAIL  the restored project: the line runs at 0.35 of real time
+FAIL  the restored project: picture and line agree in 11 of 15 looks, worst 20 source frames, 10 different pictures
+DONE t14b_draft: 4 ok, 2 bad
