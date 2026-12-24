@@ -463,6 +463,10 @@ public class EditorActivity extends Activity {
         bottomHost = new FrameLayout(this);
         bottomHost.setBackground(topRounded(Ui.SURFACE, 28));
         root.addView(bottomHost, new LinearLayout.LayoutParams(-1, -2));
+        // дорожек стало больше или меньше: панель под ними меряется заново
+        timeline.addOnLayoutChangeListener((v, l, t, r, bot, ol, ot, or, ob) -> {
+            if (bot - t != ob - ot) ui.post(() -> { if (curScroll != null) curScroll.requestLayout(); });
+        });
 
         showToolbar();
         onClipsChanged();
@@ -1223,19 +1227,6 @@ public class EditorActivity extends Activity {
         updateStageStickers();
     }
 
-    /** Блок панели не выше 40% экрана, дальше — прокрутка. */
-    private static final class CappedScroll extends ScrollView {
-        CappedScroll(android.content.Context c) {
-            super(c);
-            setVerticalScrollBarEnabled(false);
-            setOverScrollMode(OVER_SCROLL_NEVER);
-        }
-        @Override protected void onMeasure(int w, int h) {
-            int max = Math.round(getResources().getDisplayMetrics().heightPixels * 0.40f);
-            super.onMeasure(w, MeasureSpec.makeMeasureSpec(max, MeasureSpec.AT_MOST));
-        }
-    }
-
     TextView section(String t) {
         TextView v = Ui.text(this, t.toUpperCase(Locale.ROOT), 11, Ui.TEXT2, true);
         v.setLetterSpacing(0.08f);
@@ -1243,7 +1234,7 @@ public class EditorActivity extends Activity {
         return v;
     }
 
-    private CappedScroll curScroll;
+    private PanelScroll curScroll;
     private String curScrollPanel;
 
     void showPanel(String name) {
@@ -1295,7 +1286,7 @@ public class EditorActivity extends Activity {
         done.setContentDescription("Готово, закрыть " + title);
         head.addView(done);
         l.addView(head, new LinearLayout.LayoutParams(-1, -2));
-        CappedScroll sc = new CappedScroll(this);
+        PanelScroll sc = new PanelScroll(this, findViewById(android.R.id.content), topBar, controlsV, gripView, timeline);
         sc.addView(content, new ViewGroup.LayoutParams(-1, -2));
         l.addView(sc, new LinearLayout.LayoutParams(-1, -2));
         curScroll = sc;
