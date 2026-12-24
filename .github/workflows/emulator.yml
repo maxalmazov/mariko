@@ -83,6 +83,10 @@ jobs:
           python3 tests/device/patch-ffmpeg.py libs/ffmpeg/x/jni/arm64-v8a/libffmpegkit.so
           MARIKO_EXTRA_ABI=x86_64 ./build.sh "$(sed -n 's/^versionCode=//p' VERSION)" "$(sed -n 's/^versionName=//p' VERSION)"
           tests/device/build.sh "$RUNNER_TEMP/media"
+          mkdir -p "$RUNNER_TEMP/result"
+          # calls that old Android versions do not have; each must stand behind a version check
+          X=$(ls -d "$ANDROID_HOME"/platforms/android-*/data/api-versions.xml | sort -V | tail -1)
+          python3 tests/api-check.py "$X" 24 | tee "$RUNNER_TEMP/result/api.txt"
 
       - name: Start the emulator
         run: |
