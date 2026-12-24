@@ -137,6 +137,8 @@ public class DraftRoundTripTest {
         c.mask = Mask.of(new double[]{2, 0.25, 0.75, 0.5, 1.25, -45, 0.125, 1});
         c.cues.add(new Cue(0, 1_000_000, "раз \"два\"\nтри"));
         c.cues.get(0).wordStartUs = new long[]{0, 300_000, 600_000};
+        c.cues.get(0).setMark(new WordMark(1, "\uD83D\uDD25", false));
+        c.cues.get(0).setMark(new WordMark(2, null, true));
         Project.clips.add(c);
         AudioItem a = new AudioItem();
         a.uri = Uri.parse("content://a/1");
@@ -157,6 +159,7 @@ public class DraftRoundTripTest {
         Clip c2 = Project.clips.get(0);
         same(c, c2, CLIP_SKIP, "clip");
         check(c2.cues.get(0).text.equals("раз \"два\"\nтри") && c2.cues.get(0).wordStartUs[2] == 600_000, "subtitle text and word times");
+        check(c2.cues.get(0).marks().equals(c.cues.get(0).marks()) && c2.cues.get(0).marks().size() == 2, "key words and their emoji");
         same(a, Project.audios.get(0), AUDIO_SKIP, "audio");
         check(Project.subMode == TimedText.BOTH && Project.subLang.equals("deu"), "subtitle mode and language");
         AudioItem vs = Project.videoSound;
@@ -165,6 +168,11 @@ public class DraftRoundTripTest {
         check(saved.optBoolean("burn", false), "older versions still see the subtitles");
         photos();
         framing();
+
+        JSONObject before = new JSONObject(saved.toString());   // written by 4.9.24: the key is not there
+        before.getJSONArray("clips").getJSONObject(0).getJSONArray("cues").getJSONObject(0).remove("k");
+        reload(before);
+        check(Project.clips.get(0).cues.get(0).marks().isEmpty() && Project.clips.get(0).cues.get(0).text.startsWith("раз"), "an older draft has no key words");
 
         // a draft from 4.8: only the keys that existed then
         JSONObject old = new JSONObject("{\"v\":1,\"pos\":5,\"vol\":80,\"burn\":true,\"aspect\":1,\"quality\":720,\"clips\":[{\"uri\":\"content://v/2\",\"name\":\"x\","

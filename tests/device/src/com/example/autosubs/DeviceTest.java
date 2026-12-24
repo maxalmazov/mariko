@@ -203,11 +203,19 @@ public class DeviceTest extends Device {
         tapDesc("Экспорт видео");
         wait("the save window", x -> text(x).equals("Сохранить видео"));
         tap("Сохранить");
+        final boolean old = android.os.Build.VERSION.SDK_INT < 29;   // there the app asks the system where to save
+        final Uri own = Uri.fromFile(new File(out, "video_" + as + ".mp4"));
+        if (old) {
+            rest(2500);
+            shell("input keyevent 4");
+            rest(2500);
+            pick(EditorActivity.REQ_SAVE_VIDEO, own);
+        }
         idle(600_000, "export " + as);
         wait("the result screen", x -> text(x).equals("Видео готово"));
         shot("result_" + as);
         tapDesc("Закрыть и вернуться");
-        Uri u = saved(as);
+        Uri u = old ? own : saved(as);
         say("      export " + as + ": " + (SystemClock.elapsedRealtime() - t) / 1000 + " s for " + Project.total() / 1e6 + " s of video; " + facts(u));
         return u;
     }
@@ -271,6 +279,76 @@ public class DeviceTest extends Device {
     }
 
     /** Plays for a while: does the line move at the right pace, and does the picture follow it? */
+    /**
+     * How fast this emulator plays the same pieces of the same file from the same place with nothing but its own MediaPlayer,
+     * rewinding at every cut and changing the speed where the project does. 1 when that cannot be compared (photos, several files).
+     */
+    private double bare(long from) {
+        Clip only = null;   // a part with a speed is compared alone
+        long off = 0;
+        for (Clip c : Project.clips) {
+            if (from < off + c.durationUs && (c.speed != 1 || c.curve != null)) { only = c; break; }
+            off += c.durationUs;
+        }
+        final TimeMap map = only == null ? null : only.map();
+        List<long[]> parts = new ArrayList<>();   // begin and end in the file, ms; parts that continue each other are one
+        long at = 0;
+        if (only != null) parts.add(new long[]{(long) map.sourceAt(from - off) / 1000, (long) map.sourceAt(only.durationUs) / 1000});
+        else for (Clip c : Project.clips) {
+            if (c.photo || c.speed != 1 || c.curve != null || !c.uri.equals(Project.clips.get(0).uri)) return 1;
+            long a = (c.srcStartUs + Math.max(0, from - at)) / 1000, z = (c.srcStartUs + c.durationUs) / 1000;
+            at += c.durationUs;
+            if (from >= at) continue;
+            long[] last = parts.isEmpty() ? null : parts.get(parts.size() - 1);
+            if (last != null && Math.abs(a - last[1]) < 50) last[1] = z;
+            else parts.add(new long[]{a, z});
+        }
+        android.media.MediaPlayer mp = new android.media.MediaPlayer();
+        android.media.ImageReader in = android.media.ImageReader.newInstance(1280, 720, android.graphics.ImageFormat.PRIVATE, 4);
+        android.os.HandlerThread h = new android.os.HandlerThread("bare");
+        h.start();
+        in.setOnImageAvailableListener(x -> { android.media.Image i = x.acquireLatestImage(); if (i != null) i.close(); }, new android.os.Handler(h.getLooper()));
+        try {
+            mp.setDataSource(ctx, (only == null ? Project.clips.get(0) : only).uri);
+            mp.setSurface(in.getSurface());
+            mp.prepare();
+            mp.seekTo(parts.get(0)[0], android.media.MediaPlayer.SEEK_CLOSEST);
+            rest(1000);
+            mp.start();
+            rest(400);
+            long p0 = mp.getCurrentPosition(), done = 0, t0 = SystemClock.elapsedRealtime(), t;
+            int k = 0;
+            double rate = 1;
+            while ((t = SystemClock.elapsedRealtime() - t0) < 3500) {
+                long p = mp.getCurrentPosition();
+                if (map != null && Math.abs(map.speed(p * 1000) / rate - 1) > 0.02) {
+                    rate = map.speed(p * 1000);
+                    mp.setPlaybackParams(new android.media.PlaybackParams().setSpeed((float) rate).setPitch(1));
+                }
+                if (p >= parts.get(k)[1] - 30) {
+                    if (k + 1 == parts.size()) break;
+                    done += parts.get(k)[1] - p0;
+                    p0 = parts.get(++k)[0];
+                    mp.seekTo(p0, android.media.MediaPlayer.SEEK_CLOSEST);
+                    long s = SystemClock.elapsedRealtime();   // until it really goes on
+                    while (mp.getCurrentPosition() <= p0 && SystemClock.elapsedRealtime() - s < 3000) rest(10);
+                }
+                previewNumber();   // the same load as in the test: reading the screen is slow without a graphics card
+                rest(60);
+            }
+            done = map == null ? done + mp.getCurrentPosition() - p0 : Math.round(map.localAt(mp.getCurrentPosition() * 1000.0) - map.localAt(p0 * 1000.0)) / 1000;
+            say("      the system player alone: " + done + " ms in " + t + " ms, rewinds: " + k);
+            return t < 1500 ? 1 : done / (double) t;
+        } catch (Exception x) {
+            say("      the system player alone: " + x);
+            return 1;
+        } finally {
+            mp.release();
+            in.close();
+            h.quit();
+        }
+    }
+
     private boolean playOnce(double seconds, int tolerance, String what, boolean last) {
         ui(() -> e.togglePlay());
         if (!until(8000, () -> e.player.positionUs() > e.posUs - 1 && e.player.isPlaying())) check(false, what + ": does not start");
@@ -301,7 +379,10 @@ public class DeviceTest extends Device {
             say("      " + what + ", attempt: pace " + String.format("%.2f", pace) + ", " + (n - off) + " of " + n + " looks agree, worst " + worst);
             return false;
         }
-        check(on && pace > 0.85 && pace < 1.15, what + ": the line runs at " + String.format("%.2f", pace) + " of real time");
+        double alone = on && pace <= 0.85 ? bare(p0) : 1;
+        // slow only because the emulator is: then the app has to be about as fast as the player of the system alone
+        check(on && pace < 1.15 && pace > 0.85 * Math.min(1, alone), what + ": the line runs at " + String.format("%.2f", pace) + " of real time"
+                + (alone < 1 ? String.format(", the system player alone, without the app, at %.2f", alone) : ""));
         check(n > 3 && off <= n / 5, what + ": picture and line agree in " + (n - off) + " of " + n + " looks, worst " + worst + " source frames, " + seen.size() + " different pictures");
         return true;
     }
@@ -361,6 +442,12 @@ public class DeviceTest extends Device {
     void t02_play() throws Exception {
         open();
         add("speech.mp4");
+        // nobody touches the screen: the first frame has to come by itself
+        long t0 = SystemClock.elapsedRealtime();
+        int first = -1;
+        while (first != 0 && SystemClock.elapsedRealtime() - t0 < 8000) { first = previewNumber(); if (first != 0) rest(100); }
+        say("      the first frame: " + (SystemClock.elapsedRealtime() - t0 + 900) + " ms after the import, asked again " + field(e.player, "asks") + " times");
+        check(first == 0, "the first frame is seen without a tap: " + first);
         shot("imported");
         Clip c = Project.clips.get(0);
         check(c.rawW == 1280 && c.rawH == 720 && c.hasAudio && c.durationUs > 9_000_000, "a gallery video opens: " + c.rawW + "x" + c.rawH + ", " + c.durationUs / 1000 + " ms");
@@ -402,6 +489,7 @@ public class DeviceTest extends Device {
         tapDesc("Отменить");
         check(Project.clips.size() == 3, "undo");
         tapDesc("Повторить");
+        if (Project.clips.size() != 2) say("      redo is possible: " + Project.canRedo() + ", its button is enabled: " + get(() -> ((View) field(e, "redoBtn")).isEnabled()));
         check(Project.clips.size() == 2, "redo");
         tapDesc("Отменить");
         at(1_000_000);
@@ -1200,6 +1288,10 @@ public class DeviceTest extends Device {
         tapDesc("Экспорт видео");
         rest(500);
         shot("export_window");
+        if (android.os.Build.VERSION.SDK_INT < 29) {   // saving goes through the window of the system there, see export()
+            say("      the export is checked on newer versions");
+            return;
+        }
         tap("HEVC");
         rest(400);
         tap("Сохранить");
@@ -1357,6 +1449,341 @@ public class DeviceTest extends Device {
         shot("square");
         tapDesc("Отменить");
         check(Project.aspectIdx == 0, "the format is undone");
+    }
+
+    // ---------------------------------------------------------------- keyboard
+    /** Where the keyboard begins on the screen; the height of the screen when there is none. */
+    private int keyboardTop(View window) {
+        return get(() -> {
+            View r = window.getRootView();
+            int[] at = new int[2];
+            r.getLocationOnScreen(at);
+            android.graphics.Point s = new android.graphics.Point();
+            e.getWindowManager().getDefaultDisplay().getRealSize(s);
+            android.view.WindowInsets in = e.getWindow().getDecorView().getRootWindowInsets();
+            int k;
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                android.view.WindowInsets w = r.getRootWindowInsets();
+                k = Math.max(w == null ? 0 : w.getInsets(android.view.WindowInsets.Type.ime()).bottom, in.getInsets(android.view.WindowInsets.Type.ime()).bottom);
+                if (r == e.getWindow().getDecorView()) return s.y - k;
+                // a dialog: the system tells the size of the keyboard only by what is left of the window
+                android.graphics.Rect f = new android.graphics.Rect();
+                r.getWindowVisibleDisplayFrame(f);
+                return Math.min(f.bottom, s.y - k);
+            }
+            android.graphics.Rect f = new android.graphics.Rect();
+            r.getWindowVisibleDisplayFrame(f);
+            return f.bottom;
+        });
+    }
+
+    private boolean keyboardShown() { return shell("dumpsys input_method").contains("mInputShown=true"); }
+
+    private void keyboard(boolean open) {
+        long end = SystemClock.uptimeMillis() + 8000;
+        while (keyboardShown() != open && SystemClock.uptimeMillis() < end) rest(200);
+        rest(900);
+        check(keyboardShown() == open, "the keyboard is " + (open ? "open" : "closed"));
+    }
+
+    /** The whole field is on the screen and above the keyboard. */
+    private void above(View f, String what) {
+        int[] at = new int[2];
+        android.graphics.Rect seen = new android.graphics.Rect();
+        final boolean[] any = {false};
+        ui(() -> { f.getLocationOnScreen(at); any[0] = f.getLocalVisibleRect(seen); });
+        int top = keyboardTop(f), bottom = at[1] + f.getHeight();
+        check(any[0] && seen.height() == f.getHeight() && bottom <= top, what + ": the whole field is above the keyboard: " + at[1] + "–" + bottom + ", visible " + (any[0] ? seen.height() : 0) + " of " + f.getHeight() + ", the keyboard from " + top);
+    }
+
+    private EditText fieldIn(String tag) { return (EditText) wait("the field " + tag, x -> x instanceof EditText && tag.equals(x.getTag())); }
+
+    private void typing(String what, View... aside) {
+        for (View v : aside) check(!get(v::isShown), what + ": " + v.getClass().getSimpleName() + " steps aside");
+        int h = e.stage.getHeight();
+        check(h > 40 * ctx.getResources().getDisplayMetrics().density, what + ": the preview stays, " + Math.round(h / ctx.getResources().getDisplayMetrics().density) + " dp");
+        check(find(x -> text(x).equals("Готово") && x.isClickable()) != null, what + ": there is «Готово»");
+    }
+
+    private void keyboardScenario(String size) throws Exception {
+        open();
+        add("speech.mp4");
+        final TimelineView tl = e.timeline;
+        at(3_000_000);
+        tab("Субтитры");
+        final int undo0 = Project.undoSteps();
+        tap("Добавить");
+        keyboard(true);
+        EditText f = fieldIn("cue");
+        above(f, size + ", a new subtitle");
+        typing(size, tl, (View) field(e, "controlsV"));
+        shot("cue_" + size);
+        check(Project.undoSteps() == undo0 + 1, "adding is one step");
+        sendStringSync("one");
+        rest(500);
+        check(e.activeCue.text.equals("one"), "typing replaces the sample: " + e.activeCue.text);
+        sendStringSync(" two three four five six seven eight nine ten eleven twelve");
+        rest(700);
+        check(get(f::hasFocus) && f.getSelectionEnd() == f.length(), "the cursor stays at the end while typing");
+        check(get(f::getLineCount) >= 2, "the field has grown: " + get(f::getLineCount) + " lines");
+        above(f, size + ", several lines");
+        shot("cue_long_" + size);
+        check(Project.undoSteps() == undo0 + 2, "typing is one step more: " + (Project.undoSteps() - undo0));
+        long pos = e.posUs;
+        int tlh = get(tl::getHeight);
+        tap("Готово");
+        keyboard(false);
+        check(get(tl::isShown) && get(tl::getHeight) == tlh && e.posUs == pos, "the lanes are back, the line is where it was");
+        check("captions".equals(e.panel) && e.activeCue != null, "the panel and the selected subtitle are still there");
+        shot("cue_done_" + size);
+        // the system button: the keyboard first, then the panel
+        tap(f);
+        keyboard(true);
+        above(f, size + ", a tap on the field");
+        back();
+        keyboard(false);
+        check(e.panel != null, "Back closes the keyboard only");
+        back();
+        check(e.panel == null, "and then the panel");
+        // titles
+        tab("Текст");
+        tap("Добавить текст");
+        rest(500);
+        f = fieldIn("title");
+        tap(f);
+        keyboard(true);
+        above(f, size + ", a title");
+        shot("title_" + size);
+        sendStringSync("abcdef");
+        rest(400);
+        int at = 3;
+        final EditText t = f;
+        ui(() -> t.setSelection(at));
+        final int steps = Project.undoSteps();
+        ui(() -> e.showPanel("text"));   // a chip of the panel rebuilds it like this
+        rest(700);
+        final EditText n = fieldIn("title");
+        check(n != t && get(n::hasFocus) && n.getSelectionEnd() == at, "a rebuilt panel keeps the cursor: " + n.getSelectionEnd());
+        check(Project.undoSteps() == steps, "without a step");
+        above(n, size + ", a rebuilt panel");
+        tap("Готово");
+        keyboard(false);
+    }
+
+    /** Fields in windows: tapped, they and the button that saves are above the keyboard. */
+    private void dialogField(String what, String button) {
+        rest(500);
+        View f = wait("a field in " + what, x -> x instanceof EditText);
+        tap(f);
+        keyboard(true);
+        above(f, what);
+        View b = named(button);
+        int[] at = new int[2];
+        ui(() -> b.getLocationOnScreen(at));
+        check(at[1] + b.getHeight() <= keyboardTop(b), what + ": «" + button + "» is above the keyboard");
+        shot("field");
+        back();
+        rest(500);
+        if (keyboardShown()) back();
+        if (find(x -> x == f) != null) back();
+        rest(400);
+    }
+
+    void t22_keyboard() throws Exception {
+        shell("settings put secure show_ime_with_hard_keyboard 1");
+        try {
+            keyboardScenario("ordinary");
+            ui(() -> { for (int i = 0; i < 30; i++) Project.clips.get(0).cues.add(new Cue(4_000_000 + i * 200_000, 4_200_000 + i * 200_000, "строка " + i)); });
+            call(field(e, "captionPanel"), "editAllText");
+            dialogField("all the text", "Сохранить");
+            call(e, "saveMyStyle");
+            dialogField("the name of a style", "Сохранить");
+            ui(() -> Ui.pickColor(e, 0xFF00FF, c -> { }));
+            dialogField("the code of a colour", "Применить");
+            ui(() -> { Drafts.save(e, 0); });
+            rest(800);
+            tap((View) field(e, "brand"));
+            rest(700);
+            List<View> icons = new ArrayList<>();   // close, then rename and delete of the first project
+            for (View x : visible()) if (x instanceof android.widget.ImageView && x.isClickable() && x.getRootView() != e.getWindow().getDecorView()) icons.add(x);
+            tap(icons.get(1));
+            dialogField("the name of a project", "Сохранить");
+            back();
+            Activity st = startActivitySync(new Intent(ctx, SettingsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            rest(800);
+            call(st, "editBase");
+            dialogField("the address in the settings", "Сохранить");
+            ui(st::finish);
+        } finally {
+            shell("settings put secure show_ime_with_hard_keyboard 0");
+        }
+    }
+
+    // ---------------------------------------------------------------- key words
+    interface Rgb { boolean is(int r, int g, int b); }
+
+    private static int count(Bitmap b, android.graphics.RectF in, Rgb c) {
+        int n = 0;
+        for (int y = Math.max(0, (int) in.top); y < Math.min(b.getHeight(), in.bottom); y++) for (int x = Math.max(0, (int) in.left); x < Math.min(b.getWidth(), in.right); x++) {
+            int p = b.getPixel(x, y);
+            if (Color.alpha(p) > 200 && c.is(Color.red(p), Color.green(p), Color.blue(p))) n++;
+        }
+        return n;
+    }
+
+    private static int count(Bitmap b, Rgb c) { return count(b, new android.graphics.RectF(0, 0, b.getWidth(), b.getHeight()), c); }
+
+    private static final Rgb PINK = (r, g, b) -> r > 200 && g < 90 && b > 200;   // nothing in the test video has this colour in letters
+
+    private void keywordPictures() {
+        String fire = "\uD83D\uDD25", eight = "one two three four five six seven eight";
+        List<WordMark> two = java.util.Arrays.asList(new WordMark(1, fire, false), new WordMark(5, null, false));
+        StyleSettings s = new StyleSettings();
+        s.keywordColor = 0xFFFF00FF;
+        s.hlColor = 0xFF00FF00;
+        for (int mode = 0; mode < 8; mode++) {
+            s.hlMode = mode;
+            s.keywordPct = 160;
+            s.outline = false;
+            int other = mode == 0 ? -1 : mode == 7 ? 1 : 0;
+            SubtitleRenderer.Result r = SubtitleRenderer.render("one two", s, 720, 1280, other, two.subList(0, 1)), p = SubtitleRenderer.render("one two", s, 720, 1280, other);
+            check(count(r.bmp, PINK) > 50 && count(p.bmp, PINK) == 0, "mode " + mode + ": the key word has its colour, " + count(r.bmp, PINK));
+            s.outline = true;
+            if (mode == 7) continue;
+            java.util.TreeSet<Integer> h = new java.util.TreeSet<>(), w = new java.util.TreeSet<>();
+            int lines = 0;
+            for (int a = 0; a < 8; a++) {
+                Bitmap b = SubtitleRenderer.render(eight, s, 720, 1280, a, two).bmp;
+                h.add(b.getHeight());
+                w.add(b.getWidth());
+                lines = Math.round(b.getHeight() / (1280 * 0.06f * 1.2f));
+            }
+            check(h.size() == 1 && lines >= 3 && (mode == 3 || w.size() == 1), "mode " + mode + ": the block does not jump, heights " + h + ", widths " + w);
+        }
+        s.hlMode = 1;
+        s.keywordPct = 100;
+        s.outline = false;
+        check(count(SubtitleRenderer.render("one two", s, 720, 1280, 1, two.subList(0, 1)).bmp, PINK) == 0, "the colour of speech wins while the key word is spoken");
+        // the emoji is in colour and has no outline: the right half does not depend on the outline colour
+        s.hlMode = 0;
+        s.outline = true;
+        s.sizePct = 10;
+        s.outlineColor = 0xFF0000FF;
+        List<WordMark> i = java.util.Arrays.asList(new WordMark(0, fire, false));
+        Bitmap a = SubtitleRenderer.render("i", s, 720, 1280, -1, i).bmp;
+        s.outlineColor = 0xFF000000;
+        Bitmap b = SubtitleRenderer.render("i", s, 720, 1280, -1, i).bmp;
+        android.graphics.RectF right = new android.graphics.RectF(a.getWidth() * 0.55f, 0, a.getWidth(), a.getHeight());
+        int diff = 0;
+        for (int y = 0; y < a.getHeight(); y++) for (int x = (int) right.left; x < a.getWidth(); x++) if (a.getPixel(x, y) != b.getPixel(x, y)) diff++;
+        int warm = count(a, right, (r, g, bl) -> r > 200 && g > 60 && bl < 110);
+        check(diff == 0 && warm > 100, "the emoji is drawn in colour without the outline: " + warm + " warm pixels, " + diff + " depend on the outline");
+        // nothing changes for lines without key words
+        s.keywordPct = 160;
+        Bitmap c = SubtitleRenderer.render(eight, s, 720, 1280, -1).bmp;
+        s.keywordPct = 100;
+        check(c.sameAs(SubtitleRenderer.render(eight, s, 720, 1280, -1).bmp), "a line without key words does not depend on their style");
+    }
+
+    void t24_keywords() throws Exception {
+        shell("settings put secure show_ime_with_hard_keyboard 1");
+        open();
+        ui(this::keywordPictures);
+        KeywordPanel kp = ((CaptionPanel) field(e, "captionPanel")).words;
+        int can = 0;
+        List<String> palette = Lexicon.get(ctx).palette();
+        for (String s : palette) if (kp.drawable(s)) can++;
+        say("      emoji of the list this phone draws: " + can + " of " + palette.size());
+        check(can > palette.size() / 2, "most emoji can be drawn");
+        add("speech.mp4");
+        ui(() -> {
+            List<Cue> l = Project.clips.get(0).cues;
+            l.add(new Cue(500_000, 3_000_000, "Мы заработали 100 тысяч рублей"));
+            l.add(new Cue(3_000_000, 6_000_000, "Большой праздник начинается"));
+            l.add(new Cue(6_000_000, 8_000_000, "Кот спит дома"));
+            e.style.keywordColor = 0xFFFF00FF;
+            e.style.keywordPct = 130;
+            e.styleChanged();
+        });
+        at(600_000);
+        tab("Субтитры");
+        shot("chips");
+        final int steps = Project.undoSteps();
+        tap("рублей");
+        Cue q = e.activeCue;
+        check(q.mark(4) != null && !q.mark(4).auto && Project.undoSteps() == steps + 1, "a tap marks the word, one step");
+        View money = wait("the emoji that fits", x -> text(x).equals("\uD83D\uDCB0") && x.isClickable());
+        tap(money);
+        check("\uD83D\uDCB0".equals(q.mark(4).emoji), "the emoji is chosen");
+        shot("emoji");
+        EditText f = fieldIn("emoji");
+        tap(f);
+        keyboard(true);
+        f = fieldIn("emoji");
+        above(f, "the emoji field");
+        shot("emoji_field");
+        final EditText ef = f;
+        ui(() -> ef.append("a"));
+        rest(300);
+        check(get(ef::length) == 0, "letters do not stay in the emoji field");
+        ui(() -> ef.append("\uD83D\uDD25"));
+        rest(500);
+        check("\uD83D\uDD25".equals(q.mark(4).emoji), "any emoji from the keyboard");
+        keyboard(false);
+        // search in the whole video
+        final int before = Project.undoSteps();
+        tap("Найти ключевые слова");
+        idle(20_000, "the search");
+        List<Cue> l = Project.clips.get(0).cues;
+        check(l.get(0).marks().size() == 1 && l.get(0).mark(4) != null, "a line marked by hand is left alone");
+        check(l.get(1).marks().size() == 1 && l.get(1).marks().get(0).auto && l.get(2).marks().isEmpty(), "the rest is found: " + l.get(1).marks());
+        check(Project.undoSteps() == before + 1, "the search is one step");
+        tap("Найти ключевые слова");
+        idle(20_000, "the search again");
+        check(Project.undoSteps() == before + 1, "a second search adds none");
+        // the colours in the preview and in the finished video
+        at(600_000);
+        rest(500);
+        Bitmap s = getUiAutomation().takeScreenshot().copy(Bitmap.Config.ARGB_8888, false);
+        android.graphics.RectF box = picture();
+        double seen = count(s, box, PINK) / (double) (box.width() * box.height());
+        shot("marked");
+        Uri u = export("keywords");
+        Bitmap v = frame(u, 600_000, 1280);
+        double got = count(v, PINK) / (double) (v.getWidth() * v.getHeight());
+        check(seen > 0.0005 && got > seen * 0.6 && got < seen * 1.7, String.format("the key word is in the preview and in the finished video: %.2f and %.2f thousandths of the picture", seen * 1000, got * 1000));
+        tab("Субтитры");
+        tap("Оформление");
+        tap("Подсветка");
+        rest(500);
+        View t = wait("the colour of key words", x -> text(x).equals("Цвет ключевых слов"));
+        ui(() -> t.requestRectangleOnScreen(new android.graphics.Rect(0, 0, t.getWidth(), t.getHeight() * 8), true));
+        rest(400);
+        shot("style");
+        File srt = new File(ctx.getFilesDir(), "saved.srt");
+        pick(EditorActivity.REQ_SAVE_SRT, Uri.fromFile(srt));
+        rest(500);
+        java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+        copy(new java.io.FileInputStream(srt), o);
+        String saved = o.toString("UTF-8");
+        check(saved.contains("Мы заработали 100 тысяч рублей\n") && !saved.contains("\uD83D"), "the .srt file is plain text");
+        shell("settings put secure show_ime_with_hard_keyboard 0");
+    }
+
+    void t23_keyboard_small() throws Exception {
+        shell("settings put secure show_ime_with_hard_keyboard 1");
+        shell("wm size 720x1280");
+        shell("wm density 320");
+        shell("settings put system font_scale 1.15");
+        rest(4000);
+        try {
+            keyboardScenario("360x640");
+        } finally {
+            shell("wm size reset");
+            shell("wm density reset");
+            shell("settings put system font_scale 1.0");
+            shell("settings put secure show_ime_with_hard_keyboard 0");
+        }
     }
 
     void t20_projects() throws Exception {

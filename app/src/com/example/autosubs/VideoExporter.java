@@ -595,7 +595,7 @@ public final class VideoExporter {
             curWord = word;
             curHasSub = false;
             if (cue != null) {
-                SubtitleRenderer.Result r = SubtitleRenderer.render(cue.text, style, W, H, word);
+                SubtitleRenderer.Result r = SubtitleRenderer.render(cue.text, style, W, H, word, cue.marks());
                 if (r != null) {
                     GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, subTex);
                     GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, r.bmp, 0);

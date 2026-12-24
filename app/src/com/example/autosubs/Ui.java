@@ -832,7 +832,7 @@ final class Ui {
         box.setPadding(p, p / 2, p, 0);
         box.addView(text(c, "Код цвета в формате #RRGGBB", 13, TEXT2, false));
         box.addView(hex);
-        dialog(c).setTitle("Свой цвет").setView(box)
+        TypingMode.lift(dialog(c).setTitle("Свой цвет").setView(box)
                 .setPositiveButton("Применить", (d, w) -> {
                     try {
                         String s = hex.getText().toString().trim();
@@ -842,7 +842,7 @@ final class Ui {
                         Toast.makeText(c, "Неверный код цвета", Toast.LENGTH_SHORT).show();
                     }
                 })
-                .setNegativeButton("Отмена", null).show();
+                .setNegativeButton("Отмена", null).show());
     }
 
     static String fmtClock(long us) {

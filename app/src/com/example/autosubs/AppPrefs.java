@@ -13,6 +13,7 @@ public final class AppPrefs {
     public int bitrateLevel = 1;           // 0 — экономный, 1 — обычный, 2 — высокий
     public boolean hevc = false;           // кодек экспорта: HEVC вместо H.264
     public boolean hints = true;           // подсказки
+    public boolean autoEmoji = false;      // поиск ключевых слов сразу подбирает эмодзи
 
     private AppPrefs() {}
 
@@ -27,6 +28,7 @@ public final class AppPrefs {
         a.bitrateLevel = p.getInt("bitrateLevel", a.bitrateLevel);
         a.hevc = p.getBoolean("hevc", a.hevc);
         a.hints = p.getBoolean("hints", a.hints);
+        a.autoEmoji = p.getBoolean("autoEmoji", a.autoEmoji);
         return a;
     }
 
@@ -34,6 +36,7 @@ public final class AppPrefs {
         c.getSharedPreferences("app", Context.MODE_PRIVATE).edit()
                 .putBoolean("autoRecognize", autoRecognize).putInt("maxChars", maxChars)
                 .putInt("quality", quality).putInt("fps", fps).putInt("aspectIdx", aspectIdx)
-                .putInt("bitrateLevel", bitrateLevel).putBoolean("hevc", hevc).putBoolean("hints", hints).apply();
+                .putInt("bitrateLevel", bitrateLevel).putBoolean("hevc", hevc).putBoolean("hints", hints)
+                .putBoolean("autoEmoji", autoEmoji).apply();
     }
 }

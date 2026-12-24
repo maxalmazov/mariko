@@ -376,6 +376,38 @@ for Android; their projects are not migrated.
 - **Slow decoder:** `PlayerController` watches whether new frames arrive at 1.5x and faster and goes over to separate frames.
 - Tests: `StallGuardTest`, `BundledFfmpegTest`, `PanelScrollTest`, `PreviewPlaybackTest`.
 
+### Keyboard, key words (4.9.25)
+
+- **`TypingMode`:** while a docked keyboard is open and a field of the panel has the focus, the lanes, the controls and the
+  tab row are gone, and "Готово" stands in their place. Android 11 and later tell the height of the keyboard directly, older
+  versions as the difference of the window and stable insets, which is exactly what the content loses with `adjustResize`.
+  A floating keyboard takes no height, so nothing is hidden. `TypingRoom` divides what is left: the preview wants 110 dp, but the
+  field comes first. `Screen` remembers the height given by the system in the same layout pass, so the panel is right at once.
+- A panel that is rebuilt while typing finds its field by tag and puts the cursor back. Typing in one subtitle is one undo step
+  (before, it had none and an undo of an earlier step silently lost the text).
+- **First frame:** on Android 14 `MediaPlayer` sometimes stays without a picture after `prepare` and `seekTo(0)`.
+  `PlayerController.wakeFrame` asks again, at most eight times, until a frame reaches the window.
+- **Key words** follow `docs/keywords-and-zoom.md` of mariko-ios. `WordMark` is immutable and lives in `Cue`; every operation of
+  `Cue` and `SmartCut.removeWord` moves the marks. `KeywordFinder`, `WordMatching` and `Lexicon` are plain Java;
+  `assets/keywords_ru.json` and `tests/jvm/cases/*.json` are copies of the iOS files. Do not edit them here.
+- **`MarkedText`** lays out a line with key words. Breaks come from the steady sizes, the final text has its own line feeds and
+  enough width, so nothing wraps a second time. In "Поп" a `LineHeightSpan` keeps room for a popped word in every row.
+  Lines without marks take the old path and give the same pixels.
+- Differences from iOS: no names from `NLTagger`; an emoji is offered only if `Paint.hasGlyph` knows it; a key word that would be
+  wider than the line is drawn smaller, while iOS makes the whole line smaller; the style is a setting of the app, not of the
+  project, as before.
+- **Android 7-9:** the app crashed at start (`ConcurrentHashMap.keySet()`), and no decoder could be opened (`new MediaFormat(f)`).
+  Both calls exist only on newer versions, and javac does not notice that. `tests/api-check.py` lists such calls; the Emulator
+  workflow prints the list.
+- Tests: `TypingRoomTest`, `KeywordsTest`, `PreviewPlaybackTest`, `UndoRedoTest`, `DraftRoundTripTest`; on the emulator
+  `t22_keyboard`, `t23_keyboard_small` (360 x 640 dp), `t24_keywords`.
+- **Cuts in the preview:** a jump inside the open file is a seek while playing. Before, `openClip` opened the file again. In four
+  emulators of each Android version "after the cut" passed in 1 of 8 runs with 4.9.24 and in 9 of 10 with 4.9.25.
+- A playback check that is too slow is compared with a bare `MediaPlayer` that plays the same pieces under the same load.
+  Open question: on Android 11 the preview at normal speed runs at 0.6-0.8 of real time on some emulators (picture and line agree),
+  while the bare player reaches 0.98. 4.9.24 does the same, in 3 of 4 runs against 2 of 4. The cause is not known.
+- Visual problems found on the way are listed in `docs/design-notes.md` and were left as they are.
+
 ## 4. Acceptance status
 
 "Device" below means a real phone; the emulator run is described above.

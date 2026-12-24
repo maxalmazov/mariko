@@ -30,6 +30,16 @@ public class JSONArray {
         if (opt(i) instanceof JSONObject) return (JSONObject) opt(i);
         throw new JSONException("no object at " + i);
     }
+    public JSONArray getJSONArray(int i) throws JSONException {
+        if (opt(i) instanceof JSONArray) return (JSONArray) opt(i);
+        throw new JSONException("no array at " + i);
+    }
+    public String getString(int i) throws JSONException {
+        if (opt(i) != null) return String.valueOf(opt(i));
+        throw new JSONException("no string at " + i);
+    }
+    public int getInt(int i) throws JSONException { return (int) getDouble(i); }
+    public boolean isNull(int i) { return opt(i) == null; }
     @Override public String toString() {
         StringBuilder b = new StringBuilder("[");
         for (int i = 0; i < v.size(); i++) b.append(i > 0 ? "," : "").append(JSONObject.text(v.get(i)));

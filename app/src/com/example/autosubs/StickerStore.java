@@ -196,7 +196,7 @@ public final class StickerStore {
         t.setPriority(Thread.NORM_PRIORITY - 1);
         return t;
     });
-    private static final java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.Future<GifAnim>> LOADING = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.Map<String, java.util.concurrent.Future<GifAnim>> LOADING = new java.util.concurrent.ConcurrentHashMap<>();
     /** Вызывается (из фонового потока), когда очередной GIF готов: экран перерисовывает стикеры. */
     public static volatile Runnable onGifReady;
     private static Bitmap EMPTY;

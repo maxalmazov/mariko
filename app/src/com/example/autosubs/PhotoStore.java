@@ -93,8 +93,12 @@ final class PhotoStore {
     static Bitmap decode(File f, int side, int[] size) throws Exception {
         for (int s = Math.max(16, side); ; s /= 2) {
             try {
-                Bitmap b = Build.VERSION.SDK_INT >= 28 ? decodeNew(f, s, size) : decodeOld(f, s, size);
-                return opaque(b);
+                if (Build.VERSION.SDK_INT >= 28) try {
+                    return opaque(decodeNew(f, s, size));
+                } catch (IOException | RuntimeException e) {   // на Android 9 новый способ открывает не всё, что открывает старый
+                    PerfMon.event("Фото читаю по-старому: " + e);
+                }
+                return opaque(decodeOld(f, s, size));
             } catch (OutOfMemoryError e) {
                 if (s < 512) throw new IOException("не хватает памяти для фото");
             } catch (IOException e) {

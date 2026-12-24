@@ -55,7 +55,8 @@ public class MediaPlayer {
     public void pause() { need(); baseUs = at(); playing = false; }
     public boolean isPlaying() { return playing; }
     public int getDuration() { return 60_000; }
-    public int getCurrentPosition() { return (int) (Math.max(0, at() + (playing ? jitterUs * ((asked++ * 7) % 5 - 2) / 2 : 0)) / 1000); }
+    /** During a seek the real one already reports the place it goes to. */
+    public int getCurrentPosition() { return seekAt >= 0 ? (int) (seekTo / 1000) : (int) (Math.max(0, at() + (playing ? jitterUs * ((asked++ * 7) % 5 - 2) / 2 : 0)) / 1000); }
     public void seekTo(long ms, int mode) { need(); seeks++; seekAt = nowUs + 60_000; seekTo = ms * 1000; }
     public void seekTo(int ms) { seekTo(ms, 0); }
     public PlaybackParams getPlaybackParams() { return new PlaybackParams().setSpeed(speed); }

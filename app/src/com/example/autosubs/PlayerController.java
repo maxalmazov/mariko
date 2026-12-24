@@ -295,6 +295,8 @@ public final class PlayerController {
         prepared = false;
         seeking = false;
         pendingSeekMs = -1;
+        loadedNs = askedNs = nano.getAsLong();
+        asks = 0;
         pendingLocalUs = localUs;
         try {
             if (mp == null) mp = new MediaPlayer();
@@ -310,6 +312,7 @@ public final class PlayerController {
             mp.setOnSeekCompleteListener(p -> {
                 if (g != gen) return;
                 seeking = false;
+                askedNs = nano.getAsLong();
                 if (pendingSeekMs >= 0) {
                     long m = pendingSeekMs;
                     pendingSeekMs = -1;
@@ -339,6 +342,23 @@ public final class PlayerController {
         } catch (Exception e) {
             if (listener != null) listener.onError("Не удалось открыть видео: " + e.getMessage());
         }
+    }
+
+    // ---- первый кадр: на Android 14 плеер после открытия файла иногда так и стоит с пустым окном
+    private static final long BLANK_NS = 500_000_000L;
+    private long loadedNs, askedNs;
+    private int asks;
+
+    /** Вызывается на паузе: файл открыт и перемотан, а картинки всё нет, — просим кадр ещё раз. true — попросили. */
+    boolean wakeFrame() {
+        long now = nano.getAsLong();
+        if (wantPlay || surface == null || mp == null || !prepared || seeking || photo(idx) || held != idx || clock.seenNs > loadedNs) return false;
+        if (asks >= 8 || now - askedNs < BLANK_NS) return false;
+        asks++;
+        askedNs = now;
+        PerfMon.event("Окно пустое после открытия файла, прошу кадр: " + asks);
+        doSeek(srcMs(clips().get(idx), Math.max(0, lastPos - offset(idx))));
+        return true;
     }
 
     private void quiet() { try { if (mp != null && prepared && mp.isPlaying()) mp.pause(); } catch (Exception ignored) { } }
@@ -441,11 +461,14 @@ public final class PlayerController {
                 arm(0);
                 applyVol();
                 if (prepared && !seeking) startMp();   // иначе запустится само, когда откроется
-            } else if ((skipping(n) || skipping(held)) && mp != null && prepared && holds(n)) {   // тот же файл: не открываем заново
-                quiet();
+            } else if (mp != null && prepared && holds(n)) {   // тот же файл (вырезана пауза, другая скорость): перематываем, не открывая заново
+                // обычное видео перематываем на ходу: пауза и новый пуск стоили бы полсекунды на каждом вырезе
+                boolean go = !skipping(n) && !skipping(held);
+                if (!go) quiet();
                 held = idx = n;
                 arm(0);
                 seekHeld(srcMs(clips().get(n), 0));
+                if (go) applySpeed(true);
                 applyVol();
             } else {
                 openClip(n, 0);

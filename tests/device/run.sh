@@ -16,6 +16,7 @@ adb uninstall $APP >/dev/null 2>&1; adb uninstall $APP.test >/dev/null 2>&1
 # FFmpeg exists only for ARM: those scenarios (their names end with _arm) run the ARM libraries through the emulator's
 # translator. The rest uses x86_64, because the translator does not know all instructions of the speech library.
 have=
+[ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -ge 28 ] && HID=--no-hidden-api-checks || HID=
 # Not "pm clear": the gallery would forget, some time later, that the app may read the test videos.
 fresh() {
   adb shell am force-stop $APP
@@ -43,7 +44,7 @@ for t in "${ALL[@]}"; do
   adb shell pm grant $APP android.permission.POST_NOTIFICATIONS 2>/dev/null
   adb logcat -c
   s=$(date +%s)
-  timeout 1500 adb shell am instrument -w --no-hidden-api-checks -e t "$t" $APP.test/com.example.autosubs.DeviceTest > "$R/$t.am" 2>&1
+  timeout 1500 adb shell am instrument -w $HID -e t "$t" $APP.test/com.example.autosubs.DeviceTest > "$R/$t.am" 2>&1
   adb logcat -d > "$R/$t.logcat" 2>/dev/null
   adb pull "/sdcard/Android/data/$APP/files/out/." "$R/" >/dev/null 2>&1
   line=$(grep -h '^DONE' "$R/$t.txt" 2>/dev/null || true)

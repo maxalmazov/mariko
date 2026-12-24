@@ -27,7 +27,8 @@ final class Waveform {
     private static Context app;
     static volatile Runnable onUpdate;
     private static final BudgetCache<String, WaveData> MEM = new BudgetCache<>(24, 8L << 20, WaveData::bytes);
-    private static final ConcurrentHashMap<String, Future<?>> LOADING = new ConcurrentHashMap<>();
+    // тип — Map: у самого ConcurrentHashMap keySet() до Android 10 другой, и приложение падало при запуске
+    private static final java.util.Map<String, Future<?>> LOADING = new ConcurrentHashMap<>();
     /** Файлы без звука или с ошибкой: не пытаемся заново в этом запуске. */
     private static final Set<String> NONE = ConcurrentHashMap.newKeySet();
     private static final ExecutorService POOL = Executors.newSingleThreadExecutor(r -> {

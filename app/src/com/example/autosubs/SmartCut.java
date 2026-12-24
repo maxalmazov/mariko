@@ -161,6 +161,7 @@ public final class SmartCut {
         }
         String t = sb.toString();
         if (!t.isEmpty()) t = Character.toUpperCase(t.charAt(0)) + t.substring(1);
+        c.dropMarks(idx, take);
         c.text = t;
         c.wordStartUs = ns;
         return t.isEmpty();

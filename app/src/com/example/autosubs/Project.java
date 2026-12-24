@@ -172,6 +172,8 @@ public final class Project {
 
     private static final ArrayDeque<Snap> undo = new ArrayDeque<>();
 
+    /** Сколько шагов можно отменить. */
+    static int undoSteps() { return undo.size(); }
     public static boolean canUndo() { return !undo.isEmpty(); }
 
     /** Запоминает состояние проекта перед изменением. */

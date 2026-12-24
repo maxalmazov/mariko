@@ -45,7 +45,37 @@ public class UndoRedoTest {
         lookHistory();
         speedHistory();
         framingHistory();
+        keywordHistory();
         System.out.println("UndoRedoTest ok: " + ok);
+    }
+
+    /** Key words: marks, their emoji and the style come back step by step. */
+    static void keywordHistory() {
+        Project.clearAll();
+        Clip c = new Clip();
+        c.durationUs = 5_000_000;
+        c.cues.add(new Cue(0, 1_000_000, "one two"));
+        Project.clips.add(c);
+        StyleSettings was = Project.style;
+        Project.style = new StyleSettings();
+        Project.push(); c.cues.get(0).setMark(new WordMark(1, null, false));
+        Project.push(); c.cues.get(0).setMark(new WordMark(1, "x", false));
+        Project.push(); c.cues.get(0).setText("on one two");
+        Project.push(); Project.style.keywordPct = 140;
+        check(c.cues.get(0).mark(2) != null, "the mark follows its word");
+        Project.pop();
+        check(Project.style.keywordPct == 100, "the size of key words is undone");
+        Project.pop();
+        check("x".equals(c.cues.get(0).mark(1).emoji) && c.cues.get(0).text.equals("one two"), "text and mark together");
+        Project.pop();
+        check(c.cues.get(0).mark(1).emoji == null, "the emoji is undone");
+        Project.pop();
+        check(c.cues.get(0).marks().isEmpty() && !Project.canUndo(), "and the mark");
+        while (Project.redo()) { }
+        check("x".equals(c.cues.get(0).mark(2).emoji) && Project.style.keywordPct == 140, "all redone");
+        check("x".equals(c.duplicate().cues.get(0).mark(2).emoji), "a copy of the part");
+        Project.style = was;
+        Project.clearAll();
     }
 
     /** Stabilization and face following: measurements, settings and the format come back together. */

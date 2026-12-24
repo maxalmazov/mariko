@@ -8,6 +8,9 @@ on:
       only:
         description: 'Scenarios to run, parts of names separated by spaces (empty: all)'
         default: ''
+      api:
+        description: 'Android API levels, for example [28, 30, 34]'
+        default: '[30, 34]'
       branches:
         description: 'Also put logs and screenshots into the branches emulator-results-*'
         type: boolean
@@ -27,7 +30,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [30, 34]
+        api: ${{ fromJSON(inputs.api || '[30, 34]') }}
         shard: [1, 2, 3, 4]
     env:
       SHARD: ${{ matrix.shard }}/4
@@ -81,6 +84,10 @@ jobs:
           python3 tests/device/patch-ffmpeg.py libs/ffmpeg/x/jni/arm64-v8a/libffmpegkit.so
           MARIKO_EXTRA_ABI=x86_64 ./build.sh "$(sed -n 's/^versionCode=//p' VERSION)" "$(sed -n 's/^versionName=//p' VERSION)"
           tests/device/build.sh "$RUNNER_TEMP/media"
+          mkdir -p "$RUNNER_TEMP/result"
+          # calls that old Android versions do not have; each must stand behind a version check
+          X=$(ls -d "$ANDROID_HOME"/platforms/android-*/data/api-versions.xml | sort -V | tail -1)
+          python3 tests/api-check.py "$X" 24 | tee "$RUNNER_TEMP/result/api.txt"
 
       - name: Start the emulator
         run: |
@@ -95,7 +102,7 @@ jobs:
           export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"; mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$SM/avdmanager" create avd -n t -k "$IMG" -d pixel_4 --force
           C="$ANDROID_AVD_HOME/t.avd/config.ini"
-          printf 'hw.ramSize=4096\nvm.heapSize=512\ndisk.dataPartition.size=6442450944\nhw.lcd.width=1080\nhw.lcd.height=2280\nhw.audioInput=yes\nhw.keyboard=yes\n' >> "$C"
+          printf 'hw.ramSize=4096\nvm.heapSize=512\ndisk.dataPartition.size=6442450944\nhw.lcd.width=1080\nhw.lcd.height=2280\nhw.audioInput=yes\nhw.keyboard=no\n' >> "$C"
           nohup "$ANDROID_HOME/emulator/emulator" -avd t -no-window -no-snapshot -no-boot-anim -gpu swiftshader_indirect -cores 4 -memory 4096 > "$RUNNER_TEMP/emulator.log" 2>&1 &
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           timeout 300 adb wait-for-device || { cat "$RUNNER_TEMP/emulator.log"; exit 1; }
@@ -123,7 +130,7 @@ jobs:
           retention-days: 14
 
       - name: Put logs and screenshots into a branch
-        if: always() && inputs.branches
+        if: always() && (inputs.branches)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
