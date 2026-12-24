@@ -1,0 +1,116 @@
+name: Emulator
+
+# Builds the app, starts Android emulators and runs tests/device: every feature through the real screens, codecs,
+# player and graphics. Results (logs, screenshots, saved videos) are attached to the run. Publishes nothing.
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: 'Scenarios to run, parts of names separated by spaces (empty: all)'
+        default: ''
+  push:
+    branches: ['emulator-*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: emulator-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  device:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 170
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [30, 34]
+    env:
+      API: ${{ matrix.api }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: .deps
+          key: deps-${{ hashFiles('ci/deps.sha256') }}
+
+      - name: Fetch the pinned dependencies
+        run: ci/fetch-deps.sh
+
+      - name: Make the test videos
+        run: |
+          set -euo pipefail
+          sudo apt-get update -q >/dev/null
+          sudo apt-get install -yq ffmpeg espeak-ng >/dev/null
+          python3 -m venv "$RUNNER_TEMP/v"
+          . "$RUNNER_TEMP/v/bin/activate"
+          pip -q install numpy opencv-python-headless pillow
+          if pip -q install piper-tts && (cd "$RUNNER_TEMP" && python -m piper.download_voices ru_RU-irina-medium); then
+            export PIPER_VOICE="$RUNNER_TEMP/ru_RU-irina-medium.onnx"
+          else
+            echo "::warning::no piper voice, espeak-ng reads the text"
+          fi
+          python tests/device/media.py "$RUNNER_TEMP/media"
+          ls -la "$RUNNER_TEMP/media"
+
+      - name: Build the app and the tests
+        env:
+          KS_B64: ${{ secrets.MARIKO_KEYSTORE_BASE64 }}
+          MARIKO_KS_PASS: ${{ secrets.MARIKO_KS_PASS }}
+          MARIKO_KEY_ALIAS: ${{ secrets.MARIKO_KEY_ALIAS }}
+          MARIKO_KEY_PASS: ${{ secrets.MARIKO_KEY_PASS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [ -n "$KS_B64" ] || { echo "::error::the signing secrets are not available here"; exit 1; }
+          [ -n "$MARIKO_KEY_PASS" ] || unset MARIKO_KEY_PASS
+          export MARIKO_KEYSTORE="$RUNNER_TEMP/release.keystore"
+          trap 'rm -f "$MARIKO_KEYSTORE"' EXIT
+          printf '%s' "$KS_B64" | base64 -d > "$MARIKO_KEYSTORE"
+          ./build.sh "$(sed -n 's/^versionCode=//p' VERSION)" "$(sed -n 's/^versionName=//p' VERSION)"
+          tests/device/build.sh "$RUNNER_TEMP/media"
+
+      - name: Start the emulator
+        run: |
+          set -euo pipefail
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          SM="$ANDROID_HOME/cmdline-tools/latest/bin"
+          IMG="system-images;android-$API;google_apis;x86_64"
+          (yes || true) | "$SM/sdkmanager" --licenses >/dev/null || true
+          "$SM/sdkmanager" --install emulator platform-tools "$IMG" | tail -2
+          echo no | "$SM/avdmanager" create avd -n t -k "$IMG" -d pixel_4 --force
+          C="$HOME/.android/avd/t.avd/config.ini"
+          [ -f "$C" ] || C=$(find "$HOME" -path '*t.avd/config.ini' | head -1)
+          printf 'hw.ramSize=4096\nvm.heapSize=512\ndisk.dataPartition.size=6G\nhw.lcd.width=1080\nhw.lcd.height=2280\nhw.audioInput=yes\nhw.keyboard=yes\n' >> "$C"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd t -no-window -no-snapshot -no-boot-anim -gpu swiftshader_indirect -cores 4 -memory 4096 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          timeout 600 adb wait-for-device
+          for i in $(seq 150); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 4; done
+          adb shell getprop ro.product.cpu.abilist
+          sleep 15
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+
+      - name: Run
+        env:
+          ONLY: ${{ inputs.only }}
+        run: |
+          [ -n "$ONLY" ] || ONLY=$(cat tests/device/only.txt 2>/dev/null || true)
+          tests/device/run.sh out/Mariko_v*.apk "$RUNNER_TEMP/result" $ONLY
+
+      - name: Keep the results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: result-${{ matrix.api }}
+          path: |
+            ${{ runner.temp }}/result
+            ${{ runner.temp }}/emulator.log
+          retention-days: 14
