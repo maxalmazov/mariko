@@ -21,6 +21,10 @@ Everything runs on the phone, no internet needed.
 - Multiple projects, drafts, 480p check render
 - Export up to 4K in H.264 or HEVC, with presets
 
+## Design
+`docs/design.md` is the design shared with the iOS version. Its components live in `Kit.java`; `tests/jvm/DesignCheck.java` keeps screens from
+making their own buttons, colours of text or messages. Screenshots of what is finished: `docs/design-screens/`.
+
 ## Build (no Gradle)
 `build.sh` uses the Android SDK command-line tools directly:
 aapt2, javac, d8, zipalign and apksigner.

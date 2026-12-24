@@ -98,10 +98,10 @@ public class DeviceTest extends Device {
         rest(300);
     }
 
-    /** The tabs below the panel have the same names (Фильтры, Видео): they are not tiles. */
+    /** The tabs below the panel (Фильтры, Видео) and the row under the video (Вид таймлайна) are not tiles. */
     private View tile(String s) {
         for (View x : visible()) {
-            if (!x.isClickable() || !desc(x).startsWith(s) || x.getParent() instanceof ToolTabs) continue;
+            if (!x.isClickable() || !desc(x).startsWith(s) || x.getParent() instanceof ToolTabs || x.getParent() instanceof ControlsBar) continue;
             return x;
         }
         return null;
@@ -527,7 +527,7 @@ public class DeviceTest extends Device {
         act(Act.SPEED);
         shot("speed");
         for (float v : new float[]{0.5f, 2f, 4f}) {
-            tapDesc("Скорость " + SpeedPanel.name(v));
+            tapDesc("Скорость: " + SpeedPanel.name(v));
             check(Math.abs(Project.total() - total / v) < 5000, SpeedPanel.name(v) + " length");
             at(100_000);
             if (v > 1) {   // a slow decoder is noticed after a second
@@ -539,11 +539,11 @@ public class DeviceTest extends Device {
             }
             play(Math.min(3, Project.total() / 1e6 - 1.2), Project.clips.get(0).tooFast ? Math.round(FPS * v) : Math.max(4, Math.round(5 * v)), "speed " + SpeedPanel.name(v));
         }
-        tapDesc("Скорость " + SpeedPanel.name(10f));
+        tapDesc("Скорость: " + SpeedPanel.name(10f));
         at(0);
         shot("speed10");
         sameTimes(export("x10"), "10x in the finished video");
-        tapDesc("Кривая «" + SpeedCurve.NAMES[1] + "»");
+        tapDesc("Кривая: " + SpeedCurve.NAMES[1]);
         check(Project.clips.get(0).curve != null, "a speed curve is set");
         shot("curve");
         at(200_000);
@@ -1801,7 +1801,8 @@ tapDesc("Экспорт видео");
         final View z = e.stage.zoom;
         int[] o = new int[2];
         ui(() -> z.getLocationOnScreen(o));
-        float x = o[0] + z.getWidth() * z.getScaleX() / 2, y = o[1] + z.getHeight() * z.getScaleY() / 2, w = z.getWidth() * z.getScaleX();
+        float k0 = ((View) z.getParent()).getScaleX();   // the layer of the tools is scaled, not the tool
+        float x = o[0] + z.getWidth() * k0 / 2, y = o[1] + z.getHeight() * k0 / 2, w = z.getWidth() * k0;
         int steps = Project.undoSteps();
         pinch(x, y, w * 0.25f, w * 0.4f, 12);
         rest(900);
@@ -1827,7 +1828,7 @@ tapDesc("Экспорт видео");
         at(3_100_000);
         int[] t = new int[2];
         ui(() -> e.timeline.getLocationOnScreen(t));
-        float ty = get(() -> (float) call(e.timeline, "zoomY"));
+        float ty = (float) call(e.timeline, "zoomY");
         steps = Project.undoSteps();
         touch(t[0] + e.timeline.getWidth() / 2f, t[1] + ty, 90, 0, 12);
         rest(700);
@@ -1929,7 +1930,8 @@ tapDesc("Экспорт видео");
         check(get(() -> e.stage.ov.windowPlace(StickerStore.overlayKey(a.id, 0), m)), "the window is on the screen");
         int[] o = new int[2];
         ui(() -> p.getLocationOnScreen(o));
-        touch(o[0] + m.px * p.getScaleX(), o[1] + m.py * p.getScaleY(), -m.pw * 0.42f * p.getScaleX(), 0, 10);
+        float k0 = ((View) p.getParent()).getScaleX();   // the layer of the tools is scaled, not the tool
+        touch(o[0] + m.px * k0, o[1] + m.py * k0, -m.pw * 0.42f * k0, 0, 10);
         rest(1200);
         int k = a.keyColor;
         check(Math.abs(Color.red(k) - 20) < 40 && Math.abs(Color.green(k) - 200) < 40 && Math.abs(Color.blue(k) - 40) < 40 && Project.undoSteps() == steps + 1, "the background under the finger: " + Integer.toHexString(k));
