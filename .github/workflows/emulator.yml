@@ -29,8 +29,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [26, 28, 30, 34]
-        shard: [1]
+        api: [28, 30, 34]
+        shard: [1, 2, 3, 4]
     env:
       SHARD: ${{ matrix.shard }}/4
       API: ${{ matrix.api }}

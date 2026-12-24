@@ -106,7 +106,29 @@ final class Media {
                 + (last != null && last.getMessage() != null ? " (" + last.getMessage() + ")" : ""));
     }
 
+    /** Что важно декодеру; профиль и уровень переносятся, только пока формат остаётся своим. */
+    private static final String[] INTS = {MediaFormat.KEY_COLOR_FORMAT, MediaFormat.KEY_MAX_INPUT_SIZE, MediaFormat.KEY_COLOR_STANDARD, MediaFormat.KEY_COLOR_TRANSFER,
+            MediaFormat.KEY_COLOR_RANGE, MediaFormat.KEY_ROTATION, MediaFormat.KEY_CHANNEL_MASK, MediaFormat.KEY_IS_ADTS, MediaFormat.KEY_AAC_PROFILE,
+            MediaFormat.KEY_PCM_ENCODING, "encoder-delay", "encoder-padding", "sar-width", "sar-height"};
+
+    /** До Android 10 формат нельзя ни скопировать, ни убрать из него ключ: собираем новый. */
+    private static MediaFormat rebuild(MediaFormat src, String mime) {
+        MediaFormat f = src.containsKey(MediaFormat.KEY_WIDTH)
+                ? MediaFormat.createVideoFormat(mime, src.getInteger(MediaFormat.KEY_WIDTH), src.getInteger(MediaFormat.KEY_HEIGHT))
+                : MediaFormat.createAudioFormat(mime, src.getInteger(MediaFormat.KEY_SAMPLE_RATE), src.getInteger(MediaFormat.KEY_CHANNEL_COUNT));
+        java.util.List<String> keys = new ArrayList<>(java.util.Arrays.asList(INTS));
+        if (mime.equals(src.getString(MediaFormat.KEY_MIME))) {
+            keys.add(MediaFormat.KEY_PROFILE);
+            keys.add(MediaFormat.KEY_LEVEL);
+        }
+        for (String k : keys) if (src.containsKey(k)) try { f.setInteger(k, src.getInteger(k)); } catch (ClassCastException ignored) { }
+        if (src.containsKey(MediaFormat.KEY_DURATION)) f.setLong(MediaFormat.KEY_DURATION, src.getLong(MediaFormat.KEY_DURATION));
+        for (String k : new String[]{"csd-0", "csd-1", "csd-2", MediaFormat.KEY_HDR_STATIC_INFO}) if (src.containsKey(k)) f.setByteBuffer(k, src.getByteBuffer(k));
+        return f;
+    }
+
     private static MediaFormat copy(MediaFormat src, String mime) {
+        if (Build.VERSION.SDK_INT < 29) return rebuild(src, mime);
         MediaFormat f = new MediaFormat(src);
         f.setString(MediaFormat.KEY_MIME, mime);
         if (!mime.equals(src.getString(MediaFormat.KEY_MIME))) {

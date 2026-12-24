@@ -203,11 +203,19 @@ public class DeviceTest extends Device {
         tapDesc("Экспорт видео");
         wait("the save window", x -> text(x).equals("Сохранить видео"));
         tap("Сохранить");
+        final boolean old = android.os.Build.VERSION.SDK_INT < 29;   // there the app asks the system where to save
+        final Uri own = Uri.fromFile(new File(out, "video_" + as + ".mp4"));
+        if (old) {
+            rest(2500);
+            shell("input keyevent 4");
+            rest(2500);
+            pick(EditorActivity.REQ_SAVE_VIDEO, own);
+        }
         idle(600_000, "export " + as);
         wait("the result screen", x -> text(x).equals("Видео готово"));
         shot("result_" + as);
         tapDesc("Закрыть и вернуться");
-        Uri u = saved(as);
+        Uri u = old ? own : saved(as);
         say("      export " + as + ": " + (SystemClock.elapsedRealtime() - t) / 1000 + " s for " + Project.total() / 1e6 + " s of video; " + facts(u));
         return u;
     }
