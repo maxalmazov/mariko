@@ -232,7 +232,10 @@ final class Kit {
             int w = MeasureSpec.getSize(ws), h = 0;
             for (cols = 4; cols > 2; cols--) {
                 boolean ok = true;
-                for (int i = 0; i < getChildCount(); i++) if (getChildAt(i) instanceof Tile && !((Tile) getChildAt(i)).fits(cell(w, cols))) ok = false;
+                for (int i = 0; i < getChildCount(); i++) {
+                    View v = getChildAt(i);
+                    if (v instanceof Tile ? !((Tile) v).fits(cell(w, cols)) : v.getMinimumWidth() > cell(w, cols)) ok = false;
+                }
                 if (ok) break;
             }
             int cw = MeasureSpec.makeMeasureSpec(cell(w, cols), MeasureSpec.EXACTLY);

@@ -427,6 +427,28 @@ for Android; their projects are not migrated.
 - Tests: `ZoomTest`, `AutoZoomTest`, `DraftRoundTripTest`, `ActionsTest`; `tests/gl` draws zoom alone, in a crop and in the reframe window.
   Emulator scenarios `t25_zoom`, `t26_auto_zoom`, `t27_pick_colour`.
 
+### Common design, part A (4.9.27)
+
+`docs/design.md` is the spec shared with mariko-ios; it is not changed here. Part A covers sections 1-4, 8 and 9.
+
+- **`Kit`** holds every button, tile, chip, card, row and field, and the text sizes. The old looks in `Ui` are gone. States (pressed 60 %,
+  disabled 40 %) come from one `StateListAnimator`, so nobody sets the opacity of a button by hand.
+- **`Kit.TileGrid`** measures the labels: four columns, three if a word does not fit, two with a very large system font.
+  **`Kit.Choice`** is the segmented control, or chips when the labels do not fit or there are more than four.
+- **`DesignCheck`** in `tests/run.sh` fails when a screen makes its own button, field, background, text size or system message, when text on
+  accent has a contrast below 3:1 in any theme, or when a known message is too long for two lines.
+- **Main screen:** `TopBar`, `ControlsBar`, `ToolTabs` and `PanelHost` are assembled in `EditorActivity`, which lost about 600 lines
+  (also `StylePanel` and `EditorTour`). The tabs stay in both states. `EditorActivity.parentOf` knows which page is inside which.
+- **`PanelRoom`** gives all tabs one height: 38 % of the screen, 46 % and 28 % with the compact and the large timeline. The video keeps 150 dp.
+- **`TimelineOptions`** is the window "Вид таймлайна". "Паузы" and "Слова-паразиты" take the value of the old common switch.
+- **`Message`** shows a capsule at the top of the video, or in the title row of the open window. Unknown long texts open a window. The
+  system message is left for one case: background work that ends after the editor was closed.
+- The 480p check moved from the top bar to the export window.
+- "Слои" is an entry page with three tiles until part C.
+- Tests: `DesignCheck`, `PanelRoomTest`; on the emulator `t28_main_screen`, `t29_screens` (the common screenshots, `docs/design-screens`) and
+  `t30_sizes`: 360 x 640 and 412 x 915 dp, system font 1.0 and 1.3, both kinds of navigation. They read the layout of every text:
+  nothing cut, no broken word, nothing beyond the edge, touch areas.
+
 ## 4. Acceptance status
 
 "Device" below means a real phone; the emulator run is described above.

@@ -53,11 +53,12 @@ final class TimelineOptions {
 
     /** Настройка пользователя и то, чему на маленьком экране сейчас нет места. */
     void fold() {
-        boolean open = e.panel != null;
         android.util.DisplayMetrics d = e.getResources().getDisplayMetrics();
-        boolean small = d.heightPixels / d.density < PanelRoom.SHORT;
-        int sel = e.selAudio != null ? e.selAudio.video ? LaneLayout.WINDOWS : LaneLayout.AUDIO : e.selSticker != null ? TimelineView.groupOf(e.selSticker) : -1;
-        e.timeline.setFolded(PanelRoom.folded(prefs().getInt("tlFold", 0), small, open, sel), small && open, !small || !open || "captions".equals(e.panel) || "style".equals(e.panel));
+        boolean open = e.panel != null, cues = "captions".equals(e.panel) || "style".equals(e.panel);
+        boolean small = d.heightPixels / d.density < PanelRoom.SHORT, tight = small && (open || Project.clips.isEmpty());
+        // рядом с дорожкой субтитров другой места нет
+        int sel = cues ? -1 : e.selAudio != null ? e.selAudio.video ? LaneLayout.WINDOWS : LaneLayout.AUDIO : e.selSticker != null ? TimelineView.groupOf(e.selSticker) : -1;
+        e.timeline.setFolded(PanelRoom.folded(prefs().getInt("tlFold", 0), small, open, sel), tight, !tight || open && cues);
     }
 
     // ---------------------------------------------------------------- размер

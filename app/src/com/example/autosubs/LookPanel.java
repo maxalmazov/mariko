@@ -50,11 +50,10 @@ final class LookPanel {
             return col;
         }
         LinearLayout row = new LinearLayout(e);
-        int tw = Ui.dp(e, 62);
         if (tab == 0) {
-            for (int i = 0; i < Filters.COLOR_NAMES.length; i++) row.addView(cell(c, i, null), Ui.lp(e, tw + Ui.dp(e, 6), -2, 0, 8, 4, 0));
+            for (int i = 0; i < Filters.COLOR_NAMES.length; i++) row.addView(cell(c, i, null), Ui.lp(e, -2, -2, 0, 8, 4, 0));
         } else {
-            for (int id : Filters.STYLIZED_IDS) row.addView(cell(c, id, Filters.STYLE_ICONS[id - Filters.STYLE_BASE]), Ui.lp(e, tw + Ui.dp(e, 6), -2, 0, 8, 4, 0));
+            for (int id : Filters.STYLIZED_IDS) row.addView(cell(c, id, Filters.STYLE_ICONS[id - Filters.STYLE_BASE]), Ui.lp(e, -2, -2, 0, 8, 4, 0));
         }
         col.addView(Ui.hscroll(e, row));
         if (c.filter != 0) {
@@ -181,6 +180,8 @@ final class LookPanel {
         lab.setSingleLine(true);
         lab.setGravity(Gravity.CENTER);
         cell.addView(lab, Ui.lp(e, -2, -2, 0, 3, 0, 0));
+        // с крупным шрифтом название шире картинки: плитка растёт вместе с ним
+        cell.setMinimumWidth(Math.max(tw + Ui.dp(e, 10), (int) Math.ceil(lab.getPaint().measureText(Filters.name(id))) + Ui.dp(e, 4)));
         return cell;
     }
 }
