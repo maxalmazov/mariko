@@ -149,6 +149,7 @@ public class EditorActivity extends Activity {
         @Override public void run() {
             boolean on = player.isPlaying();
             if (on) setPos(player.positionUs(), true);
+            else player.wakeFrame();
             followGuide();
             ui.postDelayed(this, on ? 33 : 300);   // на паузе не будим процессор 30 раз в секунду
         }

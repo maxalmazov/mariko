@@ -246,7 +246,26 @@ public class PreviewPlaybackTest {
         check(Math.abs(at - mp().getCurrentPosition() * 1000L) <= 2_000, "and stays on the paused frame");
     }
 
+    /** The file is open, but the window stays empty (Android 14 now and then): the frame is asked for again. */
+    static void emptyWindow() {
+        open(video("a", 0, 3_000_000, 1));
+        check(!pl.wakeFrame(), "half a second first");
+        MediaPlayer.advance(500_000);
+        check(pl.wakeFrame(), "nothing came: ask");
+        check(!pl.wakeFrame(), "one at a time");
+        MediaPlayer.advance(600_000);
+        pl.clock.seenNs = MediaPlayer.nowUs * 1000;
+        check(!pl.wakeFrame(), "a frame came");
+        open(video("a", 0, 3_000_000, 1));
+        int n = 0;
+        for (int k = 0; k < 40; k++) { MediaPlayer.advance(300_000); if (pl.wakeFrame()) n++; }
+        check(n == 8, "gives up after a while: " + n);
+        pl.play();
+        check(!pl.wakeFrame(), "not while playing");
+    }
+
     public static void main(String[] a) {
+        emptyWindow();
         // only photos: no video player at all, exact length
         open(photo(2_000_000), photo(500_000), photo(1_000_000));
         long t0 = MediaPlayer.nowUs;
