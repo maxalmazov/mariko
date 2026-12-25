@@ -96,8 +96,8 @@ final class OverlayPanel extends SectionPanel {
         AudioItem o = sel();
         if (o == null) return a.label;
         switch (a) {
-            case SPEED: return Math.abs(o.speed - 1f) < 0.005f ? a.label : a.label + " " + SpeedPanel.name(o.speed);
-            case VOLUME: return o.volPct == 100 ? a.label : a.label + " " + o.volPct + "%";
+            case SPEED: return a.label + " " + SpeedPanel.name(o.speed);
+            case VOLUME: return a.label + " " + o.volPct + "%";
             default: return a.label;
         }
     }

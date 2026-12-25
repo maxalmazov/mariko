@@ -71,8 +71,8 @@ final class VideoPanel extends SectionPanel {
         Clip c = e.clipAt(e.posUs);
         if (c == null) return a.label;
         switch (a) {
-            case SPEED: return c.curve != null ? "Кривая скорости" : Math.abs(c.speed - 1f) < 0.005f ? a.label : a.label + " " + SpeedPanel.name(Math.round(c.speed * 100) / 100f);
-            case VOLUME: return c.volPct == 100 ? a.label : a.label + " " + c.volPct + "%";
+            case SPEED: return c.curve != null ? "Кривая скорости" : a.label + " " + SpeedPanel.name(Math.round(c.speed * 100) / 100f);
+            case VOLUME: return a.label + " " + c.volPct + "%";
             case TRANSITION: return e.clipIndexAtPos() == 0 ? "Появление" : a.label;
             default: return a.label;
         }
@@ -83,6 +83,8 @@ final class VideoPanel extends SectionPanel {
         int i = e.clipIndexAtPos();
         switch (a) {
             case VOLUME: return c != null && c.hasAudio;
+            case PAUSES: case CHECK: return Project.hasVideoSound();
+            case FILLERS: case TRANSCRIPT: return e.cueCount() > 0;
             case LEFT: return i > 0;
             case RIGHT: return i < Project.clips.size() - 1;
             default: return true;

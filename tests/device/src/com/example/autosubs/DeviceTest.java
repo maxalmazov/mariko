@@ -138,7 +138,7 @@ public class DeviceTest extends Device {
     /** The tabs below the panel (Фильтры, Видео) and the row under the video (Вид таймлайна) are not tiles. */
     private View tile(String s) {
         for (View x : visible()) {
-            boolean other = false;
+            boolean other = x instanceof EditText;
             for (Object p = x.getParent(); p instanceof View; p = ((View) p).getParent()) if (p instanceof ToolTabs || p instanceof ControlsBar) other = true;
             if (x.isClickable() && desc(x).startsWith(s) && !other) return x;
         }
@@ -1025,8 +1025,14 @@ public class DeviceTest extends Device {
         Cue first = e.globalCues().get(0);
         at((first.startUs + first.endUs) / 2);
         shot("caption_shown");
-        tap("Разбить");
-        check(true, "a caption is split");
+        int lines = e.globalCues().size();
+        act(Act.SPLIT);
+        rest(300);
+        check(e.globalCues().size() == lines + 1, "a caption is split");
+        act(Act.MERGE);
+        rest(300);
+        check(e.globalCues().size() == lines, "and joined again");
+        tapDesc("Отменить");
         tapDesc("Отменить");
         tap("Оформление");
         rest(700);
@@ -1452,6 +1458,21 @@ tapDesc("Экспорт видео");
                 final AudioItem m = a;
                 at(m.startUs + 900_000);
                 ui(() -> { e.selSticker = null; e.selAudio = m; e.showPanel("sound"); });
+                break;
+            case SUBTITLE:
+                Clip v = null;
+                for (Clip x : Project.clips) if (!x.photo && v == null) v = x;
+                final Clip in = v;
+                ui(() -> {
+                    e.typing.close();
+                    in.cues.clear();
+                    in.cues.add(new Cue(200_000, 1_400_000, "ну вот это проверка слов"));
+                    in.cues.add(new Cue(1_500_000, 1_900_000, "и вторая строка"));
+                    e.selAudio = null;
+                    e.selSticker = null;
+                });
+                at(e.offsetOf(in) + 800_000);
+                ui(() -> e.showPanel("captions"));
                 break;
             case WINDOW:
                 AudioItem w = null;

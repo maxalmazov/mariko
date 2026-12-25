@@ -2065,7 +2065,7 @@ public class EditorActivity extends Activity implements Message.Host {
         }
         workRunning = true;
         runningJob = title;
-        int icon = title.startsWith("Создание") ? R.drawable.ic_export : title.equals("Стабилизация") ? R.drawable.ic_steady : title.equals("Следить за лицом") ? R.drawable.ic_face : title.equals("Автозум") ? R.drawable.ic_zoom : R.drawable.ic_mic;
+        int icon = title.startsWith("Создание") ? R.drawable.ic_export : title.equals("Стабилизация") ? R.drawable.ic_steady : title.equals("Следить за лицом") ? R.drawable.ic_face : title.equals("Автозум") ? R.drawable.ic_add : R.drawable.ic_mic;
         cancel = new Cancel();
         final Cancel cn = cancel;
         workTitle = title;
