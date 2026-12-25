@@ -1,0 +1,14 @@
+ok    without subtitles it offers to create them
+ok    every second phrase is closer, one step: [0:1.0@0.5,0.5/0*, 2000000:1.2@0.4166666666666667,0.477/0*, 4000000:1.0@0.5,0.5/0*]
+      the centre 0.4166666666666667, the face is at 0.4166666666666667
+ok    it looks at the face
+ok    the second run changes nothing
+ok    the check mark leads back to the editor
+ok    still one step
+      export auto_zoom: 56 s for 7.0 s of video; video/avc 1280x720 7000 ms; audio/mp4a-latm 6989 ms; 
+ok    a frame of the video at 1000 ms is taken in 83 ms
+ok    the usual size: the preview and the finished video differ by 5.2 of 255
+ok    a frame of the video at 2700 ms is taken in 140 ms
+ok    closer: the preview and the finished video differ by 4.9 of 255
+ok    one step back
+DONE t26_auto_zoom: 11 ok, 0 bad

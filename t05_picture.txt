@@ -1,0 +1,30 @@
+ok    the check mark leads back to the editor
+ok    crop 1:1 gives 720x720
+ok    crop undone
+ok    filter Ярко
+ok    filter Сепия
+ok    filter Золотой час
+ok    filter Неон
+ok    style Комикс is seen in the preview: changed by 26, brightness 91
+ok    style Эскиз is seen in the preview: changed by 111, brightness 218
+ok    style Поп-арт is seen in the preview: changed by 23, brightness 99
+ok    style Неон-контур is seen in the preview: changed by 93, brightness 19
+ok    style Акварель is seen in the preview: changed by 17, brightness 127
+ok    style Масло is seen in the preview: changed by 9, brightness 112
+ok    style Глитч is seen in the preview: changed by 9, brightness 106
+ok    style Рельеф is seen in the preview: changed by 33, brightness 106
+ok    style Дуотон is seen in the preview: changed by 31, brightness 82
+ok    style Манга is seen in the preview: changed by 82, brightness 114
+      export comic: 140 s for 18.5 s of video; video/avc 1280x720 18500 ms; audio/mp4a-latm 18483 ms; 
+ok    comic: preview and finished video differ by 13.5 of 255 (320x180, 320x180)
+ok    colour correction: [40, 0, 0, 0, 0, 0, 80]
+ok    and the preview is brighter: 112 → 157
+ok    mask Прямоуг.
+ok    mask Эллипс
+ok    mask Граница
+      mask view 1080x608, picture RectF(0.0, 699.25, 1080.0, 1306.75)
+ok    the mask follows the finger: 0.5 → 0.65
+ok    the check mark leads back to the editor
+      export mask: 115 s for 18.5 s of video; video/avc 1280x720 18500 ms; audio/mp4a-latm 18483 ms; 
+ok    mask: preview and finished video differ by 14.3 of 255 (320x180, 320x180)
+DONE t05_picture: 26 ok, 0 bad

@@ -1,0 +1,4 @@
+ok    FFmpeg is here
+      export track: 138 s for 18.5 s of video; video/avc 1280x720 18500 ms; audio/mp4a-latm 18483 ms; text/3gpp-tt 2500 ms; 
+ok    the finished video has a subtitle track: video/avc 1280x720 18500 ms; audio/mp4a-latm 18483 ms; text/3gpp-tt 2500 ms; 
+DONE t21_track_arm: 2 ok, 0 bad
