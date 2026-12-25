@@ -1,0 +1,13 @@
+ok    pulling the edge trims the part: 18300 → 16800 ms
+ok    one step back
+ok    a panel is open
+ok    size 0: the panel keeps its height, 294 dp
+ok    size 0: the video gives way to the timeline, 203 dp
+ok    size 1: the panel keeps its height, 294 dp
+ok    size 1: the video gives way to the timeline, 185 dp
+ok    size 2: the panel keeps its height, 294 dp
+ok    size 2: the video gives way to the timeline, 156 dp
+ok    lanes fold and the timeline changes its size
+ok    format 1:1
+ok    the format is undone
+DONE t19_timeline: 12 ok, 0 bad

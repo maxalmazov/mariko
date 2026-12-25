@@ -1,0 +1,183 @@
+ok    0,5× length
+ok    speed 0,5×: the line runs at 0.97 of real time
+ok    speed 0,5×: picture and line agree in 11 of 12 looks, worst 5 source frames, 12 different pictures
+ok    2× length
+      2.0x: separate frames true
+      speed 2×, attempt: pace 1.00, 7 of 10 looks agree, worst 62
+ok    speed 2×: the line runs at 1.00 of real time
+ok    speed 2×: picture and line agree in 10 of 11 looks, worst 78 source frames, 6 different pictures
+ok    4× length
+      4.0x: separate frames true
+ok    speed 4×: the line runs at 1.00 of real time
+ok    speed 4×: picture and line agree in 14 of 14 looks, worst 120 source frames, 6 different pictures
+      export x10: 47 s for 1.83 s of video; video/avc 1280x720 1833 ms; audio/mp4a-latm 1811 ms; 
+ok    10x in the finished video: 55 frames, 0 unreadable, worst error 0 source frames at 0 ms
+ok    a speed curve is set
+ok    curve Герой: the line runs at 1.01 of real time
+ok    curve Герой: picture and line agree in 15 of 15 looks, worst 7 source frames, 15 different pictures
+ok    a point of the curve moves under the finger: [1.0, 1.0, 0.75, 1.0, 1.0]
+      export curve: 157 s for 19.679164 s of video; video/avc 1280x720 19679 ms; audio/mp4a-latm 19667 ms; 
+ok    a curve in the finished video: 549 frames, 0 unreadable, worst error 1 source frames at 4633 ms
+ok    with sound
+ok    a part with a curve is split
+ok    through the join inside a curve: the line runs at 1.00 of real time
+ok    through the join inside a curve: picture and line agree in 13 of 13 looks, worst 3 source frames, 13 different pictures
+DONE t04_speed: 19 ok, 0 bad
+ok    the list of layers, nothing is selected
+ok    a new title is selected at once
+ok    the title has the typed text
+ok    appearance Плавно
+ok    appearance Снизу
+ok    appearance Прыжок
+ok    a finger moves the title: 0.3 → 0.55
+ok    the list of layers, nothing is selected
+ok    the library is a page of the layers
+ok    a new sticker is selected at once
+ok    a sticker from the library: a:beat
+ok    a GIF is added: g:/data/user/0/com.maxalmazov.mariko/files/stickers/s1798191269069.gif
+ok    the list of layers, nothing is selected
+ok    three layers by time: [Анимированный стикер, 0:00,5 – 0:03,5, GIF, 0:00,5 – 0:03,5, «Проверка 123», 0:01,5 – 0:02,5]
+ok    a row selects the title and moves the line into it: 1501000
+ok    a copy
+ok    after deleting the list is shown
+ok    a frame of the video at 900 ms is taken in 557 ms
+      export titles: 143 s for 18.3 s of video; video/avc 1280x720 18300 ms; audio/mp4a-latm 18297 ms; 
+ok    a frame of the video at 900 ms is taken in 454 ms
+ok    the title is in the finished video: 60.84457478005865
+ok    the GIF as well: 42.51808406647116
+DONE t08_text: 21 ok, 0 bad
+      9 s, the system detector sees the drawn face in 21 of 21 looks
+ok    the search ends, the project is 9:16
+ok    the system detector finds the drawn face
+ok    the window holds the face: 0.09844687499999999…0.414853125, then 0.5664942343291098…0.8829004843291098
+      export face: 62 s for 7.0 s of video; video/avc 720x1280 7000 ms; audio/mp4a-latm 6989 ms; 
+ok    a vertical video: video/avc 720x1280 7000 ms; audio/mp4a-latm 6989 ms; 
+ok    a frame of the video at 1000 ms is taken in 58 ms
+ok    the face is where it should be at 1000 ms: ffcebcab
+ok    a frame of the video at 6500 ms is taken in 116 ms
+ok    the face is where it should be at 6500 ms: ffd1bdad
+ok    the frame is shifted by hand: 30
+DONE t12_face: 9 ok, 0 bad
+      libraries: /data/app/~~XsiaiilMxS0P3h9ZcJrfDA==/com.maxalmazov.mariko-vi_HaIWnuqpfShAjGk8ePQ==/lib/arm64
+ok    ProRes is converted by the built-in FFmpeg: 3000 ms
+ok    and shows the right frame: 30
+DONE t16_convert_arm: 2 ok, 0 bad
+ok    pulling the edge trims the part: 18300 → 16800 ms
+ok    one step back
+ok    a panel is open
+ok    size 0: the panel keeps its height, 294 dp
+ok    size 0: the video gives way to the timeline, 203 dp
+ok    size 1: the panel keeps its height, 294 dp
+ok    size 1: the video gives way to the timeline, 185 dp
+ok    size 2: the panel keeps its height, 294 dp
+ok    size 2: the video gives way to the timeline, 156 dp
+ok    lanes fold and the timeline changes its size
+ok    format 1:1
+ok    the format is undone
+DONE t19_timeline: 12 ok, 0 bad
+ok    a pinch is one point: [1000000:1.600000023841858@0.5,0.5]
+ok    the preview is closer
+ok    the picture follows the finger
+ok    closing brings everything back, without a step
+ok    the slider sets a second point: [1000000:1.600000023841858@0.5,0.5, 3000000:1.0@0.5,0.5]
+ok    the point is moved by a button
+ok    the point is dragged on the strip: 3823307
+ok    the check mark leads back to the editor
+ok    all of it is one step
+      export zoom: 57 s for 7.0 s of video; video/avc 1280x720 7000 ms; audio/mp4a-latm 6989 ms; 
+ok    a frame of the video at 1000 ms is taken in 90 ms
+ok    zoomed: the preview and the finished video differ by 4.9 of 255
+ok    a frame of the video at 2000 ms is taken in 83 ms
+ok    on the way: the preview and the finished video differ by 4.5 of 255
+ok    a frame of the video at 5500 ms is taken in 108 ms
+ok    after it: the preview and the finished video differ by 4.8 of 255
+      export zoom_vertical: 63 s for 7.0 s of video; video/avc 720x1280 7000 ms; audio/mp4a-latm 6989 ms; 
+ok    a frame of the video at 1000 ms is taken in 69 ms
+ok    zoomed, 9:16: the preview and the finished video differ by 3.0 of 255
+ok    a frame of the video at 2000 ms is taken in 67 ms
+ok    on the way, 9:16: the preview and the finished video differ by 2.9 of 255
+ok    the zoom goes on after the cut
+ok    the check mark leads back to the editor
+ok    all points are removed
+DONE t25_zoom: 22 ok, 0 bad
+ok    one tool: no tabs, no tiles, a larger video
+ok    speed: nothing is cut, broken or too small
+ok    speed: rows of tiles are full
+ok    a held slider: the rest fades, nothing moves
+ok    and comes back
+ok    a finger on the video shows it without the correction: 174 → 112
+ok    and with it again
+ok    the arrow leads back to the tiles
+ok    the frame: nothing is cut, broken or too small
+ok    the frame: rows of tiles are full
+ok    the check mark leads back to the editor
+ok    mask, Форма: nothing is cut, broken or too small
+ok    mask, Форма: rows of tiles are full
+ok    mask, Край: nothing is cut, broken or too small
+ok    mask, Край: rows of tiles are full
+ok    mask, Место: nothing is cut, broken or too small
+ok    mask, Место: rows of tiles are full
+ok    mask, Поворот: nothing is cut, broken or too small
+ok    mask, Поворот: rows of tiles are full
+ok    mask, Размер: nothing is cut, broken or too small
+ok    mask, Размер: rows of tiles are full
+ok    the check mark leads back to the editor
+ok    two choices of the mask are one step
+ok    Back brings the mask back
+ok    the check mark leads back to the editor
+ok    nothing changed: no step
+ok    zoom, Приближение: nothing is cut, broken or too small
+ok    zoom, Приближение: rows of tiles are full
+ok    zoom, Точки: nothing is cut, broken or too small
+ok    zoom, Точки: rows of tiles are full
+ok    zoom, Автозум: nothing is cut, broken or too small
+ok    zoom, Автозум: rows of tiles are full
+ok    zoom, Сделать автозум: nothing is cut, broken or too small
+ok    zoom, Сделать автозум: rows of tiles are full
+ok    the check mark leads back to the editor
+ok    a small window: nothing is cut, broken or too small
+ok    a small window: rows of tiles are full
+ok    at most 40 % of the screen
+ok    the choice is seen at once, the window stays
+ok    Back closes the window only
+DONE t32_adjust: 40 ok, 0 bad
+ok    a new window is selected at once
+ok    the list of layers, nothing is selected
+ok    a new title is selected at once
+ok    the field of a title comes first
+ok    the list of layers, nothing is selected
+ok    the library is an inner page
+ok    a new sticker is selected at once
+ok    the list of layers, nothing is selected
+ok    the list of layers: nothing is cut, broken or too small
+ok    the list of layers: rows of tiles are full
+ok    one list by the time of start: [Видео · green.mp4, 0:00,3 – 0:05,3, «Текст», 0:00,8 – 0:03,8, Анимированный стикер, 0:01,3 – 0:04,3]
+ok    the list of layers, nothing is selected
+ok    the row opens «Видео»
+ok    and the line is inside the layer: 301000
+ok    «Видео»: nothing is cut, broken or too small
+ok    «Видео»: rows of tiles are full
+ok    the list of layers, nothing is selected
+ok    the row opens «Текст»
+ok    and the line is inside the layer: 801000
+ok    «Текст»: nothing is cut, broken or too small
+ok    «Текст»: rows of tiles are full
+ok    the list of layers, nothing is selected
+ok    the row opens «Стикер»
+ok    and the line is inside the layer: 1301000
+ok    «Стикер»: nothing is cut, broken or too small
+ok    «Стикер»: rows of tiles are full
+ok    the selected layer opens again with the tab
+ok    after deleting the list is shown
+ok    undo brings the layer back into the list
+ok    a new photo is selected at once: p:/data/user/0/com.maxalmazov.mariko/files/photos/f0f7c46a-fb3a-4a7e-a036-5427a024a6a5.jpg
+ok    the file is old now
+ok    a photo of a draft is not cleaned up
+ok    the list of layers, nothing is selected
+ok    it is in the list
+ok    the list of layers: rows of tiles are full
+ok    a frame of the video at 3000 ms is taken in 242 ms
+      export photo_layer: 233 s for 26.3 s of video; video/avc 1280x720 26300 ms; audio/mp4a-latm 26284 ms; 
+ok    a frame of the video at 3000 ms is taken in 262 ms
+ok    the photo is in the finished video: 99.30791788856305
+DONE t34_layers: 38 ok, 0 bad

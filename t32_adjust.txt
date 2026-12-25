@@ -1,0 +1,41 @@
+ok    one tool: no tabs, no tiles, a larger video
+ok    speed: nothing is cut, broken or too small
+ok    speed: rows of tiles are full
+ok    a held slider: the rest fades, nothing moves
+ok    and comes back
+ok    a finger on the video shows it without the correction: 174 → 112
+ok    and with it again
+ok    the arrow leads back to the tiles
+ok    the frame: nothing is cut, broken or too small
+ok    the frame: rows of tiles are full
+ok    the check mark leads back to the editor
+ok    mask, Форма: nothing is cut, broken or too small
+ok    mask, Форма: rows of tiles are full
+ok    mask, Край: nothing is cut, broken or too small
+ok    mask, Край: rows of tiles are full
+ok    mask, Место: nothing is cut, broken or too small
+ok    mask, Место: rows of tiles are full
+ok    mask, Поворот: nothing is cut, broken or too small
+ok    mask, Поворот: rows of tiles are full
+ok    mask, Размер: nothing is cut, broken or too small
+ok    mask, Размер: rows of tiles are full
+ok    the check mark leads back to the editor
+ok    two choices of the mask are one step
+ok    Back brings the mask back
+ok    the check mark leads back to the editor
+ok    nothing changed: no step
+ok    zoom, Приближение: nothing is cut, broken or too small
+ok    zoom, Приближение: rows of tiles are full
+ok    zoom, Точки: nothing is cut, broken or too small
+ok    zoom, Точки: rows of tiles are full
+ok    zoom, Автозум: nothing is cut, broken or too small
+ok    zoom, Автозум: rows of tiles are full
+ok    zoom, Сделать автозум: nothing is cut, broken or too small
+ok    zoom, Сделать автозум: rows of tiles are full
+ok    the check mark leads back to the editor
+ok    a small window: nothing is cut, broken or too small
+ok    a small window: rows of tiles are full
+ok    at most 40 % of the screen
+ok    the choice is seen at once, the window stays
+ok    Back closes the window only
+DONE t32_adjust: 40 ok, 0 bad

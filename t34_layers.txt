@@ -1,0 +1,40 @@
+ok    a new window is selected at once
+ok    the list of layers, nothing is selected
+ok    a new title is selected at once
+ok    the field of a title comes first
+ok    the list of layers, nothing is selected
+ok    the library is an inner page
+ok    a new sticker is selected at once
+ok    the list of layers, nothing is selected
+ok    the list of layers: nothing is cut, broken or too small
+ok    the list of layers: rows of tiles are full
+ok    one list by the time of start: [Видео · green.mp4, 0:00,3 – 0:05,3, «Текст», 0:00,8 – 0:03,8, Анимированный стикер, 0:01,3 – 0:04,3]
+ok    the list of layers, nothing is selected
+ok    the row opens «Видео»
+ok    and the line is inside the layer: 301000
+ok    «Видео»: nothing is cut, broken or too small
+ok    «Видео»: rows of tiles are full
+ok    the list of layers, nothing is selected
+ok    the row opens «Текст»
+ok    and the line is inside the layer: 801000
+ok    «Текст»: nothing is cut, broken or too small
+ok    «Текст»: rows of tiles are full
+ok    the list of layers, nothing is selected
+ok    the row opens «Стикер»
+ok    and the line is inside the layer: 1301000
+ok    «Стикер»: nothing is cut, broken or too small
+ok    «Стикер»: rows of tiles are full
+ok    the selected layer opens again with the tab
+ok    after deleting the list is shown
+ok    undo brings the layer back into the list
+ok    a new photo is selected at once: p:/data/user/0/com.maxalmazov.mariko/files/photos/f0f7c46a-fb3a-4a7e-a036-5427a024a6a5.jpg
+ok    the file is old now
+ok    a photo of a draft is not cleaned up
+ok    the list of layers, nothing is selected
+ok    it is in the list
+ok    the list of layers: rows of tiles are full
+ok    a frame of the video at 3000 ms is taken in 242 ms
+      export photo_layer: 233 s for 26.3 s of video; video/avc 1280x720 26300 ms; audio/mp4a-latm 26284 ms; 
+ok    a frame of the video at 3000 ms is taken in 262 ms
+ok    the photo is in the finished video: 99.30791788856305
+DONE t34_layers: 38 ok, 0 bad
