@@ -6,18 +6,16 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Locale;
 
 import static com.example.autosubs.Actions.Act;
 
-/** Вкладка «Текст»: надписи в кадре, отдельно от субтитров. */
+/** Слой «Текст»: надписи в кадре, отдельно от субтитров. */
 final class TitlePanel extends SectionPanel {
     /** Шаг отмены для набора текста уже есть: одно открытие панели — один шаг. */
     private boolean pushed;
 
-    TitlePanel(EditorActivity e) { super(e, "text"); }
+    TitlePanel(EditorActivity e) { super(e, LayersPanel.NAME); }
 
     @Override boolean can(Act a) { return sel() != null; }
 
@@ -31,27 +29,11 @@ final class TitlePanel extends SectionPanel {
         col.setOrientation(LinearLayout.VERTICAL);
         final Sticker st = sel();
         pushed = false;
-        if (st == null) {
-            col.addView(Ui.text(e, "Текст в кадре отдельно от субтитров: любая надпись, в любом месте, на любое время.", Kit.SMALL, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 8, 0, 0));
-            col.addView(addCard(), Ui.lp(e, -1, -2, 0, 10, 0, 0));
-            List<Sticker> all = new ArrayList<>();
-            for (Sticker o : Project.stickers) if (TextTitle.is(o.key)) all.add(o);
-            if (!all.isEmpty()) {
-                col.addView(Kit.section(e, "Тексты в проекте"));
-                for (final Sticker o : all) {
-                    View row = Kit.row(e, R.drawable.ic_title, TextTitle.label(o.key), Ui.fmtHund(o.startUs) + " – " + Ui.fmtHund(o.endUs), false).single().tap(v -> {
-                        if (e.posUs < o.startUs || e.posUs >= o.endUs) e.setPos(o.startUs + 1000, false);
-                        e.selectSticker(o);
-                    });
-                    col.addView(row, Ui.lp(e, -1, -2, 0, 6, 0, 0));
-                }
-            }
-            return col;
-        }
+        if (st == null) return col;
         if (section() != null) {
             switch (section()) {
                 case LOOK:
-                    e.stickerPanel.animation(col, st, "Анимация текста", "text");
+                    e.stickerPanel.animation(col, st, "Анимация текста");
                     e.stickerPanel.sizeAndAlpha(col, st, 8);
                     break;
                 case APPEAR: appear(col, st); break;
@@ -61,10 +43,9 @@ final class TitlePanel extends SectionPanel {
             }
             return col;
         }
-        col.addView(Ui.text(e, "«" + TextTitle.label(st.key) + "» · с " + Ui.fmtHund(st.startUs) + " до " + Ui.fmtHund(st.endUs), Kit.SMALL, Ui.TEXT2, false));
-        col.addView(ActionBar.build(e, Actions.Kind.TITLE, this), Ui.lp(e, -1, -2, 0, 8, 0, 0));
         field(col, st);
-        col.addView(addCard(), Ui.lp(e, -1, -2, 0, 12, 0, 4));
+        col.addView(ActionBar.build(e, Actions.Kind.TITLE, this), Ui.lp(e, -1, -2, 0, 10, 0, 0));
+        col.addView(Ui.text(e, "На видео с " + Ui.fmtHund(st.startUs) + " до " + Ui.fmtHund(st.endUs), Kit.SMALL, Ui.TEXT2, false), Ui.lp(e, -1, -2, 0, 8, 0, 0));
         return col;
     }
 
@@ -150,7 +131,7 @@ final class TitlePanel extends SectionPanel {
                 if (editTitle(st, !pushed, x -> x.text = v)) pushed = true;
             }
         });
-        col.addView(et, Ui.lp(e, -1, -2, 0, 8, 0, 0));
+        col.addView(et, new LinearLayout.LayoutParams(-1, -2));
     }
 
     /** Текст, шрифт и цвета. */
@@ -163,7 +144,7 @@ final class TitlePanel extends SectionPanel {
             final String fam = f[1];
             TextView ch = Kit.chip(e, f[0], fam.equals(t.family), v -> {
                 editTitle(st, true, x -> x.family = fam);
-                e.showPanel("text");
+                e.showPanel(name);
             });
             StyleSettings ss = new StyleSettings();
             ss.family = fam;
@@ -179,7 +160,7 @@ final class TitlePanel extends SectionPanel {
             final int fl = tf[i];
             tg.addView(Kit.chip(e, tn[i], (t.flags & fl) != 0, v -> {
                 editTitle(st, true, x -> x.flags ^= fl);
-                e.showPanel("text");
+                e.showPanel(name);
             }), Ui.lp(e, -2, -2, 0, 0, 6, 0));
         }
         col.addView(Ui.hscroll(e, tg), Ui.lp(e, -1, -2, 0, 8, 0, 0));
@@ -187,13 +168,13 @@ final class TitlePanel extends SectionPanel {
         col.addView(Kit.section(e, "Цвет текста"));
         col.addView(Ui.swatches(e, t.color, c -> {
             editTitle(st, true, x -> x.color = c);
-            e.showPanel("text");
+            e.showPanel(name);
         }), Ui.lp(e, -1, -2, 0, 2, 0, 0));
         if (t.outline()) {
             col.addView(Ui.text(e, "Цвет обводки", Kit.SMALL, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 8, 0, 4));
             col.addView(Ui.swatches(e, t.outlineColor, c -> {
                 editTitle(st, true, x -> x.outlineColor = c);
-                e.showPanel("text");
+                e.showPanel(name);
             }));
         }
         col.addView(Kit.section(e, "Фон"));
@@ -204,12 +185,10 @@ final class TitlePanel extends SectionPanel {
         }), Ui.lp(e, -1, -2, 0, 2, 0, 0));
         col.addView(Ui.swatches(e, t.boxColor, c -> {
             editTitle(st, true, x -> { x.boxColor = c; if (x.boxOpacity == 0) x.boxOpacity = 70; });
-            e.showPanel("text");
+            e.showPanel(name);
         }), Ui.lp(e, -1, -2, 0, 6, 0, 0));
     }
 
-
-    private View addCard() { return Kit.secondary(e, R.drawable.ic_add, "Добавить текст", v -> add()); }
 
     /** Новый текст у линии времени: 3 секунды, чуть ниже прошлого, если они пересекаются. */
     void add() {
@@ -232,15 +211,10 @@ final class TitlePanel extends SectionPanel {
         st.scale = 0.42f;
         st.anim = 0;
         st.appear = TitleAnimation.FADE;
-        reset();
         Project.stickers.add(st);
-        e.selSticker = st;
-        e.selAudio = null;
-        e.timeline.setSelection(null, st);
         e.timeline.refreshLanes();
         e.updateUndoUi();
-        e.showPanel("text");
-        e.updateStageStickers();
+        e.selectLayer(null, st);
         e.scheduleAutosave();
     }
 

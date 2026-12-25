@@ -71,12 +71,26 @@ public class DeviceTest extends Device {
     private void tab(String name) {
         ui(() -> { if (e.panel != null) call0("showToolbar"); });
         rest(200);
-        String layer = name.equals("Текст") ? "Текст" : name.equals("Стикеры") ? "Стикер" : name.equals("Наложение") ? "Видео" : null;
-        tapDesc(layer == null ? name : "Слои");
-        if (layer == null) return;
-        rest(300);
-        tap(tile(layer));
+        tapDesc(name);
     }
+
+    /** The list of layers with nothing selected. */
+    private void layers() {
+        tab("Слои");
+        rest(300);
+        if (get(() -> e.layersPanel.inner())) tapDesc("Назад");
+        rest(300);
+        check("Слои".equals(get(() -> e.layersPanel.title())) && e.selSticker == null && e.selAudio == null, "the list of layers, nothing is selected");
+    }
+
+    /** A row of the list by the beginning of its name. */
+    private void layer(String name) {
+        layers();
+        tap(tile(name));
+        rest(500);
+    }
+
+    private boolean page(String name) { return get(() -> LayersPanel.NAME.equals(e.panel) && e.layersPanel.page().equals(name)); }
 
     private void call0(String m) throws Exception {
         java.lang.reflect.Method x = EditorActivity.class.getDeclaredMethod(m);
@@ -823,9 +837,10 @@ public class DeviceTest extends Device {
         open();
         add("speech.mp4");
         at(500_000);
-        tab("Текст");
-        tap("Добавить текст");
+        layers();
+        tap(tile("Текст"));
         rest(700);
+        check(page("TitlePanel") && e.selSticker != null, "a new title is selected at once");
         final EditText et = (EditText) wait("the text field", x -> x instanceof EditText);
         ui(() -> et.setText("Проверка 123"));
         rest(500);
@@ -849,10 +864,14 @@ public class DeviceTest extends Device {
         touch(box.left + box.width() * t.cx, box.top + box.height() * t.cy, 0, box.height() * 0.25f, 12);
         rest(500);
         check(t.cy > y0 + 0.12f, "a finger moves the title: " + y0 + " → " + t.cy);
-        tab("Стикеры");
+        layers();
+        tap(tile("Стикер"));
+        rest(400);
+        check(page("library"), "the library is a page of the layers");
         ui(() -> e.addSticker(StickerStore.PACKS[0][0]));
         rest(700);
         Sticker st = e.selSticker;
+        check(page("StickerPanel"), "a new sticker is selected at once");
         check(!TextTitle.is(st.key), "a sticker from the library: " + st.key);
         shot("sticker");
         act(Act.MOTION);
@@ -862,6 +881,26 @@ public class DeviceTest extends Device {
         must(15_000, "the GIF", () -> Project.stickers.size() > had);
         rest(1200);
         check(e.selSticker.key.startsWith("g:"), "a GIF is added: " + e.selSticker.key);
+        // the list: every layer in the order of time; a row selects it and moves the line into it
+        final Sticker gif = e.selSticker;
+        ui(() -> { t.startUs = 1_500_000; t.endUs = 2_500_000; Project.syncOverlays(); e.timeline.refreshLanes(); });
+        at(100_000);
+        layers();
+        List<String> rows = new ArrayList<>();
+        for (View v : visible()) if (v instanceof Kit.Row) rows.add(desc(v));
+        check(rows.size() == 3 && rows.get(2).startsWith("«Проверка 123»"), "three layers by time: " + rows);
+        shot("layers");
+        tap(tile("«Проверка 123»"));
+        rest(500);
+        check(e.selSticker == t && page("TitlePanel") && e.posUs >= t.startUs && e.posUs < t.endUs, "a row selects the title and moves the line into it: " + e.posUs);
+        act(Act.COPY);
+        rest(400);
+        check(e.selSticker != t && Project.stickers.size() == 4, "a copy");
+        act(Act.DELETE);
+        rest(400);
+        check(page("list") && Project.stickers.size() == 3 && e.selSticker == null, "after deleting the list is shown");
+        ui(() -> { t.startUs = 0; t.endUs = 3_000_000; e.selectSticker(gif); });
+        rest(400);
         shot("gif");
         at(900_000);
         Bitmap b = frame(Project.clips.get(0).uri, 900_000, 640);
@@ -1426,7 +1465,7 @@ tapDesc("Экспорт видео");
                 }
                 final AudioItem o = w;
                 at(o.startUs + 900_000);
-                ui(() -> { e.selectOverlay(o); e.showPanel("overlay"); });
+                ui(() -> e.selectOverlay(o));
                 break;
             default:
                 Sticker s = null;
@@ -1596,8 +1635,8 @@ tapDesc("Экспорт видео");
         back();
         check(e.panel == null, "and then the panel");
         // titles
-        tab("Текст");
-        tap("Добавить текст");
+        layers();
+        tap(tile("Текст"));
         rest(500);
         f = fieldIn("title");
         tap(f);
@@ -1610,7 +1649,7 @@ tapDesc("Экспорт видео");
         final EditText t = f;
         ui(() -> t.setSelection(at));
         final int steps = Project.undoSteps();
-        ui(() -> e.showPanel("text"));   // a chip of the panel rebuilds it like this
+        ui(() -> e.showPanel(LayersPanel.NAME));   // a chip of the panel rebuilds it like this
         rest(700);
         final EditText n = fieldIn("title");
         check(n != t && get(n::hasFocus) && n.getSelectionEnd() == at, "a rebuilt panel keeps the cursor: " + n.getSelectionEnd());
@@ -2069,13 +2108,13 @@ tapDesc("Экспорт видео");
         slide("Убрать оттенок", 30);
         check(a.keySpill < 60, "the strength of the tint: " + a.keySpill);
         done();
-        check(a.keyColor == got && Project.undoSteps() == steps + 1 && Math.abs(e.posUs - pos) < 1000 && "overlay".equals(e.panel) && e.selAudio == a, "one step, the same place, the same panel and window");
+        check(a.keyColor == got && Project.undoSteps() == steps + 1 && Math.abs(e.posUs - pos) < 1000 && page("OverlayPanel") && e.selAudio == a, "one step, the same place, the same panel and window");
         Uri u = export("picked");
         Bitmap f = frame(u, 2_000_000, 1280);
         float ex = s.cx * f.getWidth(), ey = s.cy * f.getHeight(), half = s.scale * f.getWidth() / 2;
         int edge = f.getPixel(Math.round(ex - half * 0.75f * (float) Math.cos(Math.toRadians(30))), Math.round(ey - half * 0.75f * (float) Math.sin(Math.toRadians(30))));
         check(!green(edge), "the background is gone in the finished video: " + Integer.toHexString(edge));
-        tab("Наложение");
+        layer("Видео · ");
         act(Act.CHROMA);
         tap("Взять цвет с видео");
         rest(1500);
@@ -2083,7 +2122,7 @@ tapDesc("Экспорт видео");
         check(a.keyColor == ChromaTool.BLUE, "a chip sets the colour");
         back();
         rest(700);
-        check(a.keyColor == got && Project.undoSteps() == steps + 1 && "overlay".equals(e.panel), "Back brings the old colour");
+        check(a.keyColor == got && Project.undoSteps() == steps + 1 && page("OverlayPanel"), "Back brings the old colour");
         tapDesc("Отменить");
         check(a.keyColor == 0x00B140 && a.keySpill == 80, "one step undoes the tool");
     }
@@ -2141,7 +2180,7 @@ tapDesc("Экспорт видео");
         touch(b.left + b.width() * title.cx, b.top + b.height() * title.cy, 0, 0, 1);
         rest(800);
         final PanelHost host = (PanelHost) field(e, "host");
-        check(e.selSticker == title && "text".equals(e.panel) && get(host::folded), "a title touched on the video opens a folded panel");
+        check(e.selSticker == title && page("TitlePanel") && get(host::folded), "a title touched on the video opens a folded panel");
         screen("33-panel-folded");
         whole("a folded panel");
         // a drag on the main screen: nothing moves its place, the rest fades
@@ -2194,7 +2233,7 @@ tapDesc("Экспорт видео");
         rest(400);
         check(e.focus.lens.on() && Project.undoSteps() == steps, "without a chosen object two fingers enlarge the view: " + e.focus.lens.z);
         done();
-        check("text".equals(e.panel) && e.selSticker == title && !e.focus.lens.on(), "the same panel with the same title");
+        check(page("TitlePanel") && e.selSticker == title && !e.focus.lens.on(), "the same panel with the same title");
         // the place in the finished video is the place in the picture
         ui(() -> { w.cx = 0.3f; w.cy = 0.6f; w.scale = 0.3f; w.rot = 0; e.updateStageStickers(); });
         Uri u = export("arranged");
@@ -2396,19 +2435,18 @@ tapDesc("Экспорт видео");
         rest(400);
         check(e.panel == null && get(badge::isShown), "a second tap closes the panel");
         // layers: pages inside
-        for (String[] p : new String[][]{{"Видео", "overlay"}, {"Текст", "text"}, {"Стикер", "stickers"}}) {
-            tapDesc("Слои");
-            rest(300);
-            tap(tile(p[0]));
-            rest(400);
-            check(p[1].equals(e.panel), p[0] + " opens its page");
-            whole(p[0]);
-            tapDesc("Назад");
-            rest(300);
-            check("layers".equals(e.panel), "the arrow leads back to the layers");
-            tapDesc("Слои");
-            rest(300);
-        }
+        tapDesc("Слои");
+        rest(300);
+        check(page("list") && find(v -> text(v).startsWith("Слоёв пока нет")) != null, "an empty list has one line of help");
+        tap(tile("Стикер"));
+        rest(400);
+        check(page("library"), "the library of stickers is a page inside");
+        whole("the library");
+        tapDesc("Назад");
+        rest(300);
+        check(page("list"), "the arrow leads back to the layers");
+        tapDesc("Слои");
+        rest(300);
         // empty lanes
         check(e.panel == null, "closed");
         int[] at = new int[2];
@@ -2525,14 +2563,25 @@ tapDesc("Экспорт видео");
                 ui(() -> { e.addSticker(StickerStore.PACKS[0][0]); e.titlePanel.add(); });
                 rest(600);
                 int fold = ctx.getSharedPreferences("ui", 0).getInt("tlFold", 0);
-                for (String k : new String[]{"overlay", "text", "stickers", "video", "captions", "style", "sound", "layers", "filters", "speed"}) {
-                    ui(() -> e.showPanel(k));
+                pick(EditorActivity.REQ_OVERLAY, media("green.mp4"));
+                rest(1500);
+                for (String k : new String[]{"window", "title", "sticker", "library", "layers", "video", "captions", "style", "sound", "filters", "speed"}) {
+                    ui(() -> {
+                        Sticker l = null;
+                        for (Sticker x : Project.stickers) if (k.equals(StickerStore.isOverlay(x.key) ? "window" : TextTitle.is(x.key) ? "title" : "sticker")) l = x;
+                        if (l != null) e.selectSticker(l);
+                        else if (k.equals("library")) e.layersPanel.openLibrary();
+                        else {
+                            if (k.equals("layers")) e.layersPanel.deselect();
+                            e.showPanel(k);
+                        }
+                    });
                     rest(500);
                     whole(name + ", " + k);
                     float h = dp(e.stage.getHeight());
                     if (h < 149) shot("low_" + k);
                     check(h >= 149, name + ", " + k + ": the video is " + Math.round(h) + " dp high");
-                    if (k.equals("video") || k.equals("captions") || k.equals("sound")) shot(z[2] + "_" + font + "_" + nav + "_" + k);
+                    if (k.equals("video") || k.equals("captions") || k.equals("sound") || k.equals("layers") || k.equals("title")) shot(z[2] + "_" + font + "_" + nav + "_" + k);
                 }
                 float dm = e.getResources().getDisplayMetrics().heightPixels;
                 ui(() -> { e.selSticker = null; e.selAudio = null; e.showPanel("video"); });

@@ -162,10 +162,10 @@ final class LookPanel extends SectionPanel {
         if (id != 0 && a.filterPct <= 0) a.filterPct = 100;
         e.updateUndoUi();
         e.updateStageStickers();
-        e.showPanel("overlay");
+        e.showPanel(LayersPanel.NAME);
     }
 
-    void windowAdjust(LinearLayout col, final AudioItem a) { adjust(col, () -> a.adj, (k, v) -> a.adj[k] = v, "overlay"); }
+    void windowAdjust(LinearLayout col, final AudioItem a) { adjust(col, () -> a.adj, (k, v) -> a.adj[k] = v, LayersPanel.NAME); }
 
     // ---------------------------------------------------------------- коррекция
     private interface Put { void set(int k, int v); }

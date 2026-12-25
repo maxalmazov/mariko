@@ -98,7 +98,10 @@ public class ActionsTest {
         // reached from inside another action or tab
         check(read("VideoPanel.java").contains("\"speed\"") && read("OverlayPanel.java").contains("showSpeedSheet(o)") && read("VideoPanel.java").contains("e.pickVideo()"), "speed panel and adding a part");
         String ed = read("EditorActivity.java");
-        for (String p : new String[]{"videoPanel", "soundPanel", "overlayPanel", "stickerPanel", "titlePanel", "lookPanel", "speedPanel"}) check(ed.contains(p + ".build()"), p + " is opened");
+        for (String p : new String[]{"videoPanel", "soundPanel", "layersPanel", "lookPanel", "speedPanel"}) check(ed.contains(p + ".build()"), p + " is opened");
+        for (String p : new String[]{"video.build()", "text.build()", "sticker.build()", "sticker.library()"}) check(read("LayersPanel.java").contains(p), "a page of the layers: " + p);
+        for (String p : new String[]{"overlay", "text", "stickers"}) for (java.io.File f : new java.io.File(SRC).listFiles())
+            check(!read(f.getName()).contains("showPanel(\"" + p + "\")") && !read(f.getName()).contains("\"" + p + "\".equals("), f.getName() + ": the old page " + p);
         for (String p : new String[]{"steady", "faces"}) check(ed.contains("case \"" + p + "\": ") && ed.contains("motionPanel." + p + "()") && read("VideoPanel.java").contains("\"" + p + "\""), p + " is opened");
         // the word "Ещё" is not used on buttons
         for (Act a : Act.values()) check(!a.label.contains("Ещё"), a + ": label");

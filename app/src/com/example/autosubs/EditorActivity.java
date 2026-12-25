@@ -99,6 +99,7 @@ public class EditorActivity extends Activity implements Message.Host {
     private final MotionPanel motionPanel = new MotionPanel(this);
     final ZoomPanel zoomPanel = new ZoomPanel(this);
     final TitlePanel titlePanel = new TitlePanel(this);
+    final LayersPanel layersPanel = new LayersPanel(this, overlayPanel, titlePanel, stickerPanel);
     final SpeechTools speech = new SpeechTools(this);
     private TextView soundNote;
     StyleSettings style;
@@ -337,7 +338,7 @@ public class EditorActivity extends Activity implements Message.Host {
                 player.refreshAudio();
                 onClipsChanged();
                 updateUndoUi();
-                if ("overlay".equals(panel)) showPanel("overlay");
+                if (LayersPanel.NAME.equals(panel)) showPanel(panel);
             }
             @Override public void onAudioTrim(AudioItem a, boolean left) {
                 controls.at(left ? a.startUs : a.startUs + a.durUs, total());
@@ -358,7 +359,7 @@ public class EditorActivity extends Activity implements Message.Host {
                 Project.endGesture();
                 updateUndoUi();
                 scheduleAutosave();
-                if ("sound".equals(panel) || "stickers".equals(panel) || "overlay".equals(panel) || "text".equals(panel)) showPanel(panel);
+                if ("sound".equals(panel) || LayersPanel.NAME.equals(panel)) showPanel(panel);
             }
             @Override public void onTrimEnd(Clip c, boolean left) {
                 Project.endGesture();
@@ -956,8 +957,7 @@ public class EditorActivity extends Activity implements Message.Host {
     /** Страница, из которой открыта эта, или null: к ней ведёт стрелка назад. */
     private String parentOf(String p) {
         if (partTool(p)) return "video";
-        if ("style".equals(p)) return "captions";
-        return "overlay".equals(p) || "text".equals(p) || "stickers".equals(p) ? "layers" : null;
+        return "style".equals(p) ? "captions" : null;
     }
 
     private String tabOf(String p) {
@@ -969,14 +969,9 @@ public class EditorActivity extends Activity implements Message.Host {
     void leaveTo(String parent) {
         hideKeyboard();
         if (adjusting() && section(panel) != null) parent = section(panel).leave();
+        else if (LayersPanel.NAME.equals(panel)) layersPanel.deselect();
         forceTop = true;
         showPanel(parent);
-    }
-
-    /** Вид слоя из вкладки «Слои». */
-    void openLayer(String kind) {
-        forceTop = true;
-        showPanel(kind);
     }
 
     /** Убирает пустые субтитры при уходе с вкладки субтитров. */
@@ -1003,8 +998,8 @@ public class EditorActivity extends Activity implements Message.Host {
 
     /** Панель с плитками действий или null. */
     SectionPanel section(String name) {
-        for (SectionPanel p : new SectionPanel[]{videoPanel, lookPanel, soundPanel, overlayPanel, stickerPanel, titlePanel}) if (p.name.equals(name)) return p;
-        return null;
+        for (SectionPanel p : new SectionPanel[]{videoPanel, lookPanel, soundPanel}) if (p.name.equals(name)) return p;
+        return LayersPanel.NAME.equals(name) ? layersPanel.panel() : null;
     }
 
     /** Открыта настройка одного действия: ни плиток, ни вкладок. */
@@ -1022,6 +1017,7 @@ public class EditorActivity extends Activity implements Message.Host {
     private void leaving(String to) {
         SectionPanel p = section(panel);
         if (p != null && !panel.equals(to)) p.reset();
+        if (!LayersPanel.NAME.equals(to)) layersPanel.leave();
     }
 
     private void pickCue() {
@@ -1043,10 +1039,7 @@ public class EditorActivity extends Activity implements Message.Host {
             case "video": title = "Видео"; content = videoPanel.build(); break;
             case "captions": title = "Субтитры"; content = withSubTabs(captionPanel.build()); break;
             case "style": title = "Оформление"; content = stylePanel.build(); break;
-            case "stickers": title = "Стикеры"; content = stickerPanel.build(); break;
-            case "text": title = "Текст"; content = titlePanel.build(); break;
-            case "layers": title = "Слои"; content = LayersPanel.build(this); break;
-            case "overlay": title = "Видео"; content = overlayPanel.build(); break;
+            case LayersPanel.NAME: title = layersPanel.title(); content = layersPanel.build(); break;
             case "speed": title = "Скорость"; content = speedPanel.build(); break;
             case "steady": title = "Стабилизация"; content = motionPanel.steady(); break;
             case "faces": title = "Следить за лицом"; content = motionPanel.faces(); break;
@@ -1058,7 +1051,8 @@ public class EditorActivity extends Activity implements Message.Host {
         if (sec != null && adjust) title = sec.title();
         tabs.select(tabOf(name));
         aside.hide(Aside.ADJUST, adjust, tabs);
-        host.show(name, title, adjust && sec != null ? name : parentOf(name), content, fromTop, adjust);
+        boolean layer = LayersPanel.NAME.equals(name);
+        host.show(layer ? layersPanel.page() : name, title, adjust && sec != null || layer && layersPanel.inner() ? name : parentOf(name), content, fromTop, adjust);
         timelineView.fold();
         updatePlayUi();
     }
@@ -1180,7 +1174,7 @@ public class EditorActivity extends Activity implements Message.Host {
         syncActive(true);
         updateUndoUi();
         // открытая панель показывает значения из проекта — собираем её заново (вкладку «Видео» обновил onClipsChanged)
-        if ("text".equals(panel) || "overlay".equals(panel) || "sound".equals(panel) || "stickers".equals(panel)) showPanel(panel);
+        if ("sound".equals(panel) || LayersPanel.NAME.equals(panel)) showPanel(panel);
         else if ("style".equals(panel)) stylePanel.render();
     }
 
@@ -1435,25 +1429,20 @@ public class EditorActivity extends Activity implements Message.Host {
 
     // ------------------------------------------------------------------ Стикеры
     void selectSticker(Sticker st) {
-        if (st != null && TextTitle.is(st.key)) {   // текст в кадре — своя вкладка
-            if (st != selSticker) titlePanel.reset();
-            selSticker = st;
-            selAudio = null;
-            forceTop = true;
-            timeline.setSelection(null, st);
-            showPanel("text");
-            updateStageStickers();
-            return;
-        }
         if (st != null && StickerStore.isOverlay(st.key)) {
             for (AudioItem a : Project.audios) if (a.id == StickerStore.overlayId(st.key)) { selectOverlay(a); return; }
         }
-        if (st != null && st != selSticker) stickerPanel.reset();
+        selectLayer(null, st);
+    }
+
+    /** Слой выбран в списке, на видео или на таймлайне: открывается его страница. */
+    void selectLayer(AudioItem a, Sticker st) {
+        layersPanel.picked(st);
+        selAudio = a;
         selSticker = st;
-        selAudio = null;
         forceTop = true;
-        timeline.setSelection(selAudio, selSticker);
-        showPanel("stickers");
+        timeline.setSelection(a, st);
+        showPanel(LayersPanel.NAME);
         updateStageStickers();
     }
 
@@ -1462,28 +1451,18 @@ public class EditorActivity extends Activity implements Message.Host {
         List<Sticker> act = new ArrayList<>();
         FocusMode.Tool t = focus.tool();
         for (Sticker st : Project.stickers) if (posUs >= st.startUs && posUs < st.endUs && (t == null || t.shows(st))) act.add(st);
-        stage.ov.setStickers(act, t != null ? t.selected() : "stickers".equals(panel) || "overlay".equals(panel) || "text".equals(panel) ? selSticker : null);
+        stage.ov.setStickers(act, t != null ? t.selected() : LayersPanel.NAME.equals(panel) ? selSticker : null);
         stage.ov.setTime(posUs);
         stage.ov.invalidate();
         stage.mask.invalidate();
     }
-
-    // ------------------------------------------------------------------ Текст в кадре
 
     Sticker overlaySticker(AudioItem a) {
         for (Sticker st : Project.stickers) if (StickerStore.isOverlay(st.key) && StickerStore.overlayId(st.key) == a.id) return st;
         return null;
     }
 
-    void selectOverlay(AudioItem a) {
-        if (a != selAudio) overlayPanel.reset();
-        selAudio = a;
-        selSticker = overlaySticker(a);
-        forceTop = true;
-        timeline.setSelection(selAudio, selSticker);
-        showPanel("overlay");
-        updateStageStickers();
-    }
+    void selectOverlay(AudioItem a) { selectLayer(a, overlaySticker(a)); }
 
     /** Кадр для дорожки видео-окошка. */
     private void loadOverlayThumbs() {
@@ -1512,9 +1491,10 @@ public class EditorActivity extends Activity implements Message.Host {
 
     void afterStickerEdit() {
         updateUndoUi();
+        timeline.setSelection(selAudio, selSticker);
         timeline.refreshLanes();
         updateStageStickers();
-        if ("stickers".equals(panel) || "overlay".equals(panel) || "text".equals(panel)) showPanel(panel);
+        if (LayersPanel.NAME.equals(panel)) showPanel(panel);
     }
 
     /** Видео в маленьком окошке поверх основного: дорожка со звуком + стикер-окошко, связанные по номеру. */
@@ -1563,13 +1543,9 @@ public class EditorActivity extends Activity implements Message.Host {
         st.scale = 0.38f;
         Project.stickers.add(st);
         Project.syncOverlays();
-        selSticker = st;
-        selAudio = a;
-        timeline.setSelection(selAudio, selSticker);
         updateUndoUi();
         onClipsChanged();
-        showPanel("overlay");
-        updateStageStickers();
+        selectLayer(a, st);
         hint("hintPip", "Окошко двигается пальцем. В готовом видео оно плавнее, чем здесь");
     }
 
@@ -1590,14 +1566,9 @@ public class EditorActivity extends Activity implements Message.Host {
         st.scale = key.startsWith("t:") ? 0.5f : 0.26f;
         st.anim = StickerStore.defaultAnim(key);
         Project.stickers.add(st);
-        selSticker = st;
-        stickerPanel.reset();
-        selAudio = null;
-        timeline.setSelection(selAudio, selSticker);
         updateUndoUi();
         timeline.refreshLanes();
-        showPanel("stickers");
-        updateStageStickers();
+        selectLayer(null, st);
     }
 
     /** Фильтр, коррекция или маска изменились: обновить кадр. */
