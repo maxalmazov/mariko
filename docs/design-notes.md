@@ -41,3 +41,5 @@ is unified. Screenshots are from the emulator. The common design is described in
    - Models, the address of the download and the diagnostics of recognition are inside "Распознавание речи"; hints and the diagnostics of
      performance are inside "О приложении".
    - The lane and the group for folding keep the name "Видео поверх", so it is not taken for the main video.
+   - Words in "Монтаж по тексту" are as high as a line of text, not 48: they are a text that is read.
+   - A selected window has a lower lane on a screen under 700 dp while a panel is open, so the video keeps 150 dp.

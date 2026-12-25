@@ -64,7 +64,7 @@ final class ProjectsWindow {
             Kit.thumb(th, false);
             File tf = Drafts.thumbOf(e, i.id);
             if (tf.isFile()) th.setImageBitmap(android.graphics.BitmapFactory.decodeFile(tf.getPath()));
-            Kit.Row card = Kit.row(e, th, i.name, (open ? "Открыт · " : "") + i.clips + " " + (i.clips == 1 ? "часть" : "части") + " · " + Ui.fmtClock(i.total) + " · " + df.format(new java.util.Date(i.saved)), open).single();
+            Kit.Row card = Kit.row(e, th, i.name, (open ? "Открыт · " : "") + i.clips + " " + (i.clips == 1 ? "часть" : "части") + " · " + Ui.fmtClock(i.total) + " · " + df.format(new java.util.Date(i.saved)), open);
             card.end(Kit.icon(e, R.drawable.ic_text, Ui.TEXT2, "Переименовать", v -> rename(i)));
             card.end(Kit.icon(e, R.drawable.ic_delete, Ui.DANGER, "Удалить", v -> delete(i)));
             card.tap(v -> {
