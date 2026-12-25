@@ -9,6 +9,7 @@ import android.media.MediaFormat;
 import android.net.Uri;
 import android.os.SystemClock;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.SeekBar;
 
@@ -1412,6 +1413,7 @@ tapDesc("Экспорт видео");
                     if (got != want) check(false, k + " → " + a.label + " opened as " + got + ", not as " + want);
                     else n++;
                     shot(k + "_" + a);
+                    full(k + " → " + a.label);
                     close();
                     leave();
                 } catch (Throwable t) {
@@ -2395,6 +2397,7 @@ tapDesc("Экспорт видео");
             if (l.getHeight() > v.getHeight() - v.getPaddingTop() - v.getPaddingBottom() + 3 && ((android.widget.TextView) v).getMaxLines() > 0) bad.append("\n        lower than its text: ").append(name);
         });
         check(bad.length() == 0, where + ": nothing is cut, broken or too small" + bad);
+        full(where);
     }
 
     /** One of the screenshots that both platforms have under the same name. */
@@ -2691,8 +2694,8 @@ tapDesc("Экспорт видео");
         rest(600);
         final Sticker t = e.selSticker;
         check(page("TitlePanel") && TextTitle.is(t.key), "a new title is selected at once");
-        View f = fieldIn("title"), b = tile(Act.START.label);
-        check(top(f) < top(b), "the field of a title comes first");
+        View f = fieldIn("title"), b = tile(Act.COPY.label);
+        check(top(f) < top(b) && b != null, "the field of a title comes first");
         at(1_300_000);
         layers();
         tap(tile("Стикер"));
@@ -2731,6 +2734,41 @@ tapDesc("Экспорт видео");
         tapDesc("Отменить");
         rest(500);
         check(page("list") && Project.stickers.size() == 3, "undo brings the layer back into the list");
+        // a photo over the video
+        at(2_600_000);
+        pick(EditorActivity.REQ_LAYER_PHOTO, media("photo.jpg"));
+        must(20_000, "the photo", () -> Project.stickers.size() == 4);
+        rest(700);
+        final Sticker p = e.selSticker;
+        check(StickerStore.isPhoto(p.key) && page("StickerPanel") && "Фото".equals(get(() -> e.layersPanel.title())), "a new photo is selected at once: " + p.key);
+        shot("photo");
+        File kept = new File(p.key.substring(2));
+        ui(() -> Drafts.save(e, 0));
+        check(kept.setLastModified(1), "the file is old now");
+        PhotoStore.cleanup(ctx, new java.util.HashSet<>());
+        check(kept.isFile() && Project.photoFiles().contains(kept.getName()), "a photo of a draft is not cleaned up");
+        layers();
+        check(tile("Фото, 0:02") != null, "it is in the list");
+        full("the list of layers");
+        ui(() -> { p.cx = 0.5f; p.cy = 0.5f; e.selectSticker(p); });
+        Bitmap raw = frame(Project.clips.get(0).uri, 3_000_000, 640), done = frame(export("photo_layer"), 3_000_000, 640);
+        check(changed(raw, done, 0.4f, 0.5f) > 12, "the photo is in the finished video: " + changed(raw, done, 0.4f, 0.5f));
+    }
+
+    /** Tiles leave no empty places: every row ends at the right edge. */
+    private void full(String where) {
+        final StringBuilder bad = new StringBuilder();
+        ui(() -> {
+            for (View v : visibleNow()) if (v instanceof Kit.TileGrid && ((ViewGroup) v).getChildAt(0) instanceof Kit.Tile) {
+                ViewGroup g = (ViewGroup) v;
+                for (int i = 0; i < g.getChildCount(); i++) {
+                    View x = g.getChildAt(i);
+                    boolean last = i + 1 == g.getChildCount() || g.getChildAt(i + 1).getTop() > x.getTop();
+                    if (last && g.getWidth() - x.getRight() > dp(1) * 8) bad.append(" after ").append(desc(x));
+                }
+            }
+        });
+        check(bad.length() == 0, where + ": rows of tiles are full" + bad);
     }
 
     private int top(View v) {

@@ -96,17 +96,17 @@ final class Actions {
         }
     }
 
-    /** Панель объекта; последней всегда идут три точки. */
+    /** Панель объекта: ровно один ряд или два по четыре, последней всегда идут три точки. */
     static Act[] bar(Kind k) {
         switch (k) {
             case VIDEO: return new Act[]{Act.SPLIT, Act.SPEED, Act.VOLUME, Act.FRAME, Act.FILTERS, Act.COPY, Act.DELETE, Act.MORE};
-            case PHOTO: return new Act[]{Act.SPLIT, Act.PHOTO, Act.FRAME, Act.FILTERS, Act.COPY, Act.DELETE, Act.MORE};
+            case PHOTO: return new Act[]{Act.SPLIT, Act.PHOTO, Act.FRAME, Act.FILTERS, Act.ADJUST, Act.COPY, Act.DELETE, Act.MORE};
             case MUSIC:
-            case VOICE: return new Act[]{Act.SPLIT, Act.START, Act.COPY, Act.VOLUME, Act.DELETE, Act.MORE};
-            case WINDOW: return new Act[]{Act.SPLIT, Act.START, Act.COPY, Act.LOOK, Act.DELETE, Act.MORE};
-            case STICKER: return new Act[]{Act.START, Act.COPY, Act.LOOK, Act.DELETE, Act.MORE};
-            case SUBTITLE: return new Act[]{Act.ADD, Act.SPLIT, Act.MERGE, Act.DELETE, Act.MORE};
-            default: return new Act[]{Act.START, Act.COPY, Act.TEXT, Act.DELETE, Act.MORE};
+            case VOICE: return new Act[]{Act.SPLIT, Act.START, Act.COPY, Act.VOLUME, Act.FX, Act.POINTS, Act.DELETE, Act.MORE};
+            case WINDOW: return new Act[]{Act.SPLIT, Act.START, Act.COPY, Act.LOOK, Act.CHROMA, Act.MOTION, Act.DELETE, Act.MORE};
+            case STICKER: return new Act[]{Act.COPY, Act.LOOK, Act.DELETE, Act.MORE};
+            case SUBTITLE: return new Act[]{Act.ADD, Act.SPLIT, Act.MERGE, Act.LIST, Act.ALL, Act.TRANSCRIPT, Act.DELETE, Act.MORE};
+            default: return new Act[]{Act.TEXT, Act.COPY, Act.DELETE, Act.MORE};
         }
     }
 
@@ -119,33 +119,33 @@ final class Actions {
                 g.add(new Group("Порядок", Act.LEFT, Act.RIGHT, Act.FREEZE, Act.TRANSITION));
                 break;
             case PHOTO:
-                g.add(new Group("Картинка", Act.ADJUST, Act.MASK));
+                g.add(new Group("Картинка", Act.MASK));
                 g.add(new Group("Порядок", Act.LEFT, Act.RIGHT, Act.TRANSITION));
                 break;
             case MUSIC:
-                g.add(new Group("Звук", Act.FX, Act.FADES, Act.POINTS, Act.DUCK));
+                g.add(new Group("Звук", Act.FADES, Act.DUCK));
                 g.add(new Group("Видео и речь", Act.PLAYBACK, Act.SUBS));
                 break;
             case VOICE:
-                g.add(new Group("Звук", Act.FX, Act.FADES, Act.POINTS));
+                g.add(new Group("Звук", Act.FADES));
                 g.add(new Group("Видео и речь", Act.PLAYBACK, Act.SUBS));
                 break;
             case WINDOW:
-                g.add(new Group("Картинка", Act.FILTERS, Act.ADJUST, Act.MASK, Act.CHROMA, Act.FRAME));
-                g.add(new Group("Время", Act.SPEED, Act.TRIM, Act.MOTION));
+                g.add(new Group("Картинка", Act.FILTERS, Act.ADJUST, Act.MASK, Act.FRAME));
+                g.add(new Group("Время", Act.SPEED, Act.TRIM));
                 g.add(new Group("Звук", Act.VOLUME));
                 break;
             case STICKER:
-                g.add(new Group("Время", Act.END, Act.MOTION));
+                g.add(new Group("Время", Act.START, Act.END, Act.MOTION));
                 break;
             case SUBTITLE:
-                g.add(new Group("Текст", Act.LIST, Act.ALL, Act.TRANSCRIPT, Act.SHIFT));
+                g.add(new Group("Текст", Act.SHIFT));
                 g.add(new Group("Файл", Act.LOAD, Act.SAVE));
                 g.add(new Group("Речь", Act.AGAIN, Act.CLEAR));
                 break;
             default:
                 g.add(new Group("Вид", Act.LOOK, Act.APPEAR));
-                g.add(new Group("Время", Act.END, Act.MOTION));
+                g.add(new Group("Время", Act.START, Act.END, Act.MOTION));
         }
         return g;
     }

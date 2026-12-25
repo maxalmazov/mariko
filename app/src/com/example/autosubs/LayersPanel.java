@@ -1,6 +1,8 @@
 package com.example.autosubs;
 
+import android.content.Intent;
 import android.graphics.Bitmap;
+import android.net.Uri;
 import android.view.View;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -50,7 +52,7 @@ final class LayersPanel {
 
     String title() {
         SectionPanel p = panel();
-        return library || p == sticker ? "Стикер" : p == null ? "Слои" : p == text ? "Текст" : "Видео";
+        return !library && p == sticker && StickerStore.isPhoto(selected().key) ? "Фото" : library || p == sticker ? "Стикер" : p == null ? "Слои" : p == text ? "Текст" : "Видео";
     }
 
     /** Выбран слой не того, что было: он откроется с плиток. */
@@ -98,16 +100,44 @@ final class LayersPanel {
         col.setOrientation(LinearLayout.VERTICAL);
         col.addView(Ui.text(e, "Всё, что лежит поверх видео", Kit.SMALL, Ui.TEXT2, false));
         col.addView(Kit.tiles(e, Kit.tile(e, R.drawable.ic_overlay, "Видео", v -> e.pickOverlay()),
+                Kit.tile(e, R.drawable.ic_photo, "Фото", v -> pickPhoto()),
                 Kit.tile(e, R.drawable.ic_title, "Текст", v -> text.add()),
                 Kit.tile(e, R.drawable.ic_sticker, "Стикер", v -> openLibrary())), Ui.lp(e, -1, -2, 0, Kit.GAP, 0, 0));
         List<Sticker> all = order(Project.stickers);
         if (all.isEmpty()) {
-            col.addView(Ui.text(e, "Слоёв пока нет. Добавьте второе видео в окошке, надпись или стикер: они встанут у линии времени.", Kit.SMALL, Ui.TEXT2, false), Ui.lp(e, -1, -2, 0, 12, 0, 0));
+            col.addView(Ui.text(e, "Слоёв пока нет. Добавьте второе видео в окошке, фото, надпись или стикер: они встанут у линии времени.", Kit.SMALL, Ui.TEXT2, false), Ui.lp(e, -1, -2, 0, 12, 0, 0));
             return col;
         }
         col.addView(Kit.section(e, "В проекте"));
         for (Sticker st : all) col.addView(row(st), Ui.lp(e, -1, -2, 0, 6, 0, 0));
         return col;
+    }
+
+    private void pickPhoto() {
+        if (Project.clips.isEmpty()) {
+            Message.show(e, "Сначала добавьте видео");
+            return;
+        }
+        Intent i = android.os.Build.VERSION.SDK_INT >= 33 ? new Intent(android.provider.MediaStore.ACTION_PICK_IMAGES).setType("image/*")
+                : Intent.createChooser(new Intent(Intent.ACTION_GET_CONTENT).setType("image/*"), "Выберите фото");
+        try {
+            e.startActivityForResult(i, EditorActivity.REQ_LAYER_PHOTO);
+        } catch (Throwable t) {   // нет выбора фото: обычный выбор файла
+            e.startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), EditorActivity.REQ_LAYER_PHOTO);
+        }
+    }
+
+    /** Фото копируется в приложение в фоне и встаёт у линии времени. */
+    void addPhoto(Uri u) {
+        final android.content.Context app = e.getApplicationContext();
+        e.pool.submit(() -> {
+            try {
+                final String key = "p:" + PhotoStore.layer(app, u).getPath();
+                e.ui.post(() -> { if (!e.isDestroyed()) e.addSticker(key); });
+            } catch (Throwable t) {
+                e.ui.post(() -> { if (!e.isDestroyed()) Message.problem(e, "Не удалось открыть фото", t.getMessage()); });
+            }
+        });
     }
 
     /** По времени начала; одновременные — в том порядке, в каком лежат. */
@@ -157,6 +187,6 @@ final class LayersPanel {
     }
 
     static String kind(Sticker st) {
-        return st.key.startsWith("a:") ? "Анимированный стикер" : st.key.startsWith("g:") ? "GIF" : st.key.startsWith("t:") ? "Надпись" : st.key.startsWith("e:") ? "Смайлик" : st.key.startsWith("v:") ? "Стикер" : "Своя картинка";
+        return StickerStore.isPhoto(st.key) ? "Фото" : st.key.startsWith("a:") ? "Анимированный стикер" : st.key.startsWith("g:") ? "GIF" : st.key.startsWith("t:") ? "Надпись" : st.key.startsWith("e:") ? "Смайлик" : st.key.startsWith("v:") ? "Стикер" : "Своя картинка";
     }
 }

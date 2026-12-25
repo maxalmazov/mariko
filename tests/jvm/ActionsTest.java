@@ -53,17 +53,17 @@ public class ActionsTest {
         return r;
     }
 
-    /** docs/design.md, section 6, word for word: the bar, then the groups. */
+    /** Section 6 with the bars the owner decided on in December 2026 (docs/design-notes.md, 12): four or eight tiles, dots last. */
     static String spec(Kind k) {
         switch (k) {
             case VIDEO: return "Разрезать, Скорость, Громкость, Кадр, Фильтры, Копия, Удалить | Картинка: Приближение, Коррекция, Маска, Стабилизация, Следить за лицом | Речь: Вырезать паузы, Слова-паразиты, Монтаж по тексту, Проверить звук | Порядок: Левее, Правее, Стоп-кадр, Переход";
-            case PHOTO: return "Разрезать, Фото, Кадр, Фильтры, Копия, Удалить | Картинка: Коррекция, Маска | Порядок: Левее, Правее, Переход";
-            case MUSIC: return "Разрезать, Начать здесь, Копия, Громкость, Удалить | Звук: Обработка, Появление и затухание, Точки громкости, Тише под речью | Видео и речь: Повтор и звук, Субтитры дорожки";
-            case VOICE: return "Разрезать, Начать здесь, Копия, Громкость, Удалить | Звук: Обработка, Появление и затухание, Точки громкости | Видео и речь: Повтор и звук, Субтитры дорожки";
-            case WINDOW: return "Разрезать, Начать здесь, Копия, Вид, Удалить | Картинка: Фильтры, Коррекция, Маска, Хромакей, Кадр | Время: Скорость, Обрезка, Движение | Звук: Громкость";
-            case STICKER: return "Начать здесь, Копия, Вид, Удалить | Время: Закончить здесь, Движение";
-            case TITLE: return "Начать здесь, Копия, Текст, Удалить | Вид: Вид, Появление | Время: Закончить здесь, Движение";
-            default: return "Добавить, Разрезать, Склеить, Удалить | Текст: Все субтитры, Весь текст, Монтаж по тексту, Сдвиг подсветки | Файл: Загрузить .srt, Сохранить .srt | Речь: Распознать заново, Удалить все";
+            case PHOTO: return "Разрезать, Фото, Кадр, Фильтры, Коррекция, Копия, Удалить | Картинка: Маска | Порядок: Левее, Правее, Переход";
+            case MUSIC: return "Разрезать, Начать здесь, Копия, Громкость, Обработка, Точки громкости, Удалить | Звук: Появление и затухание, Тише под речью | Видео и речь: Повтор и звук, Субтитры дорожки";
+            case VOICE: return "Разрезать, Начать здесь, Копия, Громкость, Обработка, Точки громкости, Удалить | Звук: Появление и затухание | Видео и речь: Повтор и звук, Субтитры дорожки";
+            case WINDOW: return "Разрезать, Начать здесь, Копия, Вид, Хромакей, Движение, Удалить | Картинка: Фильтры, Коррекция, Маска, Кадр | Время: Скорость, Обрезка | Звук: Громкость";
+            case STICKER: return "Копия, Вид, Удалить | Время: Начать здесь, Закончить здесь, Движение";
+            case TITLE: return "Текст, Копия, Удалить | Вид: Вид, Появление | Время: Начать здесь, Закончить здесь, Движение";
+            default: return "Добавить, Разрезать, Склеить, Все субтитры, Весь текст, Монтаж по тексту, Удалить | Текст: Сдвиг подсветки | Файл: Загрузить .srt, Сохранить .srt | Речь: Распознать заново, Удалить все";
         }
     }
 
@@ -99,6 +99,7 @@ public class ActionsTest {
         Set<Act> seen = EnumSet.of(Act.MORE);
         for (Kind k : Kind.values()) {
             List<Act> all = new ArrayList<>(Arrays.asList(Actions.bar(k)));
+            check(all.size() == 4 || all.size() == 8, k + ": one or two full rows, not " + all.size());
             check(all.get(all.size() - 1) == Act.MORE && all.remove(Act.MORE) && !all.contains(Act.MORE), k + ": one overflow tile, at the end");
             check(all.contains(Act.DELETE) && all.contains(k == Kind.SUBTITLE ? Act.ADD : Act.COPY), k + ": copy and delete are always at hand");
             for (Actions.Group g : Actions.more(k)) {
@@ -132,6 +133,12 @@ public class ActionsTest {
         for (String p : new String[]{"steady", "faces"}) check(ed.contains("case \"" + p + "\": ") && ed.contains("motionPanel." + p + "()") && read("VideoPanel.java").contains("\"" + p + "\""), p + " is opened");
         check(Act.ZOOM.icon == R.drawable.ic_add, "the icon of zoom");
         for (String p : new String[]{"VideoPanel", "SoundPanel", "OverlayPanel"}) check(!read(p + ".java").contains("volPct == 100") && !read(p + ".java").contains("volPct != 100"), p + ": the volume always shows its value");
+        for (int cols = 2; cols <= 4; cols++) for (int n = 1; n <= 12; n++) {
+            int[] r = Kit.TileGrid.rows(n, cols, true);
+            int sum = 0, lo = 9, hi = 0;
+            for (int q : r) { sum += q; lo = Math.min(lo, q); hi = Math.max(hi, q); }
+            check(sum == n && hi <= cols && hi - lo <= 1 && r.length == (n + cols - 1) / cols, n + " tiles in rows of " + cols + ": " + Arrays.toString(r));
+        }
         // the word "Ещё" is not used on buttons
         for (Act a : Act.values()) check(!a.label.contains("Ещё"), a + ": label");
         System.out.println("ActionsTest ok: " + ok);

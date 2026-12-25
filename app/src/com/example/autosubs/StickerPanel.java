@@ -39,7 +39,7 @@ final class StickerPanel extends SectionPanel {
             return col;
         }
         if (section() == Act.LOOK) {
-            if (!st.key.startsWith("g:") && !st.key.startsWith("a:")) animation(col, st, "Анимация стикера");
+            if (!st.key.startsWith("g:") && !st.key.startsWith("a:")) animation(col, st, StickerStore.isPhoto(st.key) ? "Анимация фото" : "Анимация стикера");
             else col.addView(Ui.text(e, st.key.startsWith("a:") ? "Анимация встроена и идёт по кругу, пока стикер виден." : "GIF играет по кругу, пока стикер виден.", Kit.SMALL, Ui.TEXT2, false));
             sizeAndAlpha(col, st, 4);
             return col;
@@ -73,7 +73,7 @@ final class StickerPanel extends SectionPanel {
                 e.afterStickerEdit();
                 break;
             }
-            case END: endHere(st, "стикера"); break;
+            case END: endHere(st, StickerStore.isPhoto(st.key) ? "фото" : "стикера"); break;
             case COPY: duplicateSticker(st); break;
             case DELETE:
                 Project.push();

@@ -211,53 +211,73 @@ final class Kit {
     static TileGrid tiles(Context c, List<? extends View> v) { return new TileGrid(c, v.toArray(new View[0])); }
 
     /**
-     * Плитки одной группы: четыре равные колонки, если хоть одно слово не помещается — три. С очень крупным системным
-     * шрифтом и трёх бывает мало, тогда две: слова не рвутся никогда.
+     * Плитки одной группы: до четырёх в ряду, если хоть одно слово не помещается — три. С очень крупным системным
+     * шрифтом и трёх бывает мало, тогда две: слова не рвутся никогда. Пустых мест нет: плитки делятся по рядам поровну,
+     * и каждый ряд занимает всю ширину. Картинки (фильтры) стоят обычной сеткой: они все одного размера.
      */
     static final class TileGrid extends ViewGroup {
         private final int gap;
+        private final boolean fill;
         private int cols = 4;
 
         private TileGrid(Context c, View... v) {
             super(c);
             gap = Ui.dp(c, GAP);
-            for (View x : v) addView(x);
+            boolean f = true;
+            for (View x : v) {
+                addView(x);
+                f &= x instanceof Tile;
+            }
+            fill = f;
         }
 
-        int columns() { return cols; }
+        /** Сколько плиток в каждом ряду: 5 — это 3 и 2, 8 — 4 и 4 или 3, 3 и 2. */
+        static int[] rows(int n, int cols, boolean fill) {
+            int[] r = new int[(n + cols - 1) / cols];
+            for (int i = 0; i < r.length; i++) r[i] = fill ? n / r.length + (i < n % r.length ? 1 : 0) : Math.min(cols, n - i * cols);
+            return r;
+        }
 
         private int cell(int w, int n) { return (w - gap * (n - 1)) / n; }
 
+        private int wide(int row) { return fill ? row : cols; }
+
         @Override protected void onMeasure(int ws, int hs) {
-            int w = MeasureSpec.getSize(ws), h = 0;
-            for (cols = 4; cols > 2; cols--) {
-                boolean ok = true;
-                for (int i = 0; i < getChildCount(); i++) {
-                    View v = getChildAt(i);
-                    if (v instanceof Tile ? !((Tile) v).fits(cell(w, cols)) : v.getMinimumWidth() > cell(w, cols)) ok = false;
-                }
-                if (ok) break;
-            }
-            int cw = MeasureSpec.makeMeasureSpec(cell(w, cols), MeasureSpec.EXACTLY);
-            for (int i = 0; i < getChildCount(); i += cols) {
-                int row = 0;
-                for (int j = i; j < Math.min(getChildCount(), i + cols); j++) {
+            int w = MeasureSpec.getSize(ws), h = 0, k = 0;
+            for (cols = 4; cols > 2; cols--) if (fits(w)) break;
+            for (int n : rows(getChildCount(), cols, fill)) {
+                int cw = MeasureSpec.makeMeasureSpec(cell(w, wide(n)), MeasureSpec.EXACTLY), row = 0;
+                for (int j = k; j < k + n; j++) {
                     getChildAt(j).measure(cw, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
                     row = Math.max(row, getChildAt(j).getMeasuredHeight());
                 }
-                for (int j = i; j < Math.min(getChildCount(), i + cols); j++) getChildAt(j).measure(cw, MeasureSpec.makeMeasureSpec(row, MeasureSpec.EXACTLY));
-                h += row + (i == 0 ? 0 : gap);
+                for (int j = k; j < k + n; j++) getChildAt(j).measure(cw, MeasureSpec.makeMeasureSpec(row, MeasureSpec.EXACTLY));
+                h += row + (k == 0 ? 0 : gap);
+                k += n;
             }
             setMeasuredDimension(w, h);
         }
 
+        private boolean fits(int w) {
+            int k = 0;
+            for (int n : rows(getChildCount(), cols, fill)) for (int j = 0; j < n; j++) {
+                View v = getChildAt(k++);
+                if (v instanceof Tile ? !((Tile) v).fits(cell(w, wide(n))) : v.getMinimumWidth() > cell(w, wide(n))) return false;
+            }
+            return true;
+        }
+
         @Override protected void onLayout(boolean ch, int l, int t, int r, int b) {
-            int y = 0;
-            for (int i = 0; i < getChildCount(); i++) {
-                View v = getChildAt(i);
-                if (i > 0 && i % cols == 0) y += getChildAt(i - 1).getMeasuredHeight() + gap;
-                int x = (i % cols) * (v.getMeasuredWidth() + gap);
-                v.layout(x, y, x + v.getMeasuredWidth(), y + v.getMeasuredHeight());
+            int y = 0, k = 0;
+            for (int n : rows(getChildCount(), cols, fill)) {
+                int x = 0, h = 0;
+                for (int j = 0; j < n; j++) {
+                    View v = getChildAt(k++);
+                    v.layout(x, y, x + v.getMeasuredWidth(), y + v.getMeasuredHeight());
+                    x += v.getMeasuredWidth() + gap;
+                    h = v.getMeasuredHeight();
+                }
+                y += h + gap;
             }
         }
     }

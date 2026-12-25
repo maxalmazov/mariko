@@ -16,7 +16,7 @@ import java.util.Map;
 
 /**
  * Стикеры. Ключ: "v:heart" — нарисованный, "e:🎄" — эмодзи с каймой, "t:WOW|1" — надпись,
- * "f:путь" — своя картинка, "g:путь" — свой GIF (анимированный).
+ * "f:путь" — своя картинка, "p:путь" — фото поверх видео, "g:путь" — свой GIF (анимированный).
  */
 public final class StickerStore {
     private StickerStore() {}
@@ -70,10 +70,20 @@ public final class StickerStore {
         return Math.max(64, Math.min(512, (px + 31) / 32 * 32));
     }
 
+    /** У фото шаг крупнее и предел выше: оно бывает во весь кадр. */
+    static int bucket(String key, int px) {
+        if (!isPhoto(key)) return bucket(px);
+        int s = 256;
+        while (s < px && s < PhotoStore.LAYER_SIDE) s *= 2;
+        return s;
+    }
+
+    static boolean isPhoto(String key) { return key != null && key.startsWith("p:"); }
+
     public static String emojiKey(String e) { return "e:" + e; }
 
     public static int defaultAnim(String key) {
-        if (key.startsWith("g:") || key.startsWith("a:")) return 0;
+        if (key.startsWith("g:") || key.startsWith("a:") || isPhoto(key)) return 0;
         if (key.startsWith("t:")) return 3;
         if (TextTitle.is(key)) return 0;
         int[] pool = {1, 2, 3, 5};

@@ -15,7 +15,7 @@ Everything runs on the phone, no internet needed.
 - Stabilization, and a vertical 9:16 frame that follows a face
 - Zoom of the video with fingers and points, and auto zoom on phrases
 - Picture-in-picture video overlays with chroma key
-- All layers (video, titles, stickers) in one list by time
+- All layers (video, photos, titles, stickers) in one list by time
 - Colour correction with highlights and shadows, and masks, for parts, photos and overlays
 - Titles with their own appearance and disappearance
 - Stickers (including animated ones), filters and stylized looks

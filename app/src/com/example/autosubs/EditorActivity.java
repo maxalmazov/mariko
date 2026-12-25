@@ -57,7 +57,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public class EditorActivity extends Activity implements Message.Host {
-    static final int REQ_VIDEO = 1, REQ_MUSIC = 2, REQ_SAVE_VIDEO = 3, REQ_SAVE_SRT = 4, REQ_FONT = 5, REQ_MODEL = 6, REQ_STICKER = 7, REQ_PERM = 8, REQ_IMPORT_SRT = 10, REQ_OVERLAY = 13, REQ_PHOTO = 14;
+    static final int REQ_VIDEO = 1, REQ_MUSIC = 2, REQ_SAVE_VIDEO = 3, REQ_SAVE_SRT = 4, REQ_FONT = 5, REQ_MODEL = 6, REQ_STICKER = 7, REQ_PERM = 8, REQ_IMPORT_SRT = 10, REQ_OVERLAY = 13, REQ_PHOTO = 14, REQ_LAYER_PHOTO = 15;
 
     /** Признак уничтоженного экрана: фоновые задачи после этого ничего не делают с его интерфейсом. */
     private volatile boolean destroyed;
@@ -1485,7 +1485,7 @@ public class EditorActivity extends Activity implements Message.Host {
         st.endUs = Math.min(total(), st.startUs + 3000000L);
         st.cx = 0.5f;
         st.cy = 0.35f;
-        st.scale = key.startsWith("t:") ? 0.5f : 0.26f;
+        st.scale = key.startsWith("t:") ? 0.5f : StickerStore.isPhoto(key) ? 0.6f : 0.26f;
         st.anim = StickerStore.defaultAnim(key);
         Project.stickers.add(st);
         updateUndoUi();
@@ -1865,6 +1865,8 @@ public class EditorActivity extends Activity implements Message.Host {
             } catch (Throwable ignored) {
             }
             addOverlay(data.getData(), nameOf(data.getData()));
+        } else if (req == REQ_LAYER_PHOTO && data.getData() != null) {
+            layersPanel.addPhoto(data.getData());
         } else if (req == REQ_STICKER && data.getData() != null) {
             // копирование и проверка GIF могут занять секунды — не на главном потоке
             final Uri su = data.getData();
