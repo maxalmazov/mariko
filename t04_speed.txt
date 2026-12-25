@@ -1,0 +1,25 @@
+ok    0,5× length
+ok    speed 0,5×: the line runs at 1.00 of real time
+ok    speed 0,5×: picture and line agree in 18 of 18 looks, worst 2 source frames, 18 different pictures
+ok    2× length
+      2.0x: separate frames false
+ok    speed 2×: the line runs at 1.00 of real time
+ok    speed 2×: picture and line agree in 14 of 14 looks, worst 8 source frames, 14 different pictures
+ok    4× length
+      4.0x: separate frames false
+      speed 4×, attempt: pace 0.93, 4 of 13 looks agree, worst 137
+ok    speed 4×: the line runs at 1.00 of real time
+ok    speed 4×: picture and line agree in 11 of 11 looks, worst 103 source frames, 8 different pictures
+      export x10: 30 s for 1.856667 s of video; video/avc 1280x720 1866 ms; audio/mp4a-latm 1834 ms; 
+ok    10x in the finished video: 56 frames, 0 unreadable, worst error 0 source frames at 0 ms
+ok    a speed curve is set
+ok    curve Герой: the line runs at 1.00 of real time
+ok    curve Герой: picture and line agree in 25 of 25 looks, worst 4 source frames, 25 different pictures
+ok    a point of the curve moves under the finger: [1.0, 1.0, 0.75, 1.0, 1.0]
+      export curve: 108 s for 19.965931 s of video; video/avc 1280x720 19965 ms; audio/mp4a-latm 19945 ms; 
+ok    a curve in the finished video: 557 frames, 0 unreadable, worst error 1 source frames at 4700 ms
+ok    with sound
+ok    a part with a curve is split
+ok    through the join inside a curve: the line runs at 1.01 of real time
+ok    through the join inside a curve: picture and line agree in 14 of 14 looks, worst 3 source frames, 14 different pictures
+DONE t04_speed: 19 ok, 0 bad

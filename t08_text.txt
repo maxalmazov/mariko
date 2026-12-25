@@ -1,0 +1,23 @@
+ok    the list of layers, nothing is selected
+ok    a new title is selected at once
+ok    the title has the typed text
+ok    appearance Плавно
+ok    appearance Снизу
+ok    appearance Прыжок
+ok    a finger moves the title: 0.3 → 0.55
+ok    the list of layers, nothing is selected
+ok    the library is a page of the layers
+ok    a new sticker is selected at once
+ok    a sticker from the library: a:beat
+ok    a GIF is added: g:/data/user/0/com.maxalmazov.mariko/files/stickers/s1798191187102.gif
+ok    the list of layers, nothing is selected
+ok    three layers by time: [Анимированный стикер, 0:00,5 – 0:03,5, GIF, 0:00,5 – 0:03,5, «Проверка 123», 0:01,5 – 0:02,5]
+ok    a row selects the title and moves the line into it: 1501000
+ok    a copy
+ok    after deleting the list is shown
+ok    a frame of the video at 900 ms is taken in 477 ms
+      export titles: 105 s for 18.566666 s of video; video/avc 1280x720 18566 ms; audio/mp4a-latm 18552 ms; 
+ok    a frame of the video at 900 ms is taken in 516 ms
+ok    the title is in the finished video: 60.72238514173998
+ok    the GIF as well: 42.51808406647116
+DONE t08_text: 21 ok, 0 bad

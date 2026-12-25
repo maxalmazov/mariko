@@ -1,0 +1,4 @@
+      libraries: /data/app/~~SpfWxG4iJM6u_BUr4Bwbrg==/com.maxalmazov.mariko-GMXjv542t_Vbv6SY-Ak9Ww==/lib/arm64
+ok    ProRes is converted by the built-in FFmpeg: 3000 ms
+ok    and shows the right frame: 30
+DONE t16_convert_arm: 2 ok, 0 bad
