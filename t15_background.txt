@@ -1,0 +1,4 @@
+ok    the export runs
+ok    the editor is closed, the work goes on
+ok    the video saved in the background: 555 frames, 0 unreadable, worst error 0 source frames at 0 ms
+DONE t15_background: 3 ok, 0 bad

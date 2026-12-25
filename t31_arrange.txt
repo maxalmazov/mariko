@@ -1,0 +1,101 @@
+ok    9:16, video: the video is 3.1 times as high
+ok    9:16, video: at least 60 % of the screen
+ok    9:16, video: Back returns to the same panel
+ok    9:16, video: with a folded panel 2.2 times as high
+ok    9:16, video: the tabs stay
+ok    9:16, video: and back
+ok    9:16, captions: the video is 3.7 times as high
+ok    9:16, captions: at least 60 % of the screen
+ok    9:16, captions: Back returns to the same panel
+ok    9:16, captions: with a folded panel 2.4 times as high
+ok    9:16, captions: the tabs stay
+ok    9:16, captions: and back
+ok    9:16, sound: the video is 3.1 times as high
+ok    9:16, sound: at least 60 % of the screen
+ok    9:16, sound: Back returns to the same panel
+ok    9:16, sound: with a folded panel 2.2 times as high
+ok    9:16, sound: the tabs stay
+ok    9:16, sound: and back
+ok    9:16, layers: the video is 3.1 times as high
+ok    9:16, layers: at least 60 % of the screen
+ok    9:16, layers: Back returns to the same panel
+ok    9:16, layers: with a folded panel 2.2 times as high
+ok    9:16, layers: the tabs stay
+ok    9:16, layers: and back
+ok    9:16, filters: the video is 3.1 times as high
+ok    9:16, filters: at least 60 % of the screen
+ok    9:16, filters: Back returns to the same panel
+ok    9:16, filters: with a folded panel 2.2 times as high
+ok    9:16, filters: the tabs stay
+ok    9:16, filters: and back
+ok    16:9, video: the video has the whole width
+ok    16:9, video: at least 60 % of the screen
+ok    16:9, video: Back returns to the same panel
+ok    16:9, video: the tabs stay
+ok    16:9, video: and back
+ok    16:9, captions: the video has the whole width
+ok    16:9, captions: at least 60 % of the screen
+ok    16:9, captions: Back returns to the same panel
+ok    16:9, captions: the tabs stay
+ok    16:9, captions: and back
+ok    16:9, sound: the video has the whole width
+ok    16:9, sound: at least 60 % of the screen
+ok    16:9, sound: Back returns to the same panel
+ok    16:9, sound: the tabs stay
+ok    16:9, sound: and back
+ok    16:9, layers: the video has the whole width
+ok    16:9, layers: at least 60 % of the screen
+ok    16:9, layers: Back returns to the same panel
+ok    16:9, layers: the tabs stay
+ok    16:9, layers: and back
+ok    16:9, filters: the video has the whole width
+ok    16:9, filters: at least 60 % of the screen
+ok    16:9, filters: Back returns to the same panel
+ok    16:9, filters: the tabs stay
+ok    16:9, filters: and back
+ok    1:1, video: the video has the whole width
+ok    1:1, video: at least 60 % of the screen
+ok    1:1, video: Back returns to the same panel
+ok    1:1, video: the tabs stay
+ok    1:1, video: and back
+ok    1:1, captions: the video has the whole width
+ok    1:1, captions: at least 60 % of the screen
+ok    1:1, captions: Back returns to the same panel
+ok    1:1, captions: the tabs stay
+ok    1:1, captions: and back
+ok    1:1, sound: the video has the whole width
+ok    1:1, sound: at least 60 % of the screen
+ok    1:1, sound: Back returns to the same panel
+ok    1:1, sound: the tabs stay
+ok    1:1, sound: and back
+ok    1:1, layers: the video has the whole width
+ok    1:1, layers: at least 60 % of the screen
+ok    1:1, layers: Back returns to the same panel
+ok    1:1, layers: the tabs stay
+ok    1:1, layers: and back
+ok    1:1, filters: the video has the whole width
+ok    1:1, filters: at least 60 % of the screen
+ok    1:1, filters: Back returns to the same panel
+ok    1:1, filters: the tabs stay
+ok    1:1, filters: and back
+ok    a title touched on the video opens a folded panel
+ok    a folded panel: nothing is cut, broken or too small
+ok    a folded panel: rows of tiles are full
+ok    during a drag the rest fades and nothing moves its place
+ok    and comes back; the title moved: 0.25 → 0.34999985
+ok    a tap chooses the window
+ok    arranging: nothing is cut, broken or too small
+ok    arranging: rows of tiles are full
+ok    a drag beside it moves it, one step: 0.5, 0.6000003
+ok    two fingers beside it change its size: 0.11 → 0.21999946
+ok    undo is one gesture, the mode stays open
+ok    subtitles are not chosen yet
+ok    a tap chooses the subtitles
+ok    and a drag moves them: 80.0 → 65
+ok    without a chosen object two fingers enlarge the view: 2.5000095
+ok    the check mark leads back to the editor
+ok    the same panel with the same title
+      export arranged: 134 s for 18.5 s of video; video/avc 720x1280 18500 ms; audio/mp4a-latm 18483 ms; 
+ok    a frame of the video at 1500 ms is taken in 115 ms
+ok    the window stands at the same place in the finished video: ffca0a1d
+DONE t31_arrange: 99 ok, 0 bad
