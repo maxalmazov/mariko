@@ -1,0 +1,128 @@
+      the first frame: 1056 ms after the import, asked again 0 times
+ok    the first frame is seen without a tap: 0
+ok    a gallery video opens: 1280x720, 18466 ms
+ok    standing at 1000 ms: frame 30, expected 30
+ok    standing at 4500 ms: frame 135, expected 135
+ok    standing at 2200 ms: frame 66, expected 66
+ok    standing at 0 ms: frame 0, expected 0
+ok    playback: the line runs at 1.00 of real time
+ok    playback: picture and line agree in 28 of 28 looks, worst 4 source frames, 28 different pictures
+ok    dragging the ruler moves the line to 10199 ms
+ok    and the picture is of that place
+DONE t02_play: 10 ok, 0 bad
+ok    a photo turned by its EXIF: 800x1200
+ok    the whole photo
+ok    photo motion
+ok    a freeze frame appears
+      parts: 4
+ok    playback goes through the still and further: 5961
+      export photos: 140 s for 24.466666 s of video; video/avc 1280x720 24466 ms; audio/mp4a-latm 24450 ms; 
+ok    the freeze frame stands still in the finished video: frame 45, 57 times
+ok    a frame of the video at 21966 ms is taken in 83 ms
+ok    photo colours are in their corners: ffca0a1d ff2134d4
+DONE t06_photo: 8 ok, 0 bad
+      recognized: Привет это проверка виде редактора / Сегодня хорошая погода и мы идём гулять / В парк / Но вот э потом мы вернёмся домой / Спасибо за внимание до свидания /  (9:32 AM: Распознавала быстрая модель Vosk (точная модель не скачана))
+ok    Russian speech is recognized: 8 of 8 words
+ok    a caption is split
+ok    and joined again
+ok    pauses are found
+ok    the pause of 2 seconds is cut: 18466 → 13490 ms
+ok    after the cut: the line runs at 0.94 of real time
+ok    after the cut: picture and line agree in 17 of 20 looks, worst 19 source frames, 18 different pictures
+ok    filler words are listed
+ok    edit by text opens
+      export plain: 80 s for 13.49 s of video; video/avc 1280x720 13520 ms; audio/mp4a-latm 13467 ms; 
+      FFmpeg here: false
+      export subtitled: 76 s for 13.49 s of video; video/avc 1280x720 13520 ms; audio/mp4a-latm 13467 ms; 
+ok    a frame of the video at 1630 ms is taken in 94 ms
+ok    a frame of the video at 1630 ms is taken in 85 ms
+ok    captions are drawn into the picture: 13.401649305555555
+ok    and there is a subtitle track: video/avc 1280x720 13520 ms; audio/mp4a-latm 13467 ms; 
+ok    an .srt file is loaded: [Первая строка, Вторая строка]
+ok    and saved
+DONE t10_speech: 15 ok, 0 bad
+ok    the project is left
+DONE t14a_draft: 1 ok, 0 bad
+ok    restored as it was: clips
+ok    restored as it was: stickers
+ok    restored as it was: tracks
+ok    restored as it was: audios
+ok    the restored project: the line runs at 1.01 of real time
+ok    the restored project: picture and line agree in 11 of 11 looks, worst 5 source frames, 11 different pictures
+DONE t14b_draft: 6 ok, 0 bad
+ok    a turned HEVC video opens upright: 360x640, rotation 270
+      HEVC encoder here: false
+ok    without an HEVC encoder the app saves in H.264
+DONE t17_hevc: 2 ok, 0 bad
+ok    a new project is empty
+ok    two projects in the list: 2
+ok    the first project opens again
+ok    a project is deleted
+DONE t20_projects: 4 ok, 0 bad
+ok    mode 0: the key word has its colour, 7172
+ok    mode 0: the block does not jump, heights [443], widths [634]
+ok    mode 1: the key word has its colour, 7172
+ok    mode 1: the block does not jump, heights [443], widths [634]
+ok    mode 2: the key word has its colour, 7172
+ok    mode 2: the block does not jump, heights [443], widths [634]
+ok    mode 3: the key word has its colour, 7172
+ok    mode 3: the block does not jump, heights [464], widths [634, 672, 679]
+ok    mode 4: the key word has its colour, 7172
+ok    mode 4: the block does not jump, heights [443], widths [634]
+ok    mode 5: the key word has its colour, 7172
+ok    mode 5: the block does not jump, heights [443], widths [634]
+ok    mode 6: the key word has its colour, 7172
+ok    mode 6: the block does not jump, heights [443], widths [634]
+ok    mode 7: the key word has its colour, 7172
+ok    the colour of speech wins while the key word is spoken
+ok    the emoji is drawn in colour without the outline: 4783 warm pixels, 0 depend on the outline
+ok    a line without key words does not depend on their style
+      emoji of the list this phone draws: 92 of 92
+ok    most emoji can be drawn
+ok    a tap marks the word, one step
+ok    the emoji is chosen
+ok    the keyboard is open
+ok    the emoji field: the whole field is above the keyboard: 827–959, visible 132 of 132, the keyboard from 1458
+ok    letters do not stay in the emoji field
+ok    any emoji from the keyboard
+ok    the keyboard is closed
+ok    a line marked by hand is left alone
+ok    the rest is found: [2*]
+ok    the search is one step
+ok    a second search adds none
+      export keywords: 110 s for 18.466666 s of video; video/avc 1280x720 18466 ms; audio/mp4a-latm 18459 ms; 
+ok    a frame of the video at 600 ms is taken in 114 ms
+ok    the key word is in the preview and in the finished video: 3.46 and 3.36 thousandths of the picture
+ok    the .srt file is plain text
+DONE t24_keywords: 33 ok, 0 bad
+ok    picking a colour: nothing is cut, broken or too small
+ok    picking a colour: rows of tiles are full
+ok    the frame has the whole width and 67 % of the height
+ok    it is as large as the screen allows: 393 dp wide
+ok    the loupe shows the enlarged place: ff12c726
+ok    the background under the finger: 12c726
+ok    lifting the finger does not finish
+ok    two fingers enlarge the frame: 3.5
+ok    an enlarged frame: nothing is cut, broken or too small
+ok    an enlarged frame: rows of tiles are full
+ok    the same place of the file is under the finger: da1e1b
+ok    the marker follows by a quarter: 54 of 216
+ok    1:1 brings the usual size back
+ok    the background again: 12c726
+ok    the result: nothing is cut, broken or too small
+ok    the result: rows of tiles are full
+ok    the result is shown on the video, enlarged 8.0 times
+ok    the strength of the tint: 30
+ok    the check mark leads back to the editor
+ok    one step, the same place, the same panel and window
+      export picked: 113 s for 18.466666 s of video; video/avc 720x1280 18466 ms; audio/mp4a-latm 18459 ms; 
+ok    a frame of the video at 2000 ms is taken in 67 ms
+ok    the background is gone in the finished video: ff000000
+ok    the list of layers, nothing is selected
+ok    a chip sets the colour
+ok    Back brings the old colour
+ok    one step undoes the tool
+DONE t27_pick_colour: 26 ok, 0 bad
+ok    the keyboard is open
+ok    the keyboard is closed
+DONE t29_screens: 2 ok, 0 bad

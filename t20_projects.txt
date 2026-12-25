@@ -1,0 +1,5 @@
+ok    a new project is empty
+ok    two projects in the list: 2
+ok    the first project opens again
+ok    a project is deleted
+DONE t20_projects: 4 ok, 0 bad

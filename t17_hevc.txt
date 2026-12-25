@@ -1,0 +1,4 @@
+ok    a turned HEVC video opens upright: 360x640, rotation 270
+      HEVC encoder here: false
+ok    without an HEVC encoder the app saves in H.264
+DONE t17_hevc: 2 ok, 0 bad
