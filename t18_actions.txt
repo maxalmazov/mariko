@@ -1,0 +1,108 @@
+ok    VIDEO → Разрезать: rows of tiles are full
+ok    VIDEO → Скорость: rows of tiles are full
+ok    VIDEO → Громкость: rows of tiles are full
+ok    VIDEO → Кадр: rows of tiles are full
+ok    the check mark leads back to the editor
+ok    VIDEO → Фильтры: rows of tiles are full
+ok    VIDEO → Копия: rows of tiles are full
+ok    VIDEO → Приближение: rows of tiles are full
+ok    the check mark leads back to the editor
+ok    VIDEO → Коррекция: rows of tiles are full
+ok    VIDEO → Маска: rows of tiles are full
+ok    the check mark leads back to the editor
+ok    VIDEO → Стабилизация: rows of tiles are full
+ok    VIDEO → Следить за лицом: rows of tiles are full
+ok    VIDEO → Вырезать паузы: rows of tiles are full
+ok    VIDEO → Слова-паразиты: rows of tiles are full
+ok    VIDEO → Монтаж по тексту: rows of tiles are full
+ok    VIDEO → Проверить звук: rows of tiles are full
+ok    VIDEO → Левее: rows of tiles are full
+ok    VIDEO → Правее: rows of tiles are full
+ok    VIDEO → Стоп-кадр: rows of tiles are full
+ok    VIDEO → Переход: rows of tiles are full
+ok    VIDEO → Удалить: rows of tiles are full
+ok    VIDEO: 20 of 20 actions work
+ok    PHOTO → Разрезать: rows of tiles are full
+ok    PHOTO → Фото: rows of tiles are full
+ok    PHOTO → Кадр: rows of tiles are full
+ok    the check mark leads back to the editor
+ok    PHOTO → Фильтры: rows of tiles are full
+ok    PHOTO → Коррекция: rows of tiles are full
+ok    PHOTO → Копия: rows of tiles are full
+ok    PHOTO → Маска: rows of tiles are full
+ok    the check mark leads back to the editor
+ok    PHOTO → Левее: rows of tiles are full
+ok    PHOTO → Правее: rows of tiles are full
+ok    PHOTO → Переход: rows of tiles are full
+ok    PHOTO → Удалить: rows of tiles are full
+ok    PHOTO: 11 of 11 actions work
+ok    MUSIC → Разрезать: rows of tiles are full
+ok    MUSIC → Начать здесь: rows of tiles are full
+ok    MUSIC → Копия: rows of tiles are full
+ok    MUSIC → Громкость: rows of tiles are full
+ok    MUSIC → Обработка: rows of tiles are full
+ok    MUSIC → Точки громкости: rows of tiles are full
+ok    MUSIC → Появление и затухание: rows of tiles are full
+ok    MUSIC → Тише под речью: rows of tiles are full
+ok    MUSIC → Повтор и звук: rows of tiles are full
+ok    MUSIC → Субтитры дорожки: rows of tiles are full
+ok    MUSIC → Удалить: rows of tiles are full
+ok    MUSIC: 11 of 11 actions work
+ok    VOICE → Разрезать: rows of tiles are full
+ok    VOICE → Начать здесь: rows of tiles are full
+ok    VOICE → Копия: rows of tiles are full
+ok    VOICE → Громкость: rows of tiles are full
+ok    VOICE → Обработка: rows of tiles are full
+ok    VOICE → Точки громкости: rows of tiles are full
+ok    VOICE → Появление и затухание: rows of tiles are full
+ok    VOICE → Повтор и звук: rows of tiles are full
+ok    VOICE → Субтитры дорожки: rows of tiles are full
+ok    VOICE → Удалить: rows of tiles are full
+ok    VOICE: 10 of 10 actions work
+ok    WINDOW → Разрезать: rows of tiles are full
+ok    WINDOW → Начать здесь: rows of tiles are full
+ok    WINDOW → Копия: rows of tiles are full
+ok    WINDOW → Вид: rows of tiles are full
+ok    WINDOW → Хромакей: rows of tiles are full
+ok    WINDOW → Движение: rows of tiles are full
+ok    WINDOW → Фильтры: rows of tiles are full
+ok    WINDOW → Коррекция: rows of tiles are full
+ok    WINDOW → Маска: rows of tiles are full
+ok    the check mark leads back to the editor
+ok    WINDOW → Кадр: rows of tiles are full
+ok    the check mark leads back to the editor
+ok    WINDOW → Скорость: rows of tiles are full
+ok    WINDOW → Обрезка: rows of tiles are full
+ok    WINDOW → Громкость: rows of tiles are full
+ok    WINDOW → Удалить: rows of tiles are full
+ok    WINDOW: 14 of 14 actions work
+ok    STICKER → Копия: rows of tiles are full
+ok    STICKER → Вид: rows of tiles are full
+ok    STICKER → Начать здесь: rows of tiles are full
+ok    STICKER → Закончить здесь: rows of tiles are full
+ok    STICKER → Движение: rows of tiles are full
+ok    STICKER → Удалить: rows of tiles are full
+ok    STICKER: 6 of 6 actions work
+ok    TITLE → Текст: rows of tiles are full
+ok    TITLE → Копия: rows of tiles are full
+ok    TITLE → Вид: rows of tiles are full
+ok    TITLE → Появление: rows of tiles are full
+ok    TITLE → Начать здесь: rows of tiles are full
+ok    TITLE → Закончить здесь: rows of tiles are full
+ok    TITLE → Движение: rows of tiles are full
+ok    TITLE → Удалить: rows of tiles are full
+ok    TITLE: 8 of 8 actions work
+ok    SUBTITLE → Добавить: rows of tiles are full
+ok    SUBTITLE → Разрезать: rows of tiles are full
+ok    SUBTITLE → Склеить: rows of tiles are full
+ok    SUBTITLE → Все субтитры: rows of tiles are full
+ok    SUBTITLE → Весь текст: rows of tiles are full
+ok    SUBTITLE → Монтаж по тексту: rows of tiles are full
+ok    SUBTITLE → Сдвиг подсветки: rows of tiles are full
+ok    SUBTITLE → Загрузить .srt: rows of tiles are full
+ok    SUBTITLE → Сохранить .srt: rows of tiles are full
+ok    SUBTITLE → Распознать заново: rows of tiles are full
+ok    SUBTITLE → Удалить все: rows of tiles are full
+ok    SUBTITLE → Удалить: rows of tiles are full
+ok    SUBTITLE: 12 of 12 actions work
+DONE t18_actions: 107 ok, 0 bad

@@ -1,0 +1,29 @@
+ok    the keyboard is open
+ok    360x640, a new subtitle: the whole field is above the keyboard: 488–617, visible 129 of 129, the keyboard from 682
+ok    360x640: TimelineView steps aside
+ok    360x640: ControlsBar steps aside
+ok    360x640: ToolTabs steps aside
+ok    360x640: the preview stays, 110 dp
+ok    360x640: there is «Готово»
+ok    adding is one step
+ok    typing replaces the sample: one
+ok    the cursor stays at the end while typing
+ok    the field has grown: 2 lines
+ok    360x640, several lines: the whole field is above the keyboard: 488–617, visible 129 of 129, the keyboard from 682
+ok    typing is one step more: 2
+ok    the keyboard is closed
+ok    the lanes are back, the line is where it was
+ok    the panel and the selected subtitle are still there
+ok    the keyboard is open
+ok    360x640, a tap on the field: the whole field is above the keyboard: 504–633, visible 129 of 129, the keyboard from 682
+ok    the keyboard is closed
+ok    Back closes the keyboard only
+ok    and then the panel
+ok    the list of layers, nothing is selected
+ok    the keyboard is open
+ok    360x640, a title: the whole field is above the keyboard: 504–600, visible 96 of 96, the keyboard from 682
+ok    a rebuilt panel keeps the cursor: 3
+ok    without a step
+ok    360x640, a rebuilt panel: the whole field is above the keyboard: 504–600, visible 96 of 96, the keyboard from 682
+ok    the keyboard is closed
+DONE t23_keyboard_small: 28 ok, 0 bad

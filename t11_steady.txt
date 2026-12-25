@@ -1,0 +1,17 @@
+      39 looks at the preview, 38 measured
+      source shake 9.42 / 11.35, in the preview 10.79 / 12.66
+ok    the shake is measured in 14 s for 8.0 s of video
+      zoom 1.0378661361963744, samples 80
+      19 looks at the preview, 17 measured
+ok    the preview is steadier: 10.79 / 12.66 → 3.08 / 5.89
+      export steady: 56 s for 8.0 s of video; video/avc 1280x720 8000 ms; audio/mp4a-latm 7987 ms; 
+ok    the finished video is steadier: 9.42 / 11.35 → 1.45 / 2.72
+ok    strength 30% without a new analysis
+ok    and the picture changes at once
+ok    one step back
+ok    the analysis is one step as well
+ok    the analysis can be cancelled
+      export shaky_cropped: 35 s for 8.0 s of video; video/avc 768x576 8000 ms; audio/mp4a-latm 7987 ms; 
+      export steady_cropped: 40 s for 8.0 s of video; video/avc 768x576 8000 ms; audio/mp4a-latm 7987 ms; 
+ok    a cropped part is steadier too: 15.71 / 14.16 → 2.44 / 3.47
+DONE t11_steady: 9 ok, 0 bad
