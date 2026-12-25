@@ -1,0 +1,20 @@
+      recognized: Привет это проверка виде редактора / Сегодня хорошая погода и мы идём гулять / В парк / Но вот э потом мы вернёмся домой / Спасибо за внимание до свидания /  (9:33 AM: Распознавала быстрая модель Vosk (точная модель не скачана))
+ok    Russian speech is recognized: 8 of 8 words
+ok    a caption is split
+ok    and joined again
+ok    pauses are found
+ok    the pause of 2 seconds is cut: 18333 → 13730 ms
+ok    after the cut: the line runs at 0.93 of real time
+ok    after the cut: picture and line agree in 18 of 20 looks, worst 17 source frames, 19 different pictures
+ok    filler words are listed
+ok    edit by text opens
+      export plain: 97 s for 13.73 s of video; video/avc 1280x720 13746 ms; audio/mp4a-latm 13722 ms; 
+      FFmpeg here: false
+      export subtitled: 88 s for 13.73 s of video; video/avc 1280x720 13746 ms; audio/mp4a-latm 13722 ms; 
+ok    a frame of the video at 1625 ms is taken in 75 ms
+ok    a frame of the video at 1625 ms is taken in 72 ms
+ok    captions are drawn into the picture: 12.580121527777777
+ok    and there is a subtitle track: video/avc 1280x720 13746 ms; audio/mp4a-latm 13722 ms; 
+ok    an .srt file is loaded: [Первая строка, Вторая строка]
+ok    and saved
+DONE t10_speech: 15 ok, 0 bad

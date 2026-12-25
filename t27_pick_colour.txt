@@ -1,0 +1,28 @@
+ok    picking a colour: nothing is cut, broken or too small
+ok    picking a colour: rows of tiles are full
+ok    the frame has the whole width and 67 % of the height
+ok    it is as large as the screen allows: 393 dp wide
+ok    the loupe shows the enlarged place: ff12c726
+ok    the background under the finger: 12c726
+ok    lifting the finger does not finish
+ok    two fingers enlarge the frame: 3.5
+ok    an enlarged frame: nothing is cut, broken or too small
+ok    an enlarged frame: rows of tiles are full
+ok    the same place of the file is under the finger: da1e1b
+ok    the marker follows by a quarter: 54 of 216
+ok    1:1 brings the usual size back
+ok    the background again: 12c726
+ok    the result: nothing is cut, broken or too small
+ok    the result: rows of tiles are full
+ok    the result is shown on the video, enlarged 8.0 times
+ok    the strength of the tint: 30
+ok    the check mark leads back to the editor
+ok    one step, the same place, the same panel and window
+      export picked: 125 s for 18.333333 s of video; video/avc 720x1280 18333 ms; audio/mp4a-latm 18320 ms; 
+ok    a frame of the video at 2000 ms is taken in 59 ms
+ok    the background is gone in the finished video: ff000000
+ok    the list of layers, nothing is selected
+ok    a chip sets the colour
+ok    Back brings the old colour
+ok    one step undoes the tool
+DONE t27_pick_colour: 26 ok, 0 bad
