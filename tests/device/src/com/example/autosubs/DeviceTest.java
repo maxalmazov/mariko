@@ -2379,6 +2379,7 @@ tapDesc("Экспорт видео");
                 for (Object q = p; q instanceof View; q = ((View) q).getParent()) if (q instanceof ControlsBar) row = true;
                 if (desc(v).startsWith("Готово, закрыть") || desc(v).equals("Назад") || desc(v).endsWith("вернуть панель") || desc(v).startsWith("Размер таймлайна")) row = true;
                 if (v instanceof android.widget.Switch && p instanceof View && ((View) p).isClickable()) row = true;   // the whole row is pressed
+                if (v.getParent() instanceof FlowLayout && v instanceof android.widget.TextView && v.getParent().getParent().getParent() instanceof android.widget.ListView) row = true;   // words of a text are as high as its lines
                 if (!row && (dp(v.getHeight()) < 47 || dp(v.getWidth()) < 44)) bad.append("\n        small: ").append(name).append(' ').append(Math.round(dp(v.getWidth()))).append('x').append(Math.round(dp(v.getHeight())));
             }
             if (!(v instanceof android.widget.TextView) || v instanceof EditText || text(v).trim().isEmpty() || "message".equals(v.getTag())) return;
@@ -2575,6 +2576,8 @@ tapDesc("Экспорт видео");
         int[] d = new int[2], q = new int[2];
         ui(() -> m.getLocationOnScreen(d));
         for (View v : visible()) if (v != m && v.isClickable() && v.getRootView() == root) {
+            android.graphics.Rect part = new android.graphics.Rect();   // rows scrolled out of sight do not count
+            if (!get(() -> v.getGlobalVisibleRect(part) && part.height() == v.getHeight())) continue;
             ui(() -> v.getLocationOnScreen(q));
             check(q[1] + v.getHeight() <= d[1] + m.getHeight(), "«" + main + "» is the lowest button, not " + desc(v));
         }
@@ -2696,7 +2699,7 @@ tapDesc("Экспорт видео");
         rest(500);
         check(page("library") && "Стикер".equals(get(() -> e.layersPanel.title())), "the library is an inner page");
         screen("16-sticker-library");
-        tap(wait("a sticker", x -> x.isClickable() && x instanceof android.widget.ImageView && x.getParent() instanceof android.widget.LinearLayout && dp(x.getWidth()) > 60 && desc(x).isEmpty()));
+        tap(wait("a sticker", x -> x.isClickable() && desc(x).startsWith(StickerStore.PACK_NAMES[0] + ", стикер 1")));
         rest(700);
         final Sticker st = e.selSticker;
         check(page("StickerPanel") && st != t && st != w, "a new sticker is selected at once");

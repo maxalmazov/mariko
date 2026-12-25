@@ -34,3 +34,10 @@ is unified. Screenshots are from the emulator. The common design is described in
    - "Приближение" has four pages, the points are dragged on the strip of time, because the timeline is not there.
    - With a large system font on the smallest screen the bottom bar of the focus mode scrolls; it never takes more than 25 %.
    - Sound effects cannot be compared by holding the video: only filters, colour correction and the chroma key can.
+11. **Sections 5 to 10 on Android** (4.9.29):
+   - The window of export is called "Экспорт видео"; its button is "Сохранить видео". "Язык дорожки" and "Куда сохранить" follow "Субтитры".
+   - Questions with two answers ("Удалить проект?", "Заменить субтитры?") and errors stay dialogs; the row with the cross is for windows with content.
+   - "Кривая скорости" replaces "Скорость 1×" on the tile of a part with a curve, because such a part has no single speed.
+   - Models, the address of the download and the diagnostics of recognition are inside "Распознавание речи"; hints and the diagnostics of
+     performance are inside "О приложении".
+   - The lane and the group for folding keep the name "Видео поверх", so it is not taken for the main video.

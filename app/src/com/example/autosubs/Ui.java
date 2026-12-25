@@ -440,7 +440,14 @@ final class Ui {
     interface Bottom { View[] of(Runnable close); }
 
     /** Окно (docs/design.md, раздел 10): заголовок с крестиком, прокрутка, внизу кнопки во всю ширину, главная — последней. */
-    static android.app.Dialog window(final Context c, String title, View body, Bottom bottom) {
+    static android.app.Dialog window(Context c, String title, View body, Bottom bottom) {
+        ScrollView sv = new ScrollView(c);
+        sv.addView(body, new ViewGroup.LayoutParams(-1, -2));
+        return page(c, title, sv, bottom);
+    }
+
+    /** То же, но прокручивается само содержимое: длинное поле видно вместе с кнопкой. */
+    static android.app.Dialog page(final Context c, String title, View body, Bottom bottom) {
         final android.app.Dialog d = new android.app.Dialog(c, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar);
         LinearLayout col = new LinearLayout(c) {
             @Override protected void onMeasure(int w, int h) {
@@ -454,9 +461,7 @@ final class Ui {
         Kit.window(col);
         col.setPadding(dp(c, Kit.SIDE), dp(c, 8), dp(c, Kit.SIDE), dp(c, 16));
         col.addView(Kit.head(c, title, d::dismiss));
-        ScrollView sv = new ScrollView(c);
-        sv.addView(body, new ViewGroup.LayoutParams(-1, -2));
-        col.addView(sv, new LinearLayout.LayoutParams(-1, -2, 1));   // не помещается — ужимается только прокрутка
+        col.addView(body, new LinearLayout.LayoutParams(-1, -2, 1));   // не помещается — ужимается только прокрутка
         if (bottom != null) for (View v : bottom.of(d::dismiss)) col.addView(v, lp(c, -1, -2, 0, 8, 0, 0));
         d.setContentView(col);
         android.view.Window w = d.getWindow();

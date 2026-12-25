@@ -141,9 +141,10 @@ final class StickerPanel extends SectionPanel {
         grid.setGravity(Gravity.CENTER_VERTICAL);
         int sz = Ui.dp(e, 64);
         if (pack < packs) {
+            int n = 0;
             for (final String key : StickerStore.PACKS[pack]) {
                 int wdt = key.startsWith("t:") ? sz * 2 : sz;
-                grid.addView(stickerCell(key), Ui.lp(e, wdt, sz, 0, 8, 6, 0));
+                grid.addView(stickerCell(key, StickerStore.PACK_NAMES[pack] + ", стикер " + ++n), Ui.lp(e, wdt, sz, 0, 8, 6, 0));
             }
         } else {
             View add = Kit.tile(e, R.drawable.ic_add, "Добавить", v -> {
@@ -151,7 +152,8 @@ final class StickerPanel extends SectionPanel {
                 e.startActivityForResult(i, EditorActivity.REQ_STICKER);
             });
             grid.addView(add, Ui.lp(e, sz, sz, 0, 8, 6, 0));
-            for (File f : StickerStore.mine(e)) grid.addView(stickerCell(StickerStore.keyFor(f)), Ui.lp(e, sz, sz, 0, 8, 6, 0));
+            int n = 0;
+            for (File f : StickerStore.mine(e)) grid.addView(stickerCell(StickerStore.keyFor(f), "Своя картинка " + ++n), Ui.lp(e, sz, sz, 0, 8, 6, 0));
         }
         col.addView(Ui.hscroll(e, grid));
         if (pack == packs) {
@@ -161,10 +163,11 @@ final class StickerPanel extends SectionPanel {
         return col;
     }
 
-    private View stickerCell(final String key) {
+    private View stickerCell(final String key, String name) {
         ImageView iv = liveImage(key);
         iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
         iv.setPadding(Ui.dp(e, 3), Ui.dp(e, 3), Ui.dp(e, 3), Ui.dp(e, 3));
+        iv.setContentDescription(name);
         iv.setOnClickListener(v -> e.addSticker(key));
         return Kit.states(Kit.thumb(iv, false));
     }

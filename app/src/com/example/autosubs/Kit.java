@@ -163,8 +163,8 @@ final class Kit {
                 face = Ui.icon(c, icon, 22, color);
                 addView(face);
             }
-            // после дефиса переносить можно, внутри слова — никогда
-            label = text == null ? null : Ui.text(c, text.replace("-", "-\u200B"), LABEL, color, false);
+            // после дефиса и перед «.srt» переносить можно, внутри слова — никогда
+            label = text == null ? null : Ui.text(c, text.replace("-", "-\u200B").replace(" .", "\n."), LABEL, color, false);
             if (label != null) {
                 label.setGravity(Gravity.CENTER);
                 label.setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE);

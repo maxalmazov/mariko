@@ -397,7 +397,8 @@ public class TimelineView extends View {
     private float clipH() { return 52 * dp * trackScale; }
     private float subY() { return clipY() + clipH() + 6 * dp; }
     private float subH() { return 28 * dp * Math.max(0.85f, trackScale); }
-    private float ovH() { return 40 * dp * trackScale; }
+    /** Строка окошек выше остальных. На маленьком экране рядом с панелью хватает обычной: место нужно видео. */
+    private float ovH() { return tight && getResources().getDisplayMetrics().heightPixels / dp < PanelRoom.SHORT ? laneH() : 40 * dp * trackScale; }
     private float laneH() { return 22 * dp * Math.max(0.85f, trackScale); }
     @Override
     protected void onDraw(Canvas cv) {

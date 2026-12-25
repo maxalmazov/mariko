@@ -329,11 +329,11 @@ final class CaptionPanel implements ActionBar.Host {
         for (Cue q : all) sb.append(q.text.replace('\n', ' ')).append('\n');
         final EditText et = Kit.field(e, "");
         et.setText(sb.toString().trim());
-        et.setMinLines(8);
         et.setGravity(Gravity.TOP);
         et.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         LinearLayout box = Kit.inWindow(e, Ui.text(e, "Одна строка текста = один субтитр. Меняйте слова, но не добавляйте и не удаляйте строки.", Kit.SMALL, Ui.TEXT2, false), et);
-        TypingMode.lift(Ui.window(e, "Весь текст (" + all.size() + ")", box, close -> new View[]{Kit.primary(e, "Сохранить", v -> {
+        ((LinearLayout.LayoutParams) et.getLayoutParams()).weight = 1;   // места мало — прокручивается само поле
+        TypingMode.lift(Ui.page(e, "Весь текст (" + all.size() + ")", box, close -> new View[]{Kit.primary(e, "Сохранить", v -> {
             String[] lines = et.getText().toString().split("\n", -1);
             int n = lines.length;
             while (n > 0 && lines[n - 1].trim().isEmpty()) n--;
