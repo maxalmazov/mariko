@@ -274,7 +274,6 @@ final class CaptionPanel implements ActionBar.Host {
     private void clearAllCues() {
         Ui.dialog(e).setTitle("Удалить все субтитры?")
                 .setPositiveButton("Удалить", (d, w) -> {
-                    Ui.skipReopen();
                     Project.push();
                     e.updateUndoUi();
                     for (Clip c : Project.clips) c.cues.clear();
@@ -293,21 +292,19 @@ final class CaptionPanel implements ActionBar.Host {
         final int[] val = {0};
         LinearLayout box = new LinearLayout(e);
         box.setOrientation(LinearLayout.VERTICAL);
-        int pad = Ui.dp(e, 20);
-        box.setPadding(pad, pad / 2, pad, 0);
         box.addView(Ui.text(e, "Если выделенное слово бежит раньше голоса, сдвиньте вправо (плюс). Если отстаёт, влево.", Kit.SMALL, Ui.TEXT2, false));
         box.addView(Ui.sliderFmt(e, "Сдвиг", -500, 500, 0, v -> (v > 0 ? "+" : "") + v + " мс", v -> val[0] = v), Ui.lp(e, -1, -2, 0, 8, 0, 0));
-        Ui.dialog(e).setTitle("Сдвиг подсветки").setView(box)
-                .setPositiveButton("Применить", (d, w) -> {
-                    if (val[0] == 0) return;
-                    Project.push();
-                    long dl = val[0] * 1000L;
-                    for (Clip c : Project.clips) for (Cue q : c.cues) shiftWords(q, dl);
-                    for (AudioItem a : Project.audios) for (Cue q : a.cues) shiftWords(q, dl);
-                    e.updateUndoUi();
-                    e.syncActive(true);
-                    Message.show(e, "Подсветка сдвинута на " + val[0] + " мс");
-                }).setNegativeButton("Отмена", null).show();
+        Ui.window(e, "Сдвиг подсветки", box, close -> new View[]{Kit.primary(e, "Применить", v -> {
+            close.run();
+            if (val[0] == 0) return;
+            Project.push();
+            long dl = val[0] * 1000L;
+            for (Clip c : Project.clips) for (Cue q : c.cues) shiftWords(q, dl);
+            for (AudioItem a : Project.audios) for (Cue q : a.cues) shiftWords(q, dl);
+            e.updateUndoUi();
+            e.syncActive(true);
+            Message.show(e, "Подсветка сдвинута на " + val[0] + " мс");
+        })});
     }
 
     private static void shiftWords(Cue q, long d) {
@@ -336,25 +333,25 @@ final class CaptionPanel implements ActionBar.Host {
         et.setGravity(Gravity.TOP);
         et.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         LinearLayout box = Kit.inWindow(e, Ui.text(e, "Одна строка текста = один субтитр. Меняйте слова, но не добавляйте и не удаляйте строки.", Kit.SMALL, Ui.TEXT2, false), et);
-        TypingMode.lift(Ui.dialog(e).setTitle("Весь текст (" + all.size() + ")").setView(box)
-                .setPositiveButton("Сохранить", (d, w) -> {
-                    String[] lines = et.getText().toString().split("\n", -1);
-                    int n = lines.length;
-                    while (n > 0 && lines[n - 1].trim().isEmpty()) n--;
-                    if (n != all.size()) {
-                        Message.show(e, "Строк стало " + n + " вместо " + all.size() + ": ничего не сохранено");
-                        return;
-                    }
-                    Project.push();
-                    for (int i = 0; i < n; i++) {
-                        String t = lines[i].trim();
-                        Cue q = all.get(i);
-                        if (!t.equals(q.text.trim())) q.setText(t);
-                    }
-                    e.updateUndoUi();
-                    e.timeline.invalidate();
-                    e.syncActive(true);
-                }).setNegativeButton("Отмена", null).show());
+        TypingMode.lift(Ui.window(e, "Весь текст (" + all.size() + ")", box, close -> new View[]{Kit.primary(e, "Сохранить", v -> {
+            String[] lines = et.getText().toString().split("\n", -1);
+            int n = lines.length;
+            while (n > 0 && lines[n - 1].trim().isEmpty()) n--;
+            if (n != all.size()) {   // окно остаётся: правки не пропадают
+                Message.show(e, "Строк стало " + n + " вместо " + all.size() + ": верните их число");
+                return;
+            }
+            close.run();
+            Project.push();
+            for (int i = 0; i < n; i++) {
+                String t = lines[i].trim();
+                Cue q = all.get(i);
+                if (!t.equals(q.text.trim())) q.setText(t);
+            }
+            e.updateUndoUi();
+            e.timeline.invalidate();
+            e.syncActive(true);
+        })}));
     }
 
     /** Загружает субтитры из .srt: они заменяют текущие, времена считаются от начала всего видео. */

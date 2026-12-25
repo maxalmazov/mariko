@@ -21,13 +21,9 @@ final class ResultScreen {
         LinearLayout col = new LinearLayout(a);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setGravity(Gravity.CENTER_HORIZONTAL);
-        int p = Ui.dp(a, 20);
-        col.setPadding(p, Ui.dp(a, 8), p, p);
-        LinearLayout top = new LinearLayout(a);
-        ImageView close = Kit.icon(a, R.drawable.ic_close, Ui.TEXT, "Закрыть", v -> d.dismiss());
-        close.setContentDescription("Закрыть и вернуться к монтажу");
-        top.addView(close);
-        col.addView(top, new LinearLayout.LayoutParams(-1, -2));
+        int p = Ui.dp(a, Kit.SIDE);
+        col.setPadding(p, Ui.dp(a, 4), p, p);
+        col.addView(Kit.head(a, "Видео готово", d::dismiss), new LinearLayout.LayoutParams(-1, -2));
 
         LinearLayout mid = new LinearLayout(a);
         mid.setOrientation(LinearLayout.VERTICAL);
@@ -40,18 +36,14 @@ final class ResultScreen {
             mid.addView(iv, Ui.lp(a, Ui.dp(a, 220), Ui.dp(a, 220), 0, 0, 0, 18));
         }
         mid.addView(Ui.icon(a, R.drawable.ic_check, 36, Ui.ACCENT), Ui.lp(a, Ui.dp(a, 36), Ui.dp(a, 36), 0, 0, 0, 8));
-        TextView t = Ui.text(a, "Видео готово", Kit.TITLE, Ui.TEXT, true);
-        t.setGravity(Gravity.CENTER);
-        t.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        mid.addView(t);
         TextView w = Ui.text(a, where + "\n" + info, Kit.BODY, Ui.TEXT2, false);
         w.setGravity(Gravity.CENTER);
+        w.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         mid.addView(w, Ui.lp(a, -2, -2, 0, 8, 0, 0));
         col.addView(mid, new LinearLayout.LayoutParams(-1, 0, 1f));
 
-        col.addView(Kit.primary(a, "Поделиться", v -> share(a, video)), Ui.lp(a, -1, -2, 0, 0, 0, 10));
-        View open = Kit.secondary(a, R.drawable.ic_play, "Открыть", v -> open(a, video));
-        col.addView(open, Ui.lp(a, -1, -2, 0, 0, 0, 0));
+        col.addView(Kit.secondary(a, R.drawable.ic_play, "Открыть", v -> open(a, video)), new LinearLayout.LayoutParams(-1, -2));
+        col.addView(Kit.primary(a, "Поделиться", v -> share(a, video)), Ui.lp(a, -1, -2, 0, 8, 0, 0));
         d.setContentView(col);
         d.show();
     }

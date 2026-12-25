@@ -54,10 +54,10 @@ final class SmallWindow {
         if (fill == null) return;
         int y = box.scroll == null ? 0 : box.scroll.getScrollY();
         box.removeAllViews();
-        LinearLayout.LayoutParams g = Ui.lp(e, Ui.dp(e, 36), Ui.dp(e, 4), 0, 2, 0, 8);
+        LinearLayout.LayoutParams g = Ui.lp(e, Ui.dp(e, 36), Ui.dp(e, 4), 0, 2, 0, 0);
         g.gravity = android.view.Gravity.CENTER_HORIZONTAL;
         box.addView(Kit.grab(e), g);
-        box.addView(Ui.text(e, title, Kit.PANEL, Ui.TEXT, true), Ui.lp(e, -1, -2, 0, 0, 0, 4));
+        box.addView(Kit.head(e, title, this::close));
         LinearLayout col = new LinearLayout(e);
         col.setOrientation(LinearLayout.VERTICAL);
         fill.accept(col);

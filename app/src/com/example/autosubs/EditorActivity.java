@@ -460,12 +460,12 @@ public class EditorActivity extends Activity implements Message.Host {
     }
 
 
-    private void updateProjectTitle() {
+    void updateProjectTitle() {
         topBar.title(Drafts.title(this));
     }
 
     /** Сохраняет текущий проект и открывает пустой. */
-    private void newProject() {
+    void newProject() {
         player.pause();
         updatePlayUi();
         Drafts.save(this, posUs);
@@ -484,7 +484,7 @@ public class EditorActivity extends Activity implements Message.Host {
         Message.show(this, "Новый проект. Прошлый сохранён в списке");
     }
 
-    private void openProject(String id) {
+    void openProject(String id) {
         player.pause();
         updatePlayUi();
         Drafts.save(this, posUs);
@@ -499,95 +499,17 @@ public class EditorActivity extends Activity implements Message.Host {
         player.pause();
         updatePlayUi();
         Drafts.save(this, posUs);
-        final Dialog dlg = Ui.fullDialog(this);
-        final Runnable[] refreshHolder = new Runnable[1];
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Ui.BG);
-        LinearLayout top = new LinearLayout(this);
-        top.setGravity(Gravity.CENTER_VERTICAL);
-        top.setPadding(Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 14), Ui.dp(this, 4));
-        top.addView(Kit.icon(this, R.drawable.ic_close, Ui.TEXT, "Закрыть", v -> dlg.dismiss()));
-        top.addView(Ui.text(this, "Проекты", Kit.TITLE, Ui.TEXT, true), new LinearLayout.LayoutParams(0, -2, 1));
-        root.addView(top, new LinearLayout.LayoutParams(-1, Ui.dp(this, 56)));
-        LinearLayout btns = new LinearLayout(this);
-        btns.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 16), Ui.dp(this, 8));
-        btns.addView(Kit.primary(this, "Новый проект", v -> {
-            dlg.dismiss();
-            newProject();
-        }), new LinearLayout.LayoutParams(0, -2, 1));
-        btns.addView(Kit.secondary(this, R.drawable.ic_save, "Сохранить", v -> {
-            Drafts.save(this, posUs);
-            updateProjectTitle();
-            Message.show(this, Project.clips.isEmpty() ? "Нечего сохранять: проект пуст" : "Проект сохранён");
-            refreshHolder[0].run();
-        }), Ui.lp(this, -2, -2, 8, 0, 0, 0));
-        root.addView(btns);
-        ScrollView sv = new ScrollView(this);
-        LinearLayout list = new LinearLayout(this);
-        list.setOrientation(LinearLayout.VERTICAL);
-        list.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 16), Ui.dp(this, 24));
-        sv.addView(list);
-        root.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
-        final Runnable[] refresh = new Runnable[1];
-        refresh[0] = () -> {
-            list.removeAllViews();
-            final String cur = Drafts.curId(this);
-            List<Drafts.Info> all = Drafts.list(this);
-            if (all.isEmpty()) {
-                list.addView(Ui.text(this, "Сохранённых проектов пока нет. Проект сохраняется сам, как только вы добавите видео.", Kit.SMALL, Ui.TEXT2, false), Ui.lp(this, -2, -2, 0, 12, 0, 0));
-            }
-            java.text.DateFormat df = new java.text.SimpleDateFormat("d MMM, HH:mm", new java.util.Locale("ru"));
-            for (final Drafts.Info i : all) {
-                boolean isCur = i.id.equals(cur);
-                ImageView th = new ImageView(this);
-                th.setScaleType(ImageView.ScaleType.CENTER_CROP);
-                th.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 84), Ui.dp(this, 56)));
-                Kit.thumb(th, false);
-                File tf = Drafts.thumbOf(this, i.id);
-                if (tf.isFile()) th.setImageBitmap(android.graphics.BitmapFactory.decodeFile(tf.getPath()));
-                Kit.Row card = Kit.row(this, th, i.name, (isCur ? "Открыт · " : "") + i.clips + " " + (i.clips == 1 ? "часть" : "части") + " · " + Ui.fmtClock(i.total) + " · " + df.format(new java.util.Date(i.saved)), isCur).single();
-                card.end(Kit.icon(this, R.drawable.ic_text, Ui.TEXT2, "Переименовать", v -> {
-                    final EditText et = Kit.field(this, "Название");
-                    et.setSingleLine();
-                    et.setText(i.name);
-                    et.setSelectAllOnFocus(true);
-                    TypingMode.lift(Ui.dialog(this).setTitle("Название проекта").setView(Kit.inWindow(this, et))
-                            .setPositiveButton("Сохранить", (d, w) -> {
-                                String nn = et.getText().toString().trim();
-                                if (!nn.isEmpty()) Drafts.rename(this, i.id, nn);
-                                updateProjectTitle();
-                                refresh[0].run();   // обновляем список на месте, без закрытия окна
-                            }).setNegativeButton("Отмена", null).show());
-                }));
-                card.end(Kit.icon(this, R.drawable.ic_delete, Ui.DANGER, "Удалить", v ->
-                        Ui.dialog(this).setTitle("Удалить проект «" + i.name + "»?")
-                                .setMessage("Сами видеофайлы на телефоне не удаляются, пропадёт только монтаж.")
-                                .setPositiveButton("Удалить", (d, w) -> {
-                                    boolean wasCur = i.id.equals(Drafts.curId(this));
-                                    Drafts.remove(this, i.id);
-                                    if (wasCur) {
-                                        Project.clearAll();
-                                        Project.cleared = false;
-                                        posUs = 0;
-                                        onClipsChanged();
-                                        setPos(0, false);
-                                        showToolbar();
-                                    }
-                                    updateProjectTitle();
-                                    refresh[0].run();
-                                }).setNegativeButton("Отмена", null).show()));
-                card.tap(v -> {
-                    dlg.dismiss();
-                    if (!isCur) openProject(i.id);
-                });
-                list.addView(card, Ui.lp(this, -1, -2, 0, 8, 0, 0));
-            }
-        };
-        refresh[0].run();
-        refreshHolder[0] = refresh[0];
-        dlg.setContentView(root);
-        dlg.show();
+        new ProjectsWindow(this).show();
+    }
+
+    /** Удалён открытый проект: на экране остаётся пустой. */
+    void projectGone() {
+        Project.clearAll();
+        Project.cleared = false;
+        posUs = 0;
+        onClipsChanged();
+        setPos(0, false);
+        showToolbar();
     }
 
     private final Runnable autosave = () -> { if (touch.comparing()) scheduleAutosave(); else Drafts.save(this, posUs); };
@@ -2152,13 +2074,13 @@ public class EditorActivity extends Activity implements Message.Host {
         if (anyEmpty) {
             Ui.dialog(this).setTitle("Субтитры уже есть")
                     .setMessage("Создать только для частей без субтитров или заменить все?")
-                    .setPositiveButton("Только новые", (d, w) -> { Ui.skipReopen(); recognize(false); })
-                    .setNeutralButton("Заменить все", (d, w) -> { Ui.skipReopen(); recognize(true); })
+                    .setPositiveButton("Только новые", (d, w) -> { recognize(false); })
+                    .setNeutralButton("Заменить все", (d, w) -> { recognize(true); })
                     .setNegativeButton("Отмена", null).show();
         } else {
             Ui.dialog(this).setTitle("Заменить субтитры?")
                     .setMessage("Текущие субтитры (и ваши правки) будут созданы заново. Можно отменить стрелкой вверху.")
-                    .setPositiveButton("Заменить", (d, w) -> { Ui.skipReopen(); recognize(true); })
+                    .setPositiveButton("Заменить", (d, w) -> { recognize(true); })
                     .setNegativeButton("Отмена", null).show();
         }
     }
@@ -2372,12 +2294,10 @@ public class EditorActivity extends Activity implements Message.Host {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(0xFF000000);
-        LinearLayout top = new LinearLayout(this);
-        top.setGravity(Gravity.CENTER_VERTICAL);
-        top.setPadding(Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 14), Ui.dp(this, 4));
-        top.addView(Kit.icon(this, R.drawable.ic_close, Ui.TEXT, "Закрыть", v -> dlg.dismiss()));
-        top.addView(Ui.text(this, "Проверка (черновое качество, как в готовом)", Kit.BODY, Ui.TEXT, true), new LinearLayout.LayoutParams(0, -2, 1));
-        root.addView(top, new LinearLayout.LayoutParams(-1, Ui.dp(this, 56)));
+        root.setPadding(0, Ui.dp(this, 4), 0, 0);
+        LinearLayout top = Kit.head(this, "Быстрая проверка", dlg::dismiss);
+        root.addView(top, Ui.lp(this, -1, -2, Kit.SIDE, 0, Kit.SIDE, 0));
+        root.addView(Ui.text(this, "Черновое качество 480p, всё остальное — как в готовом видео", Kit.SMALL, Ui.TEXT2, false), Ui.lp(this, -1, -2, Kit.SIDE, 0, Kit.SIDE, 8));
         final android.widget.VideoView vv = new android.widget.VideoView(this);
         FrameLayout fl = new FrameLayout(this);
         fl.addView(vv, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));

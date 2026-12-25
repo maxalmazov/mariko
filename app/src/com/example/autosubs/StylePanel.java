@@ -45,16 +45,16 @@ final class StylePanel {
     private void saveMine() {
         final EditText et = Kit.field(e, "Название, например «Мой жёлтый»");
         et.setSingleLine();
-        TypingMode.lift(Ui.dialog(e).setTitle("Сохранить стиль").setView(Kit.inWindow(e, et))
-                .setPositiveButton("Сохранить", (d, w) -> {
-                    String n = et.getText().toString().trim();
-                    if (n.isEmpty()) return;
-                    java.util.LinkedHashMap<String, StyleSettings> m = StyleSettings.mine(e);
-                    m.put(n, e.style.copy());
-                    StyleSettings.saveMine(e, m);
-                    render();
-                    Message.show(e, "Сохранено. Долгое нажатие на стиль — удалить.");
-                }).setNegativeButton("Отмена", null).show());
+        TypingMode.lift(Ui.window(e, "Сохранить стиль", Kit.inWindow(e, et), close -> new View[]{Kit.primary(e, "Сохранить", v -> {
+            close.run();
+            String n = et.getText().toString().trim();
+            if (n.isEmpty()) return;
+            java.util.LinkedHashMap<String, StyleSettings> m = StyleSettings.mine(e);
+            m.put(n, e.style.copy());
+            StyleSettings.saveMine(e, m);
+            render();
+            Message.show(e, "Сохранено. Долгое нажатие на стиль — удалить.");
+        })}));
     }
 
     View build() {

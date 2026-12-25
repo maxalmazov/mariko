@@ -238,8 +238,7 @@ public class DeviceTest extends Device {
     private Uri export(String as) throws Exception {
         long t = SystemClock.elapsedRealtime();
         tapDesc("Экспорт видео");
-        wait("the save window", x -> text(x).equals("Сохранить видео"));
-        tap("Сохранить");
+        tap("Сохранить видео");
         final boolean old = android.os.Build.VERSION.SDK_INT < 29;   // there the app asks the system where to save
         final Uri own = Uri.fromFile(new File(out, "video_" + as + ".mp4"));
         if (old) {
@@ -251,7 +250,7 @@ public class DeviceTest extends Device {
         idle(600_000, "export " + as);
         wait("the result screen", x -> text(x).equals("Видео готово"));
         shot("result_" + as);
-        tapDesc("Закрыть и вернуться");
+        tapDesc("Закрыть");
         Uri u = old ? own : saved(as);
         say("      export " + as + ": " + (SystemClock.elapsedRealtime() - t) / 1000 + " s for " + Project.total() / 1e6 + " s of video; " + facts(u));
         return u;
@@ -444,8 +443,7 @@ public class DeviceTest extends Device {
         rest(800);
         shot("settings");
         Activity s = null;
-        for (int i = 1; i <= 9; i++) {
-            final int k = i;
+        for (int k : new int[]{1, 3, 4, 5, 6, 7, 8, 9}) {
             final SettingsActivity a = settings();
             if (a == null) { check(false, "settings are open"); return; }
             call(a, "open", k);
@@ -1252,7 +1250,7 @@ tapDesc("Экспорт видео");
         tap("Быстрая проверка в 480p");
         idle(400_000, "480p check");
         rest(2500);
-        check(seen("Проверка (черновое качество"), "the 480p check plays");
+        check(seen("Черновое качество 480p"), "the 480p check plays");
         shot("check");
         back();
     }
@@ -1304,7 +1302,7 @@ tapDesc("Экспорт видео");
         open();
         add("speech.mp4");
         tapDesc("Экспорт видео");
-        tap("Сохранить");
+        tap("Сохранить видео");
         rest(1500);
         check(EditorActivity.runningJob != null, "the export runs");
         shot("exporting");
@@ -1376,7 +1374,7 @@ tapDesc("Экспорт видео");
         }
         tap("HEVC");
         rest(400);
-        tap("Сохранить");
+        tap("Сохранить видео");
         idle(400_000, "HEVC export");
         if (can) {
             check(facts(saved("hevc")).contains("video/hevc"), "saved in HEVC: " + facts(saved("hevc")));
@@ -2563,6 +2561,181 @@ tapDesc("Экспорт видео");
         ctx.getSharedPreferences("ui", 0).edit().putInt("theme", 0).commit();
     }
 
+    /** The title row of every window: the name on the left, the cross at the right edge; the main action is the lowest button. */
+    private void window(String title, String main) {
+        rest(600);
+        View t = wait("the window «" + title + "»", x -> "windowTitle".equals(x.getTag()) && text(x).startsWith(title));
+        View x = wait("its cross", v -> v.isClickable() && desc(v).equals("Закрыть") && v.getParent() == t.getParent());
+        int[] a = new int[2], b = new int[2], c = new int[2];
+        View root = get(t::getRootView);
+        ui(() -> { t.getLocationOnScreen(a); x.getLocationOnScreen(b); root.getLocationOnScreen(c); });
+        check(b[0] >= a[0] + t.getWidth() - 1 && dp(c[0] + root.getWidth() - b[0] - x.getWidth()) < 16, "«" + title + "»: the cross is on the right");
+        if (main == null) return;
+        View m = wait("«" + main + "»", v -> v.isClickable() && text(v).startsWith(main) && v.getRootView() == root);
+        int[] d = new int[2], q = new int[2];
+        ui(() -> m.getLocationOnScreen(d));
+        for (View v : visible()) if (v != m && v.isClickable() && v.getRootView() == root) {
+            ui(() -> v.getLocationOnScreen(q));
+            check(q[1] + v.getHeight() <= d[1] + m.getHeight(), "«" + main + "» is the lowest button, not " + desc(v));
+        }
+        check(d[1] + m.getHeight() <= c[1] + root.getHeight(), "«" + main + "» is seen without scrolling");
+    }
+
+    private void cross() {
+        tapDesc("Закрыть");
+        rest(500);
+        check(get(() -> e.hasWindowFocus()), "one tap on the cross closes the window");
+    }
+
+    /** Section 10: all windows have the same title row and the main action at the bottom. */
+    void t33_windows() throws Exception {
+        open();
+        add("speech.mp4", "shaky.mp4");
+        lines();
+        at(1_000_000);
+        tapDesc("Экспорт видео");
+        window("Экспорт видео", "Сохранить видео");
+        List<String> seen = new ArrayList<>();
+        ui(() -> {
+            List<View> all = new ArrayList<>();
+            for (View v : visibleNow()) if ("windowTitle".equals(v.getTag())) all(v.getRootView(), all);
+            for (View v : all) if (java.util.Arrays.asList("Готовые наборы", "Качество", "Кадров в секунду", "Формат кадра", "Сжатие", "Кодек", "Субтитры", "Быстрая проверка в 480p", "Сохранить видео").contains(text(v)) || text(v).startsWith("Итог: ")) seen.add(text(v));
+        });
+        check(String.join(" | ", seen).matches("Готовые наборы \\| Качество \\| Кадров в секунду \\| Формат кадра \\| Сжатие \\| Кодек \\| Субтитры \\| Итог: .* \\| Быстрая проверка в 480p \\| Сохранить видео"), "the order of the export window: " + seen);
+        screen("19-export");
+        cross();
+        tapDesc("Проект:");
+        window("Проекты", "Новый проект");
+        screen("20-projects");
+        cross();
+        tapDesc("Вид таймлайна");
+        window("Вид таймлайна", null);
+        cross();
+        // speech
+        tapDesc("Видео");
+        act(Act.PAUSES);
+        idle(60_000, "pauses");
+        window("Найденные паузы", "Вырезать");
+        screen("23-pauses");
+        int steps = Project.undoSteps();
+        long total = Project.total();
+        cross();
+        check(Project.total() == total && Project.undoSteps() == steps, "the cross changes nothing");
+        act(Act.FILLERS);
+        window("Слова-паразиты", "Дальше");
+        shot("fillers");
+        tap("Дальше");
+        window("Слова-паразиты", "Вырезать");
+        cross();
+        act(Act.TRANSCRIPT);
+        window("Монтаж по тексту", "Выделите слова");
+        tap(wait("a word", x -> x.isClickable() && text(x).startsWith("заработали")));
+        rest(300);
+        window("Монтаж по тексту", "Вырезать");
+        screen("24-transcript");
+        cross();
+        act(Act.CHECK);
+        idle(60_000, "the check of the sound");
+        window("Проверка звука", null);
+        shot("sound_check");
+        cross();
+        // subtitles
+        tapDesc("Субтитры");
+        tapDesc(Act.MORE.label);
+        window(Act.MORE.label, null);
+        shot("subtitle_more");
+        whole("the actions of a subtitle");
+        cross();
+        act(Act.LIST);
+        window("Все субтитры", null);
+        cross();
+        act(Act.ALL);
+        window("Весь текст", "Сохранить");
+        cross();
+        act(Act.SHIFT);
+        window("Сдвиг подсветки", "Применить");
+        cross();
+        ui(() -> Ui.pickColor(e, 0xFF00FF, c -> { }));
+        window("Свой цвет", "Применить");
+        cross();
+        tapDesc("Субтитры");
+        // settings: six sections, the rest is inside them
+        tapDesc("Настройки");
+        rest(1200);
+        List<String> rows = new ArrayList<>();
+        for (View v : visible()) if (v instanceof Kit.Row) rows.add(desc(v).split(",")[0]);
+        for (String n : new String[]{"Распознавание речи", "Экспорт видео", "Оформление приложения", "Стиль субтитров", "Память и проект", "О приложении"}) check(find(x -> text(x).equals(n)) != null, "the settings have «" + n + "»");
+        check(rows.size() == 6, "six sections: " + rows);
+        screen("21-settings");
+        final SettingsActivity a = settings();
+        ui(a::finish);
+        rest(800);
+    }
+
+    /** The layers page and a page of every kind of layer. */
+    void t34_layers() throws Exception {
+        open();
+        add("speech.mp4", "shaky.mp4");
+        lines();
+        at(300_000);
+        pick(EditorActivity.REQ_OVERLAY, media("green.mp4"));
+        must(20_000, "the window", () -> e.selAudio != null && e.selAudio.video);
+        check(page("OverlayPanel"), "a new window is selected at once");
+        final Sticker w = e.selSticker;
+        at(800_000);
+        layers();
+        tap(tile("Текст"));
+        rest(600);
+        final Sticker t = e.selSticker;
+        check(page("TitlePanel") && TextTitle.is(t.key), "a new title is selected at once");
+        View f = fieldIn("title"), b = tile(Act.START.label);
+        check(top(f) < top(b), "the field of a title comes first");
+        at(1_300_000);
+        layers();
+        tap(tile("Стикер"));
+        rest(500);
+        check(page("library") && "Стикер".equals(get(() -> e.layersPanel.title())), "the library is an inner page");
+        screen("16-sticker-library");
+        tap(wait("a sticker", x -> x.isClickable() && x instanceof android.widget.ImageView && x.getParent() instanceof android.widget.LinearLayout && dp(x.getWidth()) > 60 && desc(x).isEmpty()));
+        rest(700);
+        final Sticker st = e.selSticker;
+        check(page("StickerPanel") && st != t && st != w, "a new sticker is selected at once");
+        layers();
+        screen("12-layers-list");
+        whole("the list of layers");
+        List<String> rows = new ArrayList<>();
+        for (View v : visible()) if (v instanceof Kit.Row) rows.add(desc(v));
+        check(rows.size() == 3 && rows.get(0).startsWith("Видео · ") && rows.get(1).startsWith("«"), "one list by the time of start: " + rows);
+        for (Object[] x : new Object[][]{{0, w, "OverlayPanel", "Видео", "13-layer-video"}, {1, t, "TitlePanel", "Текст", "14-layer-text"}, {2, st, "StickerPanel", "Стикер", "15-layer-sticker"}}) {
+            at(0);
+            layer(rows.get((int) x[0]));
+            Sticker l = (Sticker) x[1];
+            check(e.selSticker == l && page((String) x[2]) && x[3].equals(get(() -> e.layersPanel.title())), "the row opens «" + x[3] + "»");
+            check(e.posUs >= l.startUs && e.posUs < l.endUs, "and the line is inside the layer: " + e.posUs);
+            screen((String) x[4]);
+            whole("«" + x[3] + "»");
+        }
+        // the same page from the timeline and after another tab
+        ui(() -> e.selectSticker(t));
+        tapDesc("Видео");
+        rest(300);
+        tapDesc("Слои");
+        rest(300);
+        check(page("TitlePanel") && e.selSticker == t, "the selected layer opens again with the tab");
+        act(Act.DELETE);
+        rest(400);
+        check(page("list") && Project.stickers.size() == 2, "after deleting the list is shown");
+        tapDesc("Отменить");
+        rest(500);
+        check(page("list") && Project.stickers.size() == 3, "undo brings the layer back into the list");
+    }
+
+    private int top(View v) {
+        int[] a = new int[2];
+        ui(() -> v.getLocationOnScreen(a));
+        return a[1];
+    }
+
     /** 360 x 640 and 412 x 915 dp, system font 1.0 and 1.3, gestures and three buttons. */
     void t30_sizes() throws Exception {
         try {
@@ -2632,6 +2805,15 @@ tapDesc("Экспорт видео");
                 rest(500);
                 whole(name + ", view of the timeline");
                 back();
+                for (String[] w : new String[][]{{"exportVideo", "Сохранить видео"}, {"showProjects", "Новый проект"}, {"transcript", null}}) {
+                    if (w[0].equals("transcript")) ui(() -> e.speech.transcript());
+                    else tapDesc(w[0].equals("exportVideo") ? "Экспорт видео" : "Проект:");
+                    rest(700);
+                    whole(name + ", " + w[0]);
+                    shot(z[2] + "_" + font + "_" + nav + "_" + w[0]);
+                    tapDesc("Закрыть");
+                    rest(400);
+                }
                 ui(() -> call0("showToolbar"));
                 rest(400);
                 whole(name + ", main");

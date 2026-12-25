@@ -432,12 +432,22 @@ final class Kit {
         return t;
     }
 
-    /** Поле для окна: вокруг отступы, чтобы не касалось краёв. */
+    /** Заголовок любого окна: название слева, крестик справа. */
+    static LinearLayout head(Context c, String title, Runnable close) {
+        LinearLayout l = new LinearLayout(c);
+        l.setGravity(Gravity.CENTER_VERTICAL);
+        TextView t = Ui.text(c, title, TITLE, Ui.TEXT, true);
+        t.setTag("windowTitle");
+        if (android.os.Build.VERSION.SDK_INT >= 28) t.setAccessibilityHeading(true);
+        l.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+        l.addView(icon(c, R.drawable.ic_close, Ui.TEXT, "Закрыть", v -> close.run()), Ui.lp(c, Ui.dp(c, TOUCH), Ui.dp(c, TOUCH), 4, 0, -12, 0));
+        return l;
+    }
+
+    /** Содержимое окна столбиком. */
     static LinearLayout inWindow(Context c, View... v) {
         LinearLayout l = new LinearLayout(c);
         l.setOrientation(LinearLayout.VERTICAL);
-        int p = Ui.dp(c, 20);
-        l.setPadding(p, p / 2, p, 0);
         for (View x : v) l.addView(x, Ui.lp(c, -1, -2, 0, 4, 0, 4));
         return l;
     }
