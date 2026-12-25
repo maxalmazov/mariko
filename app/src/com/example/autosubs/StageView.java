@@ -459,7 +459,7 @@ public class StageView extends ViewGroup {
             boolean live = false;
             for (Sticker st : stickers) {
                 float sw = st.scale * w;
-                int px = StickerStore.bucket(Math.round(sw));
+                int px = StickerStore.bucket(st.key, Math.round(sw));
                 long extra = 0;
                 if (st.key.startsWith("a:")) {
                     live = true;

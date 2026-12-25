@@ -422,28 +422,8 @@ final class Ui {
         return f;
     }
 
-    /** Что открыть заново, когда закроется окно, вызванное из шторки. */
-    static Runnable pendingReopen;
     private static android.app.Dialog activeSheet;
-    private static boolean suppressReopen;
 
-    /** Вызвать из кнопки, после которой возвращаться к шторке не нужно (например, запуск долгой работы). */
-    static void skipReopen() { suppressReopen = true; }
-
-    /** Привязывает к окну возврат к шторке-родителю: при закрытии любым способом шторка открывается снова. */
-    static void hookReopen(final android.app.Dialog d) {
-        final Runnable r = pendingReopen;
-        pendingReopen = null;
-        d.setOnDismissListener(x -> {
-            boolean skip = suppressReopen;
-            suppressReopen = false;
-            if (r != null && !skip) new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
-                if (activeSheet == null || !activeSheet.isShowing()) r.run();
-            });
-        });
-    }
-
-    /** Диалог в стиле приложения: скруглённая карточка и цветные кнопки. */
     /**
      * Полноэкранное окно поверх редактора (проекты, обрезка, проверка). Строка состояния остаётся как в
      * редакторе: раньше окна прятали её, и при открытии/закрытии она мигала («появлялся трей»).
@@ -456,6 +436,43 @@ final class Ui {
         return d;
     }
 
+    /** Кнопки внизу окна; close закрывает его. */
+    interface Bottom { View[] of(Runnable close); }
+
+    /** Окно (docs/design.md, раздел 10): заголовок с крестиком, прокрутка, внизу кнопки во всю ширину, главная — последней. */
+    static android.app.Dialog window(Context c, String title, View body, Bottom bottom) {
+        ScrollView sv = new ScrollView(c);
+        sv.addView(body, new ViewGroup.LayoutParams(-1, -2));
+        return page(c, title, sv, bottom);
+    }
+
+    /** То же, но прокручивается само содержимое: длинное поле видно вместе с кнопкой. */
+    static android.app.Dialog page(final Context c, String title, View body, Bottom bottom) {
+        final android.app.Dialog d = new android.app.Dialog(c, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar);
+        LinearLayout col = new LinearLayout(c) {
+            @Override protected void onMeasure(int w, int h) {
+                android.util.DisplayMetrics m = getResources().getDisplayMetrics();
+                int high = Math.round(m.heightPixels * 0.92f);
+                if (MeasureSpec.getMode(h) != MeasureSpec.UNSPECIFIED) high = Math.min(high, MeasureSpec.getSize(h));
+                super.onMeasure(MeasureSpec.makeMeasureSpec(Math.min(m.widthPixels - dp(c, 24), dp(c, 560)), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(high, MeasureSpec.AT_MOST));
+            }
+        };
+        col.setOrientation(LinearLayout.VERTICAL);
+        Kit.window(col);
+        col.setPadding(dp(c, Kit.SIDE), dp(c, 8), dp(c, Kit.SIDE), dp(c, 16));
+        col.addView(Kit.head(c, title, d::dismiss));
+        col.addView(body, new LinearLayout.LayoutParams(-1, -2, 1));   // не помещается — ужимается только прокрутка
+        if (bottom != null) for (View v : bottom.of(d::dismiss)) col.addView(v, lp(c, -1, -2, 0, 8, 0, 0));
+        d.setContentView(col);
+        android.view.Window w = d.getWindow();
+        w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));
+        w.setLayout(-2, -2);
+        Message.window(d);
+        if (!(c instanceof android.app.Activity) || !((android.app.Activity) c).isFinishing() && !((android.app.Activity) c).isDestroyed()) d.show();
+        return d;
+    }
+
+    /** Короткий вопрос или сообщение: пара кнопок вместо окна. */
     static AlertDialog.Builder dialog(Context c) {
         return new AlertDialog.Builder(c, android.R.style.Theme_DeviceDefault_Dialog_Alert) {
             @Override
@@ -463,7 +480,6 @@ final class Ui {
                 AlertDialog d = create();
                 // окно нельзя показать от закрытого экрана (фоновая работа доделалась без него)
                 if (c instanceof android.app.Activity && (((android.app.Activity) c).isFinishing() || ((android.app.Activity) c).isDestroyed())) return d;
-                hookReopen(d);
                 // Оформление — до показа: раньше фон и кнопки менялись уже на экране, и окно «прыгало»
                 try {
                     d.getWindow().setBackgroundDrawable(round(c, SURFACE, 24));
@@ -483,13 +499,8 @@ final class Ui {
         };
     }
 
-    static android.app.Dialog sheet(Context c, String title, int[] icons, String[] names, String[] subs, boolean[] danger, int selected, IntCb cb) {
-        return sheet(c, title, icons, names, subs, danger, selected, cb, false);
-    }
-
-    /** returns = true: после выбора пункта окно, которое он откроет, при закрытии вернёт эту шторку. */
-    static android.app.Dialog sheet(final Context c, final String title, final int[] icons, final String[] names, final String[] subs, final boolean[] danger, final int selected, final IntCb cb, final boolean returns) {
-        final Runnable again = () -> sheet(c, title, icons, names, subs, danger, selected, cb, returns);
+    /** Шторка со списком: выбор закрывает её. */
+    static android.app.Dialog sheet(final Context c, final String title, final int[] icons, final String[] names, final String[] subs, final boolean[] danger, final int selected, final IntCb cb) {
         return sheet(c, title, (list, close) -> {
             for (int i = 0; i < names.length; i++) {
                 final int k = i;
@@ -500,11 +511,7 @@ final class Ui {
                 if (i == selected) row.end(Kit.tick(c));
                 row.tap(v -> {
                     close.run();
-                    if (returns) {
-                        pendingReopen = again;
-                        cb.on(k);
-                        if (pendingReopen == again) pendingReopen = null;
-                    } else cb.on(k);
+                    cb.on(k);
                 });
                 list.addView(row, lp(c, -1, -2, 0, 4, 0, 4));
             }
@@ -554,15 +561,12 @@ final class Ui {
     /** Нижняя шторка: одна на экране, закрывается одним движением вниз. */
     static android.app.Dialog sheet(final Context c, final String title, final Fill fill) {
         final android.app.Dialog dlg = new android.app.Dialog(c, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar);
-        final Runnable parent = pendingReopen;
-        pendingReopen = null;
         // одновременно показывается только одна шторка: лишние закрываем молча
         if (activeSheet != null && activeSheet != dlg && activeSheet.isShowing()) {
             activeSheet.setOnDismissListener(null);
             activeSheet.dismiss();
         }
         activeSheet = dlg;
-        final boolean[] picked = {false};
         Pull root = new Pull(c, dlg::dismiss);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackground(Kit.sheet(c));
@@ -572,24 +576,16 @@ final class Ui {
         LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(dp(c, 40), dp(c, 5));
         gp.gravity = Gravity.CENTER_HORIZONTAL;
         gp.topMargin = dp(c, 4);
-        gp.bottomMargin = dp(c, 14);
+        gp.bottomMargin = dp(c, 2);
         root.addView(grab, gp);
-        dlg.setOnDismissListener(x -> {
-            if (activeSheet == dlg) activeSheet = null;
-            if (!picked[0] && parent != null) new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
-                if (activeSheet == null || !activeSheet.isShowing()) parent.run();
-            });
-        });
-        if (title != null) root.addView(text(c, title, Kit.TITLE, TEXT, true), lp(c, -2, -2, 2, 0, 2, 8));
+        dlg.setOnDismissListener(x -> { if (activeSheet == dlg) activeSheet = null; });
+        root.addView(Kit.head(c, title, dlg::dismiss), lp(c, -1, -2, 0, 0, 0, 4));
         ScrollView sv = new ScrollView(c);
         LinearLayout list = new LinearLayout(c);
         list.setOrientation(LinearLayout.VERTICAL);
         sv.addView(list);
         root.scroll = sv;
-        fill.into(list, () -> {
-            picked[0] = true;
-            dlg.dismiss();
-        });
+        fill.into(list, dlg::dismiss);
         root.addView(sv, new LinearLayout.LayoutParams(-1, -2));
         dlg.setContentView(root);
         android.view.Window w = dlg.getWindow();
@@ -608,17 +604,16 @@ final class Ui {
         hex.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         hex.setText(String.format(Locale.ROOT, "#%06X", initial & 0xFFFFFF));
         LinearLayout box = Kit.inWindow(c, text(c, "Код цвета в формате #RRGGBB", Kit.SMALL, TEXT2, false), hex);
-        TypingMode.lift(dialog(c).setTitle("Свой цвет").setView(box)
-                .setPositiveButton("Применить", (d, w) -> {
-                    try {
-                        String s = hex.getText().toString().trim();
-                        if (!s.startsWith("#")) s = "#" + s;
-                        cb.on(Color.parseColor(s) | 0xFF000000);
-                    } catch (Exception e) {
-                        Message.show(c, "Неверный код цвета");
-                    }
-                })
-                .setNegativeButton("Отмена", null).show());
+        TypingMode.lift(window(c, "Свой цвет", box, close -> new View[]{Kit.primary(c, "Применить", v -> {
+            try {
+                String t = hex.getText().toString().trim();
+                int k = Color.parseColor(t.startsWith("#") ? t : "#" + t) | 0xFF000000;
+                close.run();
+                cb.on(k);
+            } catch (Exception e) {
+                Message.show(c, "Неверный код цвета");
+            }
+        })}));
     }
 
     static String fmtClock(long us) {

@@ -122,7 +122,7 @@ final class SoundPanel extends SectionPanel {
 
     @Override public String label(Act x) {
         AudioItem a = e.selAudio;
-        return x == Act.VOLUME && a != null && a.volPct != 100 ? x.label + " " + a.volPct + "%" : x.label;
+        return x == Act.VOLUME && a != null ? x.label + " " + a.volPct + "%" : x.label;
     }
 
     @Override public boolean active(Act x) {

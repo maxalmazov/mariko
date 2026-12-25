@@ -13,18 +13,11 @@ import java.util.List;
 
 import static com.example.autosubs.Actions.Act;
 
-/** Вкладка «Стикеры»: библиотека и настройка выбранного стикера. Движение по ключам — общее для стикеров, окошек и текста. */
+/** Слой «Стикер»: выбранный стикер и библиотека. Движение по ключам — общее для стикеров, окошек и текста. */
 final class StickerPanel extends SectionPanel {
     private int pack = 0;
-    private boolean library;
 
-    StickerPanel(EditorActivity e) { super(e, "stickers"); }
-
-    /** Стикер только что выбран или поставлен: показываем его, а не библиотеку. */
-    @Override void reset() {
-        super.reset();
-        library = false;
-    }
+    StickerPanel(EditorActivity e) { super(e, LayersPanel.NAME); }
 
     @Override boolean can(Act a) { return sel() != null; }
 
@@ -40,26 +33,15 @@ final class StickerPanel extends SectionPanel {
         LinearLayout col = new LinearLayout(e);
         col.setOrientation(LinearLayout.VERTICAL);
         final Sticker st = sel();
-        if (st == null) {   // нет выбранного стикера: только библиотека
-            library(col);
-            return col;
-        }
+        if (st == null) return col;
         if (section() == Act.MOTION) {
             motion(col, st);
             return col;
         }
         if (section() == Act.LOOK) {
-            if (!st.key.startsWith("g:") && !st.key.startsWith("a:")) animation(col, st, "Анимация стикера", "stickers");
+            if (!st.key.startsWith("g:") && !st.key.startsWith("a:")) animation(col, st, StickerStore.isPhoto(st.key) ? "Анимация фото" : "Анимация стикера");
             else col.addView(Ui.text(e, st.key.startsWith("a:") ? "Анимация встроена и идёт по кругу, пока стикер виден." : "GIF играет по кругу, пока стикер виден.", Kit.SMALL, Ui.TEXT2, false));
             sizeAndAlpha(col, st, 4);
-            return col;
-        }
-        col.addView(Kit.choice(e, null, new String[]{"Настройка", "Библиотека"}, library ? 1 : 0, k -> {
-            library = k == 1;
-            e.showPanel("stickers");
-        }));
-        if (library) {
-            library(col);
             return col;
         }
         LinearLayout head = new LinearLayout(e);   // что именно редактируем
@@ -67,9 +49,8 @@ final class StickerPanel extends SectionPanel {
         ImageView pv = liveImage(st.key);
         pv.setScaleType(ImageView.ScaleType.FIT_CENTER);
         head.addView(pv, Ui.lp(e, Ui.dp(e, 44), Ui.dp(e, 44), 0, 0, 12, 0));
-        String kind = st.key.startsWith("a:") ? "Анимированный стикер" : st.key.startsWith("g:") ? "GIF" : st.key.startsWith("t:") ? "Надпись" : st.key.startsWith("e:") ? "Смайлик" : st.key.startsWith("v:") ? "Стикер" : "Своя картинка";
-        head.addView(Ui.text(e, kind + "\nНа видео с " + Ui.fmtHund(st.startUs) + " до " + Ui.fmtHund(st.endUs), Kit.SMALL, Ui.TEXT2, false), new LinearLayout.LayoutParams(0, -2, 1));
-        col.addView(head, Ui.lp(e, -1, -2, 0, 10, 0, 0));
+        head.addView(Ui.text(e, LayersPanel.kind(st) + "\nНа видео с " + Ui.fmtHund(st.startUs) + " до " + Ui.fmtHund(st.endUs), Kit.SMALL, Ui.TEXT2, false), new LinearLayout.LayoutParams(0, -2, 1));
+        col.addView(head);
         col.addView(ActionBar.build(e, Actions.Kind.STICKER, this), Ui.lp(e, -1, -2, 0, 8, 0, 0));
         return col;
     }
@@ -92,7 +73,7 @@ final class StickerPanel extends SectionPanel {
                 e.afterStickerEdit();
                 break;
             }
-            case END: endHere(st, "стикера"); break;
+            case END: endHere(st, StickerStore.isPhoto(st.key) ? "фото" : "стикера"); break;
             case COPY: duplicateSticker(st); break;
             case DELETE:
                 Project.push();
@@ -115,14 +96,14 @@ final class StickerPanel extends SectionPanel {
         e.afterStickerEdit();
     }
 
-    void animation(LinearLayout col, final Sticker st, final String title, final String panel) {
+    void animation(LinearLayout col, final Sticker st, final String title) {
         col.addView(settingRow(R.drawable.ic_sticker, "Анимация", StickerStore.ANIM_NAMES[st.anim], v -> {
             e.small.choose(title, StickerStore.ANIM_NAMES, null, () -> st.anim, k -> {
                 Project.push();
                 st.anim = k;
                 e.updateUndoUi();
                 e.updateStageStickers();
-                e.showPanel(panel);
+                e.showPanel(name);
             });
         }), Ui.lp(e, -1, -2, 0, 4, 0, 0));
     }
@@ -142,24 +123,28 @@ final class StickerPanel extends SectionPanel {
     }
 
 
-    private void library(LinearLayout col) {
+    /** Библиотека — страница вкладки «Слои». */
+    View library() {
+        LinearLayout col = new LinearLayout(e);
+        col.setOrientation(LinearLayout.VERTICAL);
         int packs = StickerStore.PACK_NAMES.length;
         LinearLayout tabs = new LinearLayout(e);
         for (int i = 0; i <= packs; i++) {
             final int k = i;
             tabs.addView(Kit.chip(e, i < packs ? StickerStore.PACK_NAMES[i] : "Мои / GIF", i == pack, v -> {
                 pack = k;
-                e.showPanel("stickers");
+                e.showPanel(name);
             }), Ui.lp(e, -2, -2, 0, 0, 6, 0));
         }
-        col.addView(Ui.hscrollReal(e, tabs), Ui.lp(e, -1, -2, 0, 10, 0, 4));
+        col.addView(Ui.hscrollReal(e, tabs), Ui.lp(e, -1, -2, 0, 0, 0, 4));
         LinearLayout grid = new LinearLayout(e);
         grid.setGravity(Gravity.CENTER_VERTICAL);
         int sz = Ui.dp(e, 64);
         if (pack < packs) {
+            int n = 0;
             for (final String key : StickerStore.PACKS[pack]) {
                 int wdt = key.startsWith("t:") ? sz * 2 : sz;
-                grid.addView(stickerCell(key), Ui.lp(e, wdt, sz, 0, 8, 6, 0));
+                grid.addView(stickerCell(key, StickerStore.PACK_NAMES[pack] + ", стикер " + ++n), Ui.lp(e, wdt, sz, 0, 8, 6, 0));
             }
         } else {
             View add = Kit.tile(e, R.drawable.ic_add, "Добавить", v -> {
@@ -167,19 +152,22 @@ final class StickerPanel extends SectionPanel {
                 e.startActivityForResult(i, EditorActivity.REQ_STICKER);
             });
             grid.addView(add, Ui.lp(e, sz, sz, 0, 8, 6, 0));
-            for (File f : StickerStore.mine(e)) grid.addView(stickerCell(StickerStore.keyFor(f)), Ui.lp(e, sz, sz, 0, 8, 6, 0));
+            int n = 0;
+            for (File f : StickerStore.mine(e)) grid.addView(stickerCell(StickerStore.keyFor(f), "Своя картинка " + ++n), Ui.lp(e, sz, sz, 0, 8, 6, 0));
         }
         col.addView(Ui.hscroll(e, grid));
         if (pack == packs) {
             col.addView(Ui.text(e, "Нажмите «+»: можно добавить свою картинку (PNG, WebP, JPG) или анимированный GIF из галереи или файлов — они сохранятся в приложении и будут работать без интернета.", Kit.SMALL, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 8, 0, 0));
         }
-        col.addView(Ui.text(e, "Коснитесь стикера, чтобы поставить его в кадр. После этого откроется «Настройка».", Kit.SMALL, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 10, 0, 0));
+        col.addView(Ui.text(e, "Коснитесь стикера, чтобы поставить его в кадр у линии времени.", Kit.SMALL, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 10, 0, 0));
+        return col;
     }
 
-    private View stickerCell(final String key) {
+    private View stickerCell(final String key, String name) {
         ImageView iv = liveImage(key);
         iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
         iv.setPadding(Ui.dp(e, 3), Ui.dp(e, 3), Ui.dp(e, 3), Ui.dp(e, 3));
+        iv.setContentDescription(name);
         iv.setOnClickListener(v -> e.addSticker(key));
         return Kit.states(Kit.thumb(iv, false));
     }

@@ -46,15 +46,15 @@ final class CutReview {
         col.setOrientation(LinearLayout.VERTICAL);
         col.setBackground(Kit.sheet(e));
         int p = Ui.dp(e, Kit.SIDE);
-        col.setPadding(p, Ui.dp(e, 12), p, Ui.dp(e, 14));
+        col.setPadding(p, Ui.dp(e, 4), p, Ui.dp(e, 14));
 
-        LinearLayout head = new LinearLayout(e);
-        head.setGravity(Gravity.CENTER_VERTICAL);
-        title = Ui.text(e, "", Kit.TITLE, Ui.TEXT, true);
-        head.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        head.addView(Kit.chip(e, "Все", false, v -> all(true)));
-        head.addView(Kit.chip(e, "Ни одного", false, v -> all(false)), Ui.lp(e, -2, -2, 6, 0, 0, 0));
+        LinearLayout head = Kit.head(e, "", d::dismiss);
+        title = head.findViewWithTag("windowTitle");
         col.addView(head);
+        LinearLayout pick = new LinearLayout(e);
+        pick.addView(Kit.chip(e, "Все", false, v -> all(true)));
+        pick.addView(Kit.chip(e, "Ни одного", false, v -> all(false)), Ui.lp(e, -2, -2, 6, 0, 0, 0));
+        col.addView(pick);
         if (sound != null) col.addView(Ui.sliderFmt(e, "Паузы не короче", 3, 30, (int) (minUs / 100_000), v -> String.format(Locale.ROOT, "%.1f с", v / 10f).replace('.', ','),
                 null, () -> {
                     stop();
@@ -78,18 +78,13 @@ final class CutReview {
         total.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         col.addView(total, Ui.lp(e, -1, -2, 0, 8, 0, 2));
         col.addView(Ui.text(e, "Поиск может ошибаться: сомнительные места послушайте. Вырезание можно отменить.", Kit.CAPTION, Ui.TEXT2, false), Ui.lp(e, -1, -2, 0, 0, 0, 8));
-        LinearLayout bar = new LinearLayout(e);
-        View no = Kit.secondary(e, R.drawable.ic_close, "Отмена", v -> d.dismiss());
-        bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.addView(no);
         cut = Kit.primary(e, "Вырезать", v -> {
             if (plan.chosen() == 0) return;
             d.dismiss();
             e.applyCuts(plan);
             if (done != null) done.run();
         });
-        bar.addView(cut, Ui.lp(e, 0, -2, 8, 0, 0, 0, 1f));
-        col.addView(bar);
+        col.addView(cut, new LinearLayout.LayoutParams(-1, -2));
 
         d.setContentView(col);
         d.setOnDismissListener(x -> {

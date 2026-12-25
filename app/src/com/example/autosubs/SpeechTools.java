@@ -90,14 +90,9 @@ final class SpeechTools {
     }
 
     private void showCheck(final Map<Clip, SoundCheck.Measure> m) {
-        LinearLayout col = new LinearLayout(e);
-        col.setOrientation(LinearLayout.VERTICAL);
-        int p = Ui.dp(e, 20);
-        col.setPadding(p, p / 2, p, 0);
-        android.widget.ScrollView sv = new android.widget.ScrollView(e);
-        sv.addView(col);
+        LinearLayout col = Kit.inWindow(e);
         fillCheck(col, m);
-        Ui.dialog(e).setTitle("Проверка звука").setView(sv).setPositiveButton("Закрыть", null).show();
+        Ui.window(e, "Проверка звука", col, null);
     }
 
     private void fillCheck(final LinearLayout col, final Map<Clip, SoundCheck.Measure> m) {
@@ -176,13 +171,21 @@ final class SpeechTools {
             labels[i] = (w.equals(SmartCut.HESITATION) ? w : "«" + w + "»") + " — " + counts.get(w) + " раз" + (weak ? " (часто по смыслу)" : "");
             on[i] = !weak;
         }
-        Ui.dialog(e).setTitle(anyWeak ? "Какие слова искать? Помеченные «по смыслу» проверьте сами" : "Какие слова искать?")
-                .setMultiChoiceItems(labels, on, (d, i, c) -> on[i] = c)
-                .setPositiveButton("Дальше", (d, w) -> {
-                    java.util.Set<String> en = new java.util.HashSet<>();
-                    for (int i = 0; i < on.length; i++) if (on[i]) en.add(order.get(i));
-                    if (!en.isEmpty()) review(CutPlan.fillers(Project.clips, en), null);
-                }).setNegativeButton("Отмена", null).show();
+        LinearLayout col = Kit.inWindow(e, Ui.text(e, anyWeak ? "Какие слова искать? Помеченные «по смыслу» проверьте сами." : "Какие слова искать?", Kit.SMALL, Ui.TEXT2, false));
+        for (int i = 0; i < labels.length; i++) {
+            final int k = i;
+            col.addView(Ui.switchRow(e, labels[i], null, on[i], v -> on[k] = v), Ui.lp(e, -1, -2, 0, Kit.GAP, 0, 0));
+        }
+        Ui.window(e, "Слова-паразиты", col, close -> new View[]{Kit.primary(e, "Дальше", v -> {
+            java.util.Set<String> en = new java.util.HashSet<>();
+            for (int i = 0; i < on.length; i++) if (on[i]) en.add(order.get(i));
+            if (en.isEmpty()) {
+                toast("Включите хотя бы одно слово");
+                return;
+            }
+            close.run();
+            review(CutPlan.fillers(Project.clips, en), null);
+        })});
     }
 
     private void review(CutPlan p, Runnable done) {
@@ -224,14 +227,8 @@ final class SpeechTools {
             final long back = e.posUs;
             LinearLayout root = new LinearLayout(e);
             root.setOrientation(LinearLayout.VERTICAL);
-            root.setPadding(Ui.dp(e, 12), Ui.dp(e, 8), Ui.dp(e, 12), Ui.dp(e, 12));
-            LinearLayout hd = new LinearLayout(e);
-            hd.setGravity(Gravity.CENTER_VERTICAL);
-            ImageView x = Kit.icon(e, R.drawable.ic_back, Ui.TEXT, "Назад", v -> d.dismiss());
-            x.setContentDescription("Закрыть");
-            hd.addView(x);
-            hd.addView(Ui.text(e, "Монтаж по тексту", Kit.TITLE, Ui.TEXT, true), new LinearLayout.LayoutParams(0, -2, 1));
-            root.addView(hd);
+            root.setPadding(Ui.dp(e, Kit.SIDE), Ui.dp(e, 4), Ui.dp(e, Kit.SIDE), Ui.dp(e, 12));
+            root.addView(Kit.head(e, "Монтаж по тексту", d::dismiss));
             root.addView(Ui.text(e, "Нажмите на слово, чтобы выделить его. Чтобы выделить много, нажмите первое слово и удерживайте последнее: выделится всё между ними, даже через части. Жёлтым отмечены слова-паразиты, серым — длинные паузы.", Kit.SMALL, Ui.TEXT2, false), Ui.lp(e, -2, -2, 4, 2, 4, 8));
             ListView list = new ListView(e);
             list.setDivider(null);

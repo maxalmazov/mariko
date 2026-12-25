@@ -646,7 +646,7 @@ public final class VideoExporter {
                 }
                 continue;
             }
-            int px = StickerStore.bucket(Math.round(ev[2] * W));
+            int px = StickerStore.bucket(st.key, Math.round(ev[2] * W));
             long tl = globalUs - st.startUs;
             // GIF держим сами на всё время экспорта: его не вытеснит кэш и не будет пустой заглушки
             StickerStore.GifAnim ga = null;

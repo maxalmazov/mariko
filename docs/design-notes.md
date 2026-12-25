@@ -34,3 +34,22 @@ is unified. Screenshots are from the emulator. The common design is described in
    - "Приближение" has four pages, the points are dragged on the strip of time, because the timeline is not there.
    - With a large system font on the smallest screen the bottom bar of the focus mode scrolls; it never takes more than 25 %.
    - Sound effects cannot be compared by holding the video: only filters, colour correction and the chroma key can.
+11. **Sections 5 to 10 on Android** (4.9.30):
+   - The window of export is called "Экспорт видео"; its button is "Сохранить видео". "Язык дорожки" and "Куда сохранить" follow "Субтитры".
+   - Questions with two answers ("Удалить проект?", "Заменить субтитры?") and errors stay dialogs; the row with the cross is for windows with content.
+   - "Кривая скорости" replaces "Скорость 1×" on the tile of a part with a curve, because such a part has no single speed.
+   - Models, the address of the download and the diagnostics of recognition are inside "Распознавание речи"; hints and the diagnostics of
+     performance are inside "О приложении".
+   - The lane and the group for folding keep the name "Видео поверх", so it is not taken for the main video.
+   - Words in "Монтаж по тексту" are as high as a line of text, not 48: they are a text that is read.
+   - A selected window has a lower lane on a screen under 700 dp while a panel is open, so the video keeps 150 dp.
+12. **Decided by the owner after trying part C, different from sections 5 and 6 of `docs/design.md`.** The iOS version should follow:
+   - A bar of actions has four or eight tiles, the three dots last, and no empty places:
+     - Photo: Разрезать, Фото, Кадр, Фильтры, Коррекция, Копия, Удалить.
+     - Music and voice: Разрезать, Начать здесь, Копия, Громкость, Обработка, Точки громкости, Удалить.
+     - Video on top: Разрезать, Начать здесь, Копия, Вид, Хромакей, Движение, Удалить.
+     - Sticker and photo on top: Копия, Вид, Удалить. Text: Текст, Копия, Удалить.
+     - Subtitle: Добавить, Разрезать, Склеить, Все субтитры, Весь текст, Монтаж по тексту, Удалить.
+     - What moved out of a bar is in the groups under the three dots; nothing is lost.
+   - Other groups of tiles are divided evenly, and every row takes the whole width (5 tiles are 3 and 2).
+   - "Слои" has a fourth tile, "Фото".

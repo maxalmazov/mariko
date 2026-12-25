@@ -87,6 +87,24 @@ public class DesignCheck {
         check(bad.isEmpty(), "outside the shared components:\n" + String.join("\n", bad));
     }
 
+    /** Section 7: words that are not used any more, as a whole label or inside «» in a text. */
+    static final String[] OLD_NAMES = {"Разбить", "Слить", "Влево", "Вправо", "Расшифровка", "Авто-кадр", "Авто-кадр 9:16", "Наложение", "Наложения", "Примагничивание", "Магнит", "Ещё", "Добавить наложение", "Добавить текст", "Сдвиг подсветки слов"};
+
+    static void names() throws Exception {
+        List<String> bad = new ArrayList<>();
+        for (File f : SRC.listFiles((d, n) -> n.endsWith(".java"))) {
+            String s = code(read(f));
+            for (String w : OLD_NAMES) if (s.contains("\"" + w + "\"") || s.contains("«" + w + "»")) bad.add(f.getName() + ": " + w);
+        }
+        check(bad.isEmpty(), "old names: " + bad);
+        String guide = read(new File(SRC, "SettingsActivity.java"));
+        for (Actions.Kind k : Actions.Kind.values()) {
+            List<Actions.Act> all = new ArrayList<>(Arrays.asList(Actions.bar(k)));
+            for (Actions.Group g : Actions.more(k)) all.addAll(Arrays.asList(g.acts));
+            for (Actions.Act a : all) check(a == Actions.Act.MORE || guide.contains("«" + a.label + "»"), "the guide does not name " + k + " «" + a.label + "»");
+        }
+    }
+
     /** Nothing in the interface is smaller than 11. */
     static void sizes() {
         for (int s : new int[]{Kit.TITLE, Kit.PANEL, Kit.BODY, Kit.CHIP, Kit.SMALL, Kit.LABEL, Kit.CAPTION}) check(s >= 11, "text " + s);
@@ -127,6 +145,7 @@ public class DesignCheck {
 
     public static void main(String[] a) throws Exception {
         components();
+        names();
         sizes();
         contrast();
         tabs();

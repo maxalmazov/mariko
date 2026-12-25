@@ -466,6 +466,22 @@ Section 11 of the spec: only what is needed now.
 - Tests: `FocusTest`, the modes in `ActionsTest`, `UndoRedoTest`; on the emulator `t27`, `t31_arrange`, `t32_adjust` and more sizes in `t30`.
   The default of the Emulator workflow is Android 14 and 15.
 
+### Common design, part C (4.9.30)
+
+Sections 5, 6, 7 and 10 of the spec: content.
+
+- **`LayersPanel`** (key `layers`) is the only page of layers. It shows the list, the library, or the panel of the selected layer
+  (`OverlayPanel`, `TitlePanel`, `StickerPanel`), chosen by the object and not by a key. The keys `overlay`, `text` and `stickers` are gone.
+  `EditorActivity.selectLayer` is the one way to select a layer: from the list, the video, the timeline or after adding one.
+- **`Actions`** has the kind `SUBTITLE`; `CaptionPanel` is its host. `ActionsTest` compares the whole table with the text of the spec, order
+  included. `enabled` dims what does not apply.
+- **`Kit.head`** is the title row of every window, **`Ui.window`** a window with scrolling content and buttons below it. Sheets,
+  `SmallWindow`, `CutReview`, the transcript, `ProjectsWindow` and the result screen use the same row. `Ui.dialog` stays for short questions.
+- `DesignCheck` rejects the old names and checks that the guide names every action.
+- `Kit.TileGrid` spreads tiles over full rows. `ActionsTest` requires four or eight tiles in a bar.
+- A photo layer is a `Sticker` with the key `p:<path>`; `PhotoStore.layer` makes an upright copy of at most 2048 px, `Project.photoFiles` protects it.
+- On the emulator: `t33_windows` (title row, main action, order of the export window), `t34_layers`.
+
 ## 4. Acceptance status
 
 "Device" below means a real phone; the emulator run is described above.

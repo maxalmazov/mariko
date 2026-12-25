@@ -41,7 +41,7 @@ final class ActionBar {
         boolean on = a != Act.MORE && h.active(a), can = a == Act.MORE || h.enabled(a);
         String label = a == Act.MORE ? a.label : h.label(a);
         View.OnClickListener l = v -> pick.on(a);
-        Kit.Tile b = a == Act.DELETE ? Kit.dangerTile(e, a.icon, label, l) : Kit.tile(e, a.icon, a == Act.MORE ? null : label, l).select(on);
+        Kit.Tile b = a == Act.DELETE || a == Act.CLEAR ? Kit.dangerTile(e, a.icon, label, l) : Kit.tile(e, a.icon, a == Act.MORE ? null : label, l).select(on);
         b.setContentDescription(label + (on ? ", включено" : "") + (can ? "" : ", недоступно"));
         b.setEnabled(can);
         return b;

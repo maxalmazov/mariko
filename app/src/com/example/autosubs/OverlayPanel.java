@@ -4,16 +4,13 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
 
-import java.util.ArrayList;
-import java.util.List;
-
 import static com.example.autosubs.Actions.Act;
 
-/** Вкладка «Наложение»: видео-окошки поверх основного. */
+/** Слой «Видео»: окошко поверх основного видео. */
 final class OverlayPanel extends SectionPanel {
     private static final int[] KEY_COLORS = {ChromaTool.GREEN, ChromaTool.BLUE};
 
-    OverlayPanel(EditorActivity e) { super(e, "overlay"); }
+    OverlayPanel(EditorActivity e) { super(e, LayersPanel.NAME); }
 
     @Override boolean can(Act a) { return sel() != null && e.overlaySticker(sel()) != null; }
 
@@ -45,19 +42,8 @@ final class OverlayPanel extends SectionPanel {
     View build() {
         LinearLayout col = new LinearLayout(e);
         col.setOrientation(LinearLayout.VERTICAL);
-        final List<AudioItem> ovs = new ArrayList<>();
-        for (AudioItem x : Project.audios) if (x.video) ovs.add(x);
-        if (ovs.isEmpty()) {
-            col.addView(Ui.text(e, "Добавьте второе видео в маленьком окошке поверх основного: реакция, лицо в углу, вставка. Его можно двигать, менять форму и размер, обрезать, разрезать, ускорять и накладывать фильтры.", Kit.SMALL, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 6, 0, 10));
-            col.addView(addOverlayCard(), Ui.lp(e, -1, -2, 0, 0, 0, 4));
-            return col;
-        }
-        if (sel() == null) {
-            e.selAudio = ovs.get(0);
-            e.selSticker = e.overlaySticker(e.selAudio);
-            e.timeline.setSelection(e.selAudio, e.selSticker);
-        }
-        final AudioItem a = e.selAudio;
+        final AudioItem a = sel();
+        if (a == null) return col;
         final Sticker st = e.overlaySticker(a);
         if (section() != null) {
             switch (section()) {
@@ -72,16 +58,9 @@ final class OverlayPanel extends SectionPanel {
             }
             return col;
         }
-        if (st != null) {
-            col.addView(Ui.text(e, "Наложение " + (ovs.indexOf(a) + 1) + " из " + ovs.size() + " · с " + Ui.fmtHund(a.startUs) + " до " + Ui.fmtHund(a.startUs + a.durUs), Kit.SMALL, Ui.TEXT2, false));
-            col.addView(ActionBar.build(e, Actions.Kind.WINDOW, this), Ui.lp(e, -1, -2, 0, 8, 0, 0));
-        }
-        col.addView(Kit.section(e, "Наложения"));
-        for (int i = 0; i < ovs.size(); i++) {
-            final AudioItem o = ovs.get(i);
-            col.addView(overlayCard(o, i + 1, o == a), Ui.lp(e, -1, -2, 0, 6, 0, 0));
-        }
-        col.addView(addOverlayCard(), Ui.lp(e, -1, -2, 0, 6, 0, 4));
+        if (st == null) return col;
+        col.addView(Ui.text(e, e.layersPanel.name(st) + " · с " + Ui.fmtHund(a.startUs) + " до " + Ui.fmtHund(a.startUs + a.durUs), Kit.SMALL, Ui.TEXT2, false));
+        col.addView(ActionBar.build(e, Actions.Kind.WINDOW, this), Ui.lp(e, -1, -2, 0, 8, 0, 0));
         return col;
     }
 
@@ -109,7 +88,7 @@ final class OverlayPanel extends SectionPanel {
             a.muteVideo = on;
             e.player.refreshAudio();
             e.updateUndoUi();
-            e.showPanel("overlay");
+            e.showPanel(name);
         }), Ui.lp(e, -1, -2, 0, 8, 0, 0));
     }
 
@@ -117,8 +96,8 @@ final class OverlayPanel extends SectionPanel {
         AudioItem o = sel();
         if (o == null) return a.label;
         switch (a) {
-            case SPEED: return Math.abs(o.speed - 1f) < 0.005f ? a.label : a.label + " " + SpeedPanel.name(o.speed);
-            case VOLUME: return o.volPct == 100 ? a.label : a.label + " " + o.volPct + "%";
+            case SPEED: return a.label + " " + SpeedPanel.name(o.speed);
+            case VOLUME: return a.label + " " + o.volPct + "%";
             default: return a.label;
         }
     }
@@ -159,17 +138,6 @@ final class OverlayPanel extends SectionPanel {
         }
     }
 
-    /** Карточка наложения: значок, название, место на таймлайне, галочка у выбранного. */
-    private View overlayCard(final AudioItem a, int n, boolean sel) {
-        Kit.Row row = Kit.row(e, R.drawable.ic_overlay, "Наложение " + n + (a.name != null ? " · " + e.shortName(a.name) : ""),
-                Ui.fmtHund(a.startUs) + " – " + Ui.fmtHund(a.startUs + a.durUs) + " · " + Ui.fmtClock(a.durUs), sel).single().tap(v -> e.selectOverlay(a));
-        if (sel) row.end(Kit.tick(e));
-        row.setContentDescription("Наложение " + n + (sel ? ", выбрано" : ""));
-        return row;
-    }
-
-    private View addOverlayCard() { return Kit.secondary(e, R.drawable.ic_add, "Добавить наложение", v -> e.pickOverlay()); }
-
     /** Хромакей: убрать однотонный фон наложения (зелёный, синий или свой цвет). */
     private void chroma(LinearLayout col, final AudioItem a) {
         col.addView(Ui.switchRow(e, "Убрать фон", "Однотонный зелёный или синий фон станет прозрачным", a.keyOn, on -> {
@@ -177,7 +145,7 @@ final class OverlayPanel extends SectionPanel {
             a.keyOn = on;
             e.updateUndoUi();
             refreshOverlayLook();
-            e.showPanel("overlay");
+            e.showPanel(name);
         }), Ui.lp(e, -1, -2, 0, 4, 0, 0));
         if (!a.keyOn) return;
         int sel = a.keyColor == KEY_COLORS[0] ? 0 : a.keyColor == KEY_COLORS[1] ? 1 : 2;
@@ -187,14 +155,14 @@ final class OverlayPanel extends SectionPanel {
                 a.keyColor = KEY_COLORS[k];
                 e.updateUndoUi();
                 refreshOverlayLook();
-                e.showPanel("overlay");
+                e.showPanel(name);
             } else {
                 Ui.pickColor(e, 0xFF000000 | a.keyColor, c -> {
                     Project.push();
                     a.keyColor = c & 0xFFFFFF;
                     e.updateUndoUi();
                     refreshOverlayLook();
-                    e.showPanel("overlay");
+                    e.showPanel(name);
                 });
             }
         });
@@ -258,7 +226,7 @@ final class OverlayPanel extends SectionPanel {
         e.timeline.setSelection(e.selAudio, e.selSticker);
         e.onClipsChanged();
         e.updateUndoUi();
-        e.showPanel("overlay");
+        e.showPanel(name);
         e.updateStageStickers();
     }
 
@@ -273,7 +241,7 @@ final class OverlayPanel extends SectionPanel {
         e.timeline.setSelection(null, null);
         e.onClipsChanged();
         e.updateUndoUi();
-        e.showPanel("overlay");
+        e.showPanel(name);
         e.updateStageStickers();
     }
 
@@ -289,7 +257,7 @@ final class OverlayPanel extends SectionPanel {
         e.selAudio = n;
         e.selSticker = ns;
         e.onClipsChanged();
-        e.showPanel("overlay");
+        e.showPanel(name);
     }
 
     /** Скорость окошка: 8× и 10× только у частей, звук окошка играет обычный плеер. */
@@ -314,7 +282,7 @@ final class OverlayPanel extends SectionPanel {
         e.timeline.refreshLanes();
         e.updateUndoUi();
         e.updateStageStickers();
-        e.showPanel("overlay");
+        e.showPanel(name);
     }
 
     private void showOverlayCrop(final AudioItem a) {
@@ -354,7 +322,7 @@ final class OverlayPanel extends SectionPanel {
         col.addView(Ui.sliderFmt(e, title, min, max, Math.min(max, get.getAsInt()), v -> String.format(java.util.Locale.ROOT, "%.2f с", v / 100f).replace('.', ','),
                 Project::beginGesture, () -> {
                     e.endSettingsGesture();
-                    e.showPanel("overlay");
+                    e.showPanel(name);
                 }, v -> {
                     if (v == get.getAsInt()) return;
                     Project.gestureStep();

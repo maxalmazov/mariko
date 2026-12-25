@@ -4,13 +4,12 @@ import android.app.Activity;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.util.HashMap;
 import java.util.Map;
 
-/** Окно «Сохранить видео»: готовые наборы, все настройки по отдельности и примерный размер файла. */
+/** Окно «Экспорт видео»: готовые наборы, все настройки по отдельности и примерный размер файла. */
 final class ExportSheet {
     /** Что выбрано. */
     static final class Choice {
@@ -37,34 +36,20 @@ final class ExportSheet {
         this.sizes = sizes;
         this.durUs = durUs;
         this.hasCues = hasCues;
-        box = new LinearLayout(a);
-        box.setOrientation(LinearLayout.VERTICAL);
-        int pad = Ui.dp(a, 20);
-        box.setPadding(pad, pad / 2, pad, 0);
+        box = Kit.inWindow(a);
     }
 
     static void show(Activity a, Choice c, Sizes sizes, long durUs, boolean hasCues, Runnable check, Done done) {
         ExportSheet s = new ExportSheet(a, c, sizes, durUs, hasCues);
         s.keepCodecHonest();
         s.draw();
-        ScrollView sv = new ScrollView(a);
-        LinearLayout page = new LinearLayout(a);
-        page.setOrientation(LinearLayout.VERTICAL);
-        page.addView(s.box);
-        final android.app.Dialog[] win = {null};
-        int p = Ui.dp(a, 20);
-        LinearLayout more = new LinearLayout(a);
-        more.setOrientation(LinearLayout.VERTICAL);
-        more.setPadding(p, 0, p, p / 2);
-        more.addView(Kit.secondary(a, R.drawable.ic_video, "Быстрая проверка в 480p", v -> {
-            win[0].dismiss();
+        Ui.window(a, "Экспорт видео", s.box, close -> new View[]{Kit.secondary(a, R.drawable.ic_video, "Быстрая проверка в 480p", v -> {
+            close.run();
             check.run();
-        }), new LinearLayout.LayoutParams(-1, -2));
-        page.addView(more);
-        sv.addView(page);
-        win[0] = Ui.dialog(a).setTitle("Сохранить видео").setView(sv)
-                .setPositiveButton("Сохранить", (d, w) -> done.on(c))
-                .setNegativeButton("Отмена", null).show();
+        }), Kit.primary(a, "Сохранить видео", v -> {
+            close.run();
+            done.on(c);
+        })});
     }
 
     private boolean ok(boolean hevc, int w, int h, int fps) {

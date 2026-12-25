@@ -391,9 +391,15 @@ public final class Project {
         all.addAll(redo);
         if (gestureUndo != null) all.addAll(gestureUndo);
         if (gestureRedo != null) all.addAll(gestureRedo);
-        for (Snap s : all) for (State st : s.states) addPhoto(out, st.c);
+        for (Sticker s : stickers) addPhoto(out, s);
+        for (Snap s : all) {
+            for (State st : s.states) addPhoto(out, st.c);
+            for (Sticker q : s.stickers) addPhoto(out, q);
+        }
         return out;
     }
+
+    private static void addPhoto(java.util.Set<String> out, Sticker s) { if (StickerStore.isPhoto(s.key)) out.add(s.key.substring(s.key.lastIndexOf('/') + 1)); }
 
     private static void addPhoto(java.util.Set<String> out, Clip c) {
         if (c.photo && c.uri != null) out.add(String.valueOf(c.uri).substring(String.valueOf(c.uri).lastIndexOf('/') + 1));

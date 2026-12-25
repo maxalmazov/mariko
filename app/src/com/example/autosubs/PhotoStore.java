@@ -75,6 +75,32 @@ final class PhotoStore {
         return c;
     }
 
+    /** Самая длинная сторона фото, которое лежит поверх видео. */
+    static final int LAYER_SIDE = 2048;
+
+    /** Копия фото для слоя: ровная, не больше нужного, прозрачные места остаются прозрачными. Не с главного потока. */
+    static File layer(Context c, Uri u) throws Exception {
+        File raw = new File(dir(c), java.util.UUID.randomUUID() + ".img"), f = null;
+        try {
+            try (InputStream in = c.getContentResolver().openInputStream(u); OutputStream out = new FileOutputStream(raw)) {
+                if (in == null) throw new IOException("нет доступа к файлу");
+                GallerySaver.copy(in, out, 0, new Cancel(), null);
+            }
+            Bitmap b = decode(raw, LAYER_SIDE, new int[2], true);
+            f = new File(dir(c), java.util.UUID.randomUUID() + (b.hasAlpha() ? ".png" : ".jpg"));
+            try (OutputStream out = new FileOutputStream(f)) {
+                if (!b.compress(b.hasAlpha() ? Bitmap.CompressFormat.PNG : Bitmap.CompressFormat.JPEG, 95, out)) throw new IOException("не удалось сохранить фото");
+            }
+            b.recycle();
+            return f;
+        } catch (Throwable t) {
+            if (f != null) f.delete();
+            throw t;
+        } finally {
+            raw.delete();
+        }
+    }
+
     /** Сохраняет снятый стоп-кадр. */
     static File saveStill(Context c, Bitmap b) throws IOException {
         File f = new File(dir(c), java.util.UUID.randomUUID() + ".jpg");
@@ -90,15 +116,17 @@ final class PhotoStore {
 
     // ---------------------------------------------------------------- чтение
     /** Ровная картинка (поворот EXIF учтён) не больше side по длинной стороне; size — полный размер фото. */
-    static Bitmap decode(File f, int side, int[] size) throws Exception {
+    static Bitmap decode(File f, int side, int[] size) throws Exception { return decode(f, side, size, false); }
+
+    private static Bitmap decode(File f, int side, int[] size, boolean clear) throws Exception {
         for (int s = Math.max(16, side); ; s /= 2) {
             try {
                 if (Build.VERSION.SDK_INT >= 28) try {
-                    return opaque(decodeNew(f, s, size));
+                    return clear ? decodeNew(f, s, size) : opaque(decodeNew(f, s, size));
                 } catch (IOException | RuntimeException e) {   // на Android 9 новый способ открывает не всё, что открывает старый
                     PerfMon.event("Фото читаю по-старому: " + e);
                 }
-                return opaque(decodeOld(f, s, size));
+                return clear ? decodeOld(f, s, size) : opaque(decodeOld(f, s, size));
             } catch (OutOfMemoryError e) {
                 if (s < 512) throw new IOException("не хватает памяти для фото");
             } catch (IOException e) {
