@@ -13,16 +13,13 @@ import java.util.Locale;
 import static com.example.autosubs.Actions.Act;
 
 /** Вкладка «Текст»: надписи в кадре, отдельно от субтитров. */
-final class TitlePanel implements ActionBar.Host {
-    private final EditorActivity e;
-    /** Открытый раздел: «Текст», «Вид», «Появление» или «Движение». */
-    private Act section = Act.TEXT;
+final class TitlePanel extends SectionPanel {
     /** Шаг отмены для набора текста уже есть: одно открытие панели — один шаг. */
     private boolean pushed;
 
-    TitlePanel(EditorActivity e) { this.e = e; }
+    TitlePanel(EditorActivity e) { super(e, "text"); }
 
-    void reset() { section = Act.TEXT; }
+    @Override boolean can(Act a) { return sel() != null; }
 
     private Sticker sel() {
         Sticker st = e.selSticker;
@@ -51,29 +48,29 @@ final class TitlePanel implements ActionBar.Host {
             }
             return col;
         }
+        if (section() != null) {
+            switch (section()) {
+                case LOOK:
+                    e.stickerPanel.animation(col, st, "Анимация текста", "text");
+                    e.stickerPanel.sizeAndAlpha(col, st, 8);
+                    break;
+                case APPEAR: appear(col, st); break;
+                case MOTION: e.stickerPanel.motion(col, st); break;
+                case TEXT: text(col, st); break;
+                default:
+            }
+            return col;
+        }
         col.addView(Ui.text(e, "«" + TextTitle.label(st.key) + "» · с " + Ui.fmtHund(st.startUs) + " до " + Ui.fmtHund(st.endUs), Kit.SMALL, Ui.TEXT2, false));
         col.addView(ActionBar.build(e, Actions.Kind.TITLE, this), Ui.lp(e, -1, -2, 0, 8, 0, 0));
-        switch (section) {
-            case LOOK:
-                col.addView(Kit.section(e, section.label));
-                e.stickerPanel.animation(col, st, "Анимация текста", "text");
-                e.stickerPanel.sizeAndAlpha(col, st, 8);
-                col.addView(Ui.text(e, "Текст в кадре двигается пальцем, двумя пальцами меняются размер и поворот.", Kit.SMALL, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 6, 0, 0));
-                break;
-            case APPEAR: appear(col, st); break;
-            case MOTION:
-                col.addView(Kit.section(e, section.label));
-                e.stickerPanel.motion(col, st);
-                break;
-            default: text(col, st);
-        }
+        field(col, st);
         col.addView(addCard(), Ui.lp(e, -1, -2, 0, 12, 0, 4));
         return col;
     }
 
     @Override public boolean active(Act a) {
         Sticker st = sel();
-        return a == section || (st != null && (a == Act.MOTION && !st.keys.isEmpty() || a == Act.APPEAR && st.appear != TitleAnimation.NONE));
+        return st != null && (a == Act.MOTION && !st.keys.isEmpty() || a == Act.APPEAR && st.appear != TitleAnimation.NONE);
     }
 
     @Override public void run(Act a) {
@@ -110,10 +107,6 @@ final class TitlePanel implements ActionBar.Host {
                 e.selSticker = null;
                 e.afterStickerEdit();
                 break;
-            case TEXT:
-            case LOOK:
-            case APPEAR:
-            case MOTION: section = a; e.showPanel("text"); break;
             default: throw new IllegalArgumentException(a.name());
         }
     }
@@ -139,8 +132,8 @@ final class TitlePanel implements ActionBar.Host {
         }
     }
 
-    /** Сам текст, шрифт и цвета. */
-    private void text(LinearLayout col, final Sticker st) {
+    /** Поле с самим текстом. */
+    private void field(LinearLayout col, final Sticker st) {
         final TextTitle t = TextTitle.parse(st.key);
         // текст: правится прямо здесь, одна отмена на одно открытие панели
         final EditText et = Kit.field(e, "Текст");
@@ -158,6 +151,12 @@ final class TitlePanel implements ActionBar.Host {
             }
         });
         col.addView(et, Ui.lp(e, -1, -2, 0, 8, 0, 0));
+    }
+
+    /** Текст, шрифт и цвета. */
+    private void text(LinearLayout col, final Sticker st) {
+        field(col, st);
+        final TextTitle t = TextTitle.parse(st.key);
         col.addView(Kit.section(e, "Шрифт"));
         LinearLayout fr = new LinearLayout(e);
         for (String[] f : StylePanel.FONTS) {

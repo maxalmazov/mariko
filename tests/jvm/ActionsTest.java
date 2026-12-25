@@ -52,6 +52,15 @@ public class ActionsTest {
         return r;
     }
 
+    /** docs/design.md, section 11: which tool needs the picture, which one sliders, which one a small window. Written down separately on purpose. */
+    static Actions.Mode mode(Kind k, Act a) {
+        if (EnumSet.of(Act.MASK, Act.ZOOM, Act.FRAME).contains(a)) return Actions.Mode.FOCUS;
+        if (a == Act.TRANSITION || a == Act.SPEED && k == Kind.WINDOW) return Actions.Mode.SMALL;
+        if (EnumSet.of(Act.PAUSES, Act.FILLERS, Act.TRANSCRIPT, Act.CHECK).contains(a)) return Actions.Mode.WINDOW;
+        if (EnumSet.of(Act.SPLIT, Act.START, Act.END, Act.COPY, Act.DELETE, Act.LEFT, Act.RIGHT, Act.FREEZE).contains(a) || a == Act.FILTERS && k != Kind.WINDOW) return Actions.Mode.NOW;
+        return Actions.Mode.ADJUST;
+    }
+
     public static void main(String[] x) throws Exception {
         Map<Kind, String> panels = new EnumMap<>(Kind.class);
         panels.put(Kind.VIDEO, "VideoPanel.java");
@@ -74,7 +83,12 @@ public class ActionsTest {
             check(set.size() == all.size(), k + ": nothing twice");
             check(set.equals(required().get(k)), k + " offers " + set + ", needed " + required().get(k));
             Set<Act> can = handled(panels.get(k));
-            check(can.containsAll(set), k + ": " + panels.get(k) + " does not handle " + set);
+            for (Act a : set) {
+                Actions.Mode mode = Actions.mode(k, a);
+                check(mode == mode(k, a), k + ", " + a + " opens as " + mode);
+                if (mode != Actions.Mode.ADJUST) check(can.contains(a), k + ": " + panels.get(k) + " does not handle " + a);
+                else check(!can.contains(a) && read(panels.get(k)).matches("(?s).*(Act\\.|case )" + a + "\\b.*"), k + ": " + panels.get(k) + " has no settings for " + a);
+            }
             check(read(panels.get(k)).contains("ActionBar.build(e,") && read(panels.get(k)).contains("Actions.Kind." + k), k + ": the bar is shown");
             seen.addAll(set);
         }
@@ -82,10 +96,10 @@ public class ActionsTest {
         for (Act a : Act.values()) check(!a.label.isEmpty() && a.icon != 0, a + " has a name and an icon");
         check(read("ActionBar.java").contains("Kit.tiles(") && read("ActionBar.java").contains("Kit.dangerTile("), "the shared tiles");
         // reached from inside another action or tab
-        check(read("VideoPanel.java").contains("showPanel(\"speed\")") && read("OverlayPanel.java").contains("showSpeedSheet(o)") && read("VideoPanel.java").contains("e.pickVideo()"), "speed panel and adding a part");
+        check(read("VideoPanel.java").contains("\"speed\"") && read("OverlayPanel.java").contains("showSpeedSheet(o)") && read("VideoPanel.java").contains("e.pickVideo()"), "speed panel and adding a part");
         String ed = read("EditorActivity.java");
-        for (String p : new String[]{"videoPanel", "soundPanel", "overlayPanel", "stickerPanel", "titlePanel", "lookPanel", "maskPanel", "speedPanel"}) check(ed.contains(p + ".build()"), p + " is opened");
-        for (String p : new String[]{"steady", "faces"}) check(ed.contains("case \"" + p + "\": ") && ed.contains("motionPanel." + p + "()") && read("VideoPanel.java").contains("showPanel(\"" + p + "\")"), p + " is opened");
+        for (String p : new String[]{"videoPanel", "soundPanel", "overlayPanel", "stickerPanel", "titlePanel", "lookPanel", "speedPanel"}) check(ed.contains(p + ".build()"), p + " is opened");
+        for (String p : new String[]{"steady", "faces"}) check(ed.contains("case \"" + p + "\": ") && ed.contains("motionPanel." + p + "()") && read("VideoPanel.java").contains("\"" + p + "\""), p + " is opened");
         // the word "Ещё" is not used on buttons
         for (Act a : Act.values()) check(!a.label.contains("Ещё"), a + ": label");
         System.out.println("ActionsTest ok: " + ok);

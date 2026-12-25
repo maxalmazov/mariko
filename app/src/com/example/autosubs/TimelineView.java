@@ -54,10 +54,6 @@ public class TimelineView extends View {
         void onEmptySoundTap();
         /** Можно ли тянуть точки громкости звука видео (открыта вкладка «Звук»). */
         default boolean videoKeysEditable() { return false; }
-        /** Часть, чьи точки приближения видны и двигаются, или null. */
-        default Clip zoomClip() { return null; }
-        /** Точку приближения тянут (время уже изменено). */
-        default void onZoomMoved() { }
     }
 
     private Listener listener;
@@ -182,7 +178,7 @@ public class TimelineView extends View {
     private int[] ovLane = {}, auLane = {}, stLane = {}, tiLane = {};
     /** Свёрнутые группы дорожек, бит на группу (см. LaneLayout). */
     private int foldMask;
-    /** На маленьком экране открыта панель: дорожки компактные, свёрнутые не видны вовсе, подсказок нет. */
+    /** Место нужно видео: свёрнутые дорожки не видны вовсе, подсказок нет. */
     private boolean tight;
     /** Видна дорожка субтитров. */
     private boolean subs = true;
@@ -193,6 +189,25 @@ public class TimelineView extends View {
         tight = small;
         subs = cues;
         refreshLanes();
+    }
+
+    /** Высота обычного по размеру таймлайна, если свернуть только эти группы. */
+    float tall(int mask) {
+        float scale = trackScale;
+        int was = foldMask;
+        boolean small = tight, cues = subs;
+        trackScale = 1;
+        foldMask = mask;
+        tight = false;
+        subs = true;
+        layoutLanes();
+        float h = lay.bottom + 3 * dp;
+        trackScale = scale;
+        foldMask = was;
+        tight = small;
+        subs = cues;
+        layoutLanes();
+        return h;
     }
 
     private void layoutLanes() {
@@ -379,12 +394,11 @@ public class TimelineView extends View {
 
     float trackScale() { return trackScale; }
 
-    private float scale() { return tight ? Math.min(trackScale, 0.72f) : trackScale; }
-    private float clipH() { return 52 * dp * scale(); }
+    private float clipH() { return 52 * dp * trackScale; }
     private float subY() { return clipY() + clipH() + 6 * dp; }
-    private float subH() { return 28 * dp * Math.max(0.85f, scale()); }
-    private float ovH() { return 40 * dp * scale(); }
-    private float laneH() { return 22 * dp * Math.max(0.85f, scale()); }
+    private float subH() { return 28 * dp * Math.max(0.85f, trackScale); }
+    private float ovH() { return 40 * dp * trackScale; }
+    private float laneH() { return 22 * dp * Math.max(0.85f, trackScale); }
     @Override
     protected void onDraw(Canvas cv) {
         layoutLanes();
@@ -480,7 +494,6 @@ public class TimelineView extends View {
             }
             tp.setColor(0xFFFFFFFF);
             tp.setFakeBoldText(true);
-            if (listener != null && c == listener.zoomClip()) drawZoom(cv, c, x0);
             tp.setColor(0xFFFFFFFF);
             String tag = (c.hasCrop() ? " ▣" : "") + (c.curve != null ? " ∿" : Math.abs(c.speed - 1f) > 0.01f ? " " + speedLabel(c.speed) : "") + (c.filter != 0 ? " ◐" : "");
             cv.drawText(String.valueOf(n) + "  " + Ui.fmtClock(c.durationUs) + tag, Math.max(r.left, 0) + 6 * dp, r.top + 14 * dp, tp);
@@ -764,7 +777,6 @@ public class TimelineView extends View {
         if (e.getActionMasked() == MotionEvent.ACTION_DOWN) headAtDown = posUs;
         if (audioTrimTouch(e)) return true;   // раньше точек громкости: точка на самом краю не должна мешать обрезке
         if (keyTouch(e)) return true;
-        if (zoomTouch(e)) return true;
         if (cueTrimTouch(e)) return true;
         if (trimTouch(e)) return true;
         sgd.onTouchEvent(e);
@@ -827,74 +839,6 @@ public class TimelineView extends View {
             default:
                 return true;
         }
-    }
-
-    // ---- точки приближения: ромбы у нижнего края части, верх остаётся ручкам обрезки ----
-    private Clip zoomOf;
-    private ZoomKey[] zoomWas;
-    private int zoomIdx;
-    private float zoomX0, zoomGrab;
-    private boolean zoomMoved;
-    private final Path rhomb = new Path();
-
-    private float zoomY() { return clipY() + clipH() - 11 * dp; }
-
-    private void drawZoom(Canvas cv, Clip c, float x0) {
-        for (ZoomPoints.Shown s : ZoomPoints.shown(c)) {
-            float x = x0 + s.local * pxPerSec / 1e6f, y = zoomY(), a = 8 * dp;
-            for (int k = 0; k < 2; k++, a -= 2 * dp) {
-                rhomb.reset();
-                rhomb.moveTo(x, y - a);
-                rhomb.lineTo(x + a, y);
-                rhomb.lineTo(x, y + a);
-                rhomb.lineTo(x - a, y);
-                rhomb.close();
-                p.setColor(k == 0 ? 0xFF000000 : s.key.closer() ? Ui.ACCENT : 0xFFFFFFFF);
-                cv.drawPath(rhomb, p);
-            }
-        }
-    }
-
-    private boolean zoomTouch(MotionEvent e) {
-        int act = e.getActionMasked();
-        float x = e.getX();
-        if (act == MotionEvent.ACTION_DOWN) {
-            zoomOf = null;
-            Clip c = listener == null ? null : listener.zoomClip();
-            if (c == null || e.getY() < clipY() + clipH() / 2 || e.getY() > clipY() + clipH() + 4 * dp) return false;
-            zoomX0 = xOf(offsetOf(c));
-            float best = 18 * dp;
-            for (ZoomPoints.Shown s : ZoomPoints.shown(c)) {
-                float px = zoomX0 + s.local * pxPerSec / 1e6f;
-                if (Math.abs(px - x) >= best) continue;
-                best = Math.abs(px - x);
-                zoomOf = c;
-                zoomIdx = s.index;
-                zoomGrab = px - x;
-            }
-            if (zoomOf == null) return false;
-            zoomWas = c.zoomKeys;
-            zoomMoved = false;
-            downX = x;
-            getParent().requestDisallowInterceptTouchEvent(true);
-            listener.onItemDragStart();
-            return true;
-        }
-        if (zoomOf == null) return false;
-        if (act == MotionEvent.ACTION_MOVE) {
-            if (!zoomMoved && Math.abs(x - downX) <= slop) return true;
-            zoomMoved = true;
-            zoomOf.zoomKeys = zoomWas;   // каждый раз от начала жеста: вернули на место — ничего не изменилось
-            ZoomPoints.move(zoomOf, zoomIdx, (long) ((x + zoomGrab - zoomX0) / pxPerSec * 1e6f));
-            listener.onZoomMoved();
-        } else if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
-            Clip c = zoomOf;
-            zoomOf = null;
-            listener.onItemDragEnd();
-            if (!zoomMoved && act == MotionEvent.ACTION_UP) for (ZoomPoints.Shown s : ZoomPoints.shown(c))
-                if (s.index == zoomIdx) listener.onClipTap(offsetOf(c) + Math.min(s.local + 1000, Math.max(0, c.durationUs - 10_000)));
-        }
-        return true;
     }
 
     // ---- перетаскивание точек громкости пальцем ----

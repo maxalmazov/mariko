@@ -8,10 +8,20 @@ import android.widget.LinearLayout;
 import static com.example.autosubs.Actions.Act;
 
 /** Вкладка «Звук»: запись голоса, звук видео, дорожки и их обработка. */
-final class SoundPanel implements ActionBar.Host {
-    private final EditorActivity e;
+final class SoundPanel extends SectionPanel {
+    SoundPanel(EditorActivity e) { super(e, "sound"); }
 
-    SoundPanel(EditorActivity e) { this.e = e; }
+    /** Дорожка, чьё действие открыто; null — звук самого видео. */
+    private AudioItem track() { return e.selAudio != null && !e.selAudio.video && Project.audios.contains(e.selAudio) ? e.selAudio : null; }
+
+    @Override boolean can(Act x) {
+        if (e.recorder != null) return false;
+        AudioItem a = track();
+        if (a == null) return x == Act.FX && Project.hasVideoSound();
+        return x != Act.DUCK || Ducking.music(a);
+    }
+
+    @Override String title() { return track() == null ? "Обработка звука видео" : super.title(); }
 
     View build() {
         if (e.selAudio != null && e.selAudio.video) e.selAudio = null;
@@ -38,7 +48,17 @@ final class SoundPanel implements ActionBar.Host {
             return col;
         }
         final AudioItem a = e.selAudio;
-        if (a != null) track(col, a);
+        if (section() != null) {
+            if (a != null) adjusting(col, a);
+            else processing(col, Project.videoSound, "Готовый набор", Project.clips.get(0).fx, v -> {
+                for (Clip c : Project.clips) c.fx = v;
+            });
+            return col;
+        }
+        if (a != null) {
+            col.addView(Ui.text(e, "Выбрана: " + e.shortName(a.name) + " · с " + Ui.fmtHund(a.startUs) + " до " + Ui.fmtHund(a.startUs + a.durUs), Kit.SMALL, Ui.TEXT2, false));
+            col.addView(ActionBar.build(e, a.voice ? Actions.Kind.VOICE : Actions.Kind.MUSIC, this), Ui.lp(e, -1, -2, 0, 8, 0, 0));
+        }
         boolean any = false;
         for (final AudioItem x : Project.audios) {
             if (x.video) continue;
@@ -59,9 +79,7 @@ final class SoundPanel implements ActionBar.Host {
         }));
         buildVolumeKeys(col, Project.videoSound, "Точки громкости звука видео");
         if (Project.hasVideoSound()) {
-            processing(col, Project.videoSound, "Обработка звука видео", Project.clips.get(0).fx, v -> {
-                for (Clip c : Project.clips) c.fx = v;
-            });
+            col.addView(Kit.openRow(e, R.drawable.ic_settings, "Обработка звука видео", AudioFx.NAMES[Project.clips.get(0).fx], v -> adjust(Act.FX)), Ui.lp(e, -1, -2, 0, 10, 0, 0));
             View b = Kit.secondary(e, R.drawable.ic_check, "Проверить звук", v -> e.speech.check());
             b.setContentDescription("Проверить звук: шум, тихая речь, искажения, разная громкость");
             col.addView(b, Ui.lp(e, -1, -2, 0, 10, 0, 0));
@@ -84,26 +102,21 @@ final class SoundPanel implements ActionBar.Host {
     }
 
     // ---------------------------------------------------------------- выбранная дорожка
-    /** Открытый раздел под панелью действий. */
-    private Act section = Act.VOLUME;
-
-    private void track(LinearLayout col, final AudioItem a) {
-        if (section == Act.DUCK && !Ducking.music(a)) section = Act.VOLUME;
-        col.addView(Ui.text(e, "Выбрана: " + e.shortName(a.name) + " · с " + Ui.fmtHund(a.startUs) + " до " + Ui.fmtHund(a.startUs + a.durUs), Kit.SMALL, Ui.TEXT2, false));
-        col.addView(ActionBar.build(e, a.voice ? Actions.Kind.VOICE : Actions.Kind.MUSIC, this), Ui.lp(e, -1, -2, 0, 8, 0, 0));
-        if (section != Act.POINTS) col.addView(Kit.section(e, section.label));
-        switch (section) {
-            case FX: processing(col, a, "Обработка звука дорожки", a.fx, v -> a.fx = v); break;
+    private void adjusting(LinearLayout col, final AudioItem a) {
+        switch (section()) {
+            case FX: processing(col, a, "Готовый набор", a.fx, v -> a.fx = v); break;
             case FADES: fades(col, a); break;
             case POINTS: buildVolumeKeys(col, a, "Точки громкости"); break;
             case DUCK: ducking(col, a); break;
             case PLAYBACK: playback(col, a); break;
             case SUBS: subtitles(col, a); break;
-            default:
+            case VOLUME:
                 col.addView(e.projectSlider("Громкость дорожки", 0, 200, "%", () -> a.volPct, v -> {
                     a.volPct = v;
                     e.player.setVolumes(Project.origVolPct);
                 }), Ui.lp(e, -1, -2, 0, 4, 0, 0));
+                break;
+            default:
         }
     }
 
@@ -114,7 +127,6 @@ final class SoundPanel implements ActionBar.Host {
 
     @Override public boolean active(Act x) {
         AudioItem a = e.selAudio;
-        if (x == section) return true;
         if (a == null) return false;
         switch (x) {
             case FX: return a.fx != 0 || a.eqLow != 0 || a.eqMid != 0 || a.eqHigh != 0 || a.noise != 0;
@@ -147,13 +159,6 @@ final class SoundPanel implements ActionBar.Host {
                 e.onClipsChanged();
                 e.showPanel("sound");
                 break;
-            case VOLUME:
-            case FX:
-            case FADES:
-            case POINTS:
-            case DUCK:
-            case PLAYBACK:
-            case SUBS: section = x; e.showPanel("sound"); break;
             default: throw new IllegalArgumentException(x.name());
         }
     }
@@ -227,11 +232,11 @@ final class SoundPanel implements ActionBar.Host {
         e.showPanel("sound");
     }
 
-    /** Кнопка «Обработка звука»: показывает текущий режим, по нажатию открывает шторку. */
+    /** Готовый набор обработки: выбирают в маленьком окне. */
     private View fxButton(String title, int cur, Ui.IntCb cb) {
         final String[] sb = {"Как есть", "Убирает гул и шум", "Ровная громкость без провалов", "Плотнее низкие частоты", "Чище верхние частоты"};
-        final int[] ic = {R.drawable.ic_close, R.drawable.ic_mic, R.drawable.ic_volume, R.drawable.ic_music, R.drawable.ic_style};
-        return Kit.openRow(e, R.drawable.ic_volume, title, AudioFx.NAMES[cur], v -> Ui.sheet(e, "Обработка звука", ic, AudioFx.NAMES, sb, null, cur, cb));
+        final int[] now = {cur};
+        return Kit.openRow(e, R.drawable.ic_volume, title, AudioFx.NAMES[cur], v -> e.small.choose(title, AudioFx.NAMES, sb, () -> now[0], k -> cb.on(now[0] = k)));
     }
 
     /** Допуск, в пределах которого точка громкости считается «под курсором». */

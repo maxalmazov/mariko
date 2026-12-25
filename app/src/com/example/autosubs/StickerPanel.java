@@ -14,20 +14,19 @@ import java.util.List;
 import static com.example.autosubs.Actions.Act;
 
 /** Вкладка «Стикеры»: библиотека и настройка выбранного стикера. Движение по ключам — общее для стикеров, окошек и текста. */
-final class StickerPanel implements ActionBar.Host {
-    private final EditorActivity e;
+final class StickerPanel extends SectionPanel {
     private int pack = 0;
     private boolean library;
-    /** Открытый раздел: «Вид» или «Движение». */
-    private Act section = Act.LOOK;
 
-    StickerPanel(EditorActivity e) { this.e = e; }
+    StickerPanel(EditorActivity e) { super(e, "stickers"); }
 
-    /** Стикер только что выбран или поставлен: показываем его настройки. */
-    void reset() {
+    /** Стикер только что выбран или поставлен: показываем его, а не библиотеку. */
+    @Override void reset() {
+        super.reset();
         library = false;
-        section = Act.LOOK;
     }
+
+    @Override boolean can(Act a) { return sel() != null; }
 
     /** Библиотека на вкладке со своими картинками. */
     void openMine() { pack = StickerStore.PACK_NAMES.length; }
@@ -43,6 +42,16 @@ final class StickerPanel implements ActionBar.Host {
         final Sticker st = sel();
         if (st == null) {   // нет выбранного стикера: только библиотека
             library(col);
+            return col;
+        }
+        if (section() == Act.MOTION) {
+            motion(col, st);
+            return col;
+        }
+        if (section() == Act.LOOK) {
+            if (!st.key.startsWith("g:") && !st.key.startsWith("a:")) animation(col, st, "Анимация стикера", "stickers");
+            else col.addView(Ui.text(e, st.key.startsWith("a:") ? "Анимация встроена и идёт по кругу, пока стикер виден." : "GIF играет по кругу, пока стикер виден.", Kit.SMALL, Ui.TEXT2, false));
+            sizeAndAlpha(col, st, 4);
             return col;
         }
         col.addView(Kit.choice(e, null, new String[]{"Настройка", "Библиотека"}, library ? 1 : 0, k -> {
@@ -62,20 +71,12 @@ final class StickerPanel implements ActionBar.Host {
         head.addView(Ui.text(e, kind + "\nНа видео с " + Ui.fmtHund(st.startUs) + " до " + Ui.fmtHund(st.endUs), Kit.SMALL, Ui.TEXT2, false), new LinearLayout.LayoutParams(0, -2, 1));
         col.addView(head, Ui.lp(e, -1, -2, 0, 10, 0, 0));
         col.addView(ActionBar.build(e, Actions.Kind.STICKER, this), Ui.lp(e, -1, -2, 0, 8, 0, 0));
-        col.addView(Kit.section(e, section.label));
-        if (section == Act.MOTION) {
-            motion(col, st);
-            return col;
-        }
-        if (!st.key.startsWith("g:") && !st.key.startsWith("a:")) animation(col, st, "Анимация стикера", "stickers");
-        else col.addView(Ui.text(e, st.key.startsWith("a:") ? "Анимация встроена и идёт по кругу, пока стикер виден." : "GIF играет по кругу, пока стикер виден.", Kit.SMALL, Ui.TEXT2, false), Ui.lp(e, -2, -2, 0, 4, 0, 0));
-        sizeAndAlpha(col, st, 4);
         return col;
     }
 
     @Override public boolean active(Act a) {
         Sticker st = sel();
-        return a == section || (a == Act.MOTION && st != null && !st.keys.isEmpty());
+        return a == Act.MOTION && st != null && !st.keys.isEmpty();
     }
 
     @Override public void run(Act a) {
@@ -99,8 +100,6 @@ final class StickerPanel implements ActionBar.Host {
                 e.selSticker = null;
                 e.afterStickerEdit();
                 break;
-            case LOOK:
-            case MOTION: section = a; e.showPanel("stickers"); break;
             default: throw new IllegalArgumentException(a.name());
         }
     }
@@ -118,10 +117,7 @@ final class StickerPanel implements ActionBar.Host {
 
     void animation(LinearLayout col, final Sticker st, final String title, final String panel) {
         col.addView(settingRow(R.drawable.ic_sticker, "Анимация", StickerStore.ANIM_NAMES[st.anim], v -> {
-            int[] ic = new int[StickerStore.ANIM_NAMES.length];
-            java.util.Arrays.fill(ic, R.drawable.ic_sticker);
-            Ui.sheet(e, title, ic, StickerStore.ANIM_NAMES, null, null, st.anim, k -> {
-                if (k == st.anim) return;
+            e.small.choose(title, StickerStore.ANIM_NAMES, null, () -> st.anim, k -> {
                 Project.push();
                 st.anim = k;
                 e.updateUndoUi();

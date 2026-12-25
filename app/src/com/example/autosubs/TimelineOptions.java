@@ -13,7 +13,7 @@ final class TimelineOptions {
     private static final float[] SCALES = {0.72f, 1f, 1.4f};
     static final String[] SIZES = {"Компактный", "Обычный", "Крупный"};
     /** Самая короткая показанная пауза, десятые доли секунды. */
-    static final int PAUSE_MIN = 3, PAUSE_MAX = 30, PAUSE = 7;
+    static final int GRIP = 20, PAUSE_MIN = 3, PAUSE_MAX = 30, PAUSE = 7;
 
     private final EditorActivity e;
     private int size = 1;
@@ -51,14 +51,23 @@ final class TimelineOptions {
         setFolded(prefs().getInt("tlFold", 0) & ~(1 << g));
     }
 
-    /** Настройка пользователя и то, чему на маленьком экране сейчас нет места. */
+    /**
+     * Настройка пользователя и то, чему сейчас нет места: пока правят одно, видна дорожка только этого. Решается по обычному
+     * размеру таймлайна, чтобы его размер менял высоту видео, а не набор дорожек.
+     */
     void fold() {
         android.util.DisplayMetrics d = e.getResources().getDisplayMetrics();
-        boolean open = e.panel != null, cues = "captions".equals(e.panel) || "style".equals(e.panel);
-        boolean small = d.heightPixels / d.density < PanelRoom.SHORT, tight = small && (open || Project.clips.isEmpty());
+        int mask = prefs().getInt("tlFold", 0);
+        boolean open = e.panel != null, cues = "captions".equals(e.panel) || "style".equals(e.panel), only = open && e.alone();
+        if (open && !only && e.typing != null && e.typing.room() > 0) {
+            float fixed = (TopBar.HEIGHT + ControlsBar.HEIGHT + GRIP + ToolTabs.COMPACT + 6) * d.density, head = PanelHost.HEAD * d.density;
+            float panel = PanelRoom.content(d.heightPixels, e.typing.room(), Math.round(fixed), Math.round(head), Ui.dp(e, PanelRoom.TIMELINE), Ui.dp(e, PanelRoom.VIDEO), Ui.dp(e, PanelRoom.CONTENT));
+            only = e.typing.room() - fixed - head - panel - e.timeline.tall(mask) < (PanelRoom.VIDEO - 1) * d.density;
+        }
+        if (!open) only = Project.clips.isEmpty() && d.heightPixels / d.density < PanelRoom.SHORT;
         // рядом с дорожкой субтитров другой места нет
         int sel = cues ? -1 : e.selAudio != null ? e.selAudio.video ? LaneLayout.WINDOWS : LaneLayout.AUDIO : e.selSticker != null ? TimelineView.groupOf(e.selSticker) : -1;
-        e.timeline.setFolded(PanelRoom.folded(prefs().getInt("tlFold", 0), small, open, sel), tight, !tight || open && cues);
+        e.timeline.setFolded(only ? PanelRoom.only(sel) : mask, only, !only || open && cues);
     }
 
     // ---------------------------------------------------------------- размер

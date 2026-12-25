@@ -60,6 +60,22 @@ final class Actions {
         }
     }
 
+    /** Как открывается действие: сразу делает, настраивается на низкой панели, на крупном видео, в маленьком окне или в своём окне. */
+    enum Mode { NOW, ADJUST, FOCUS, SMALL, WINDOW }
+
+    static Mode mode(Kind k, Act a) {
+        switch (a) {
+            case VOLUME: case PHOTO: case ADJUST: case STEADY: case FACES: case LOOK: case TEXT: case APPEAR: case MOTION: case CHROMA:
+            case TRIM: case FX: case FADES: case POINTS: case DUCK: case PLAYBACK: case SUBS: return Mode.ADJUST;
+            case SPEED: return k == Kind.WINDOW ? Mode.SMALL : Mode.ADJUST;
+            case FILTERS: return k == Kind.WINDOW ? Mode.ADJUST : Mode.NOW;   // у части — это вкладка «Фильтры»
+            case MASK: case ZOOM: case FRAME: return Mode.FOCUS;
+            case TRANSITION: return Mode.SMALL;
+            case PAUSES: case FILLERS: case TRANSCRIPT: case CHECK: case MORE: return Mode.WINDOW;
+            default: return Mode.NOW;
+        }
+    }
+
     static final class Group {
         final String title;
         final Act[] acts;

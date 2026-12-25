@@ -5,6 +5,45 @@ public class UndoRedoTest {
     static int ok;
     static void check(boolean c, String m) { if (!c) throw new AssertionError(m); ok++; }
 
+    /** A tool on the large video: closing restores everything, accepting is one step or none. */
+    static void focus() {
+        Project.clearAll();
+        Clip c = new Clip();
+        c.durationUs = 5_000_000;
+        Project.clips.add(c);
+        Project.push();
+        c.speed = 2f;
+        Project.push();
+        c.volPct = 40;
+        Project.pop();                        // one step back, one to repeat
+        Project.Mark m = Project.mark();
+        Project.push();
+        c.mask.kind = Mask.ELLIPSE;
+        Project.push();
+        c.mask.w = 0.2f;
+        Project.revert(m);
+        check(!c.mask.on() && c.speed == 2f && Project.undoSteps() == 1 && Project.canRedo(), "closed: the project and both histories are as before");
+        Project.redo();
+        check(c.volPct == 40, "the step to repeat still works");
+        Project.pop();
+        m = Project.mark();
+        Project.push();
+        c.mask.kind = Mask.ELLIPSE;
+        Project.push();
+        c.mask.w = 0.2f;
+        check(Project.keep(m) && Project.undoSteps() == 2 && !Project.canRedo(), "accepted: one step");
+        Project.pop();
+        check(!c.mask.on() && Project.undoSteps() == 1, "and one step undoes it");
+        Project.redo();
+        check(c.mask.on() && c.mask.w == 0.2f, "and repeats it");
+        m = Project.mark();
+        Project.push();
+        c.mask.w = 0.4f;
+        c.mask.w = 0.2f;
+        check(!Project.keep(m) && Project.undoSteps() == 2, "nothing changed: no step");
+        Project.clearAll();
+    }
+
     public static void main(String[] a) throws Exception {
         Project.clearAll();
         Clip c = new Clip();
@@ -36,6 +75,7 @@ public class UndoRedoTest {
         check(!Project.canRedo(), "new edit clears redo");
         Project.clearAll();
         check(!Project.canUndo() && !Project.canRedo(), "clear resets history");
+        focus();
         stickerKeys();
         soundSettings();
         gestures();

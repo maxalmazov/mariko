@@ -20,6 +20,10 @@ public class StageView extends ViewGroup {
     public interface Callback {
         void onTap();
         void onSubtitleTap();
+        /** «Расположение»: выбран слой, субтитр или ничего. */
+        default void onChosen(Sticker st, boolean text) { }
+        /** Палец держат на видео. @return false, если показывать «без эффекта» нечего */
+        default boolean onCompare(boolean on) { return false; }
         /** Субтитр двигают/масштабируют/вращают пальцами: значения уже записаны в style. */
         void onTransforming();
         /** Перед первым изменением style в этом жесте. */
@@ -39,8 +43,6 @@ public class StageView extends ViewGroup {
     final MaskView mask;
     /** Приближение пальцами, виден только в инструменте «Приближение». */
     final ZoomView zoom;
-    /** Выбор цвета хромакея на окошке. */
-    final ColorPickView pick;
     /** Слой для инструментов: не больше одного видимого сразу. */
     private final android.widget.FrameLayout tools;
     private final ImageView badge;
@@ -57,11 +59,9 @@ public class StageView extends ViewGroup {
         ph = new PhotoStage(c);
         mask = new MaskView(c);
         zoom = new ZoomView(c);
-        pick = new ColorPickView(c);
         tools = new android.widget.FrameLayout(c);
         tools.addView(mask);
         tools.addView(zoom);
-        tools.addView(pick);
         badge = new ImageView(c);
         badge.setImageResource(R.drawable.ic_play);
         badge.setImageTintList(android.content.res.ColorStateList.valueOf(0xFFFFFFFF));
@@ -132,7 +132,7 @@ public class StageView extends ViewGroup {
         // делается масштабом вида. Буфер видео не пересоздаётся — кадр не пропадает и не обрезается,
         // а переход анимируется плавно.
         String key = vidW + "x" + vidH + "|" + cropL + "," + cropT + "," + cropR + "," + cropB + "|" + canvasAspect;
-        if (!key.equals(baseKey) || cw > baseCw + 1 || baseCw == 0) {
+        if (!key.equals(baseKey) || baseCw == 0) {
             baseKey = key;
             baseCw = Math.max(1, cw);
             baseCh = Math.max(1, ch);
@@ -141,6 +141,15 @@ public class StageView extends ViewGroup {
             baseVw = vw;
             baseVh = vh;
             snap = true;   // геометрия изменилась по-настоящему: без анимации
+        } else if (cw > baseCw + 1) {   // место выросло больше прежнего: рисуем в новом размере, а на экране картинка растёт с того же места
+            float k = baseCw / (float) cw;
+            curS *= k;
+            baseCw = cw;
+            baseCh = Math.max(1, ch);
+            baseFullW = fullW;
+            baseFullH = fullH;
+            baseVw = vw;
+            baseVh = vh;
         }
         tv.measure(MeasureSpec.makeMeasureSpec(baseFullW, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(baseFullH, MeasureSpec.EXACTLY));
         ov.measure(MeasureSpec.makeMeasureSpec(baseCw, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(baseCh, MeasureSpec.EXACTLY));
@@ -149,6 +158,8 @@ public class StageView extends ViewGroup {
         badge.measure(MeasureSpec.makeMeasureSpec(Ui.dp(getContext(), 64), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(Ui.dp(getContext(), 64), MeasureSpec.EXACTLY));
     }
 
+    /** Переход между размерами видео. */
+    static final int MS = 200;
     private String baseKey;
     private int baseCw, baseCh, baseFullW, baseFullH, baseVw, baseVh;
     private boolean snap = true;
@@ -158,11 +169,74 @@ public class StageView extends ViewGroup {
 
     private void apply(float sc, float ox, float oy, float tx, float ty) {
         curS = sc; curOx = ox; curOy = oy; curTx = tx; curTy = ty;
-        ov.setScaleX(sc); ov.setScaleY(sc); ov.setTranslationX(ox); ov.setTranslationY(oy);
-        tools.setScaleX(sc); tools.setScaleY(sc); tools.setTranslationX(ox); tools.setTranslationY(oy);
-        ph.setScaleX(sc); ph.setScaleY(sc); ph.setTranslationX(ox); ph.setTranslationY(oy);
+        applyLens();
+    }
+
+    /** Увеличение вида в режиме фокуса. */
+    ViewZoom lens = new ViewZoom();
+
+    void applyLens() {
+        float k = curS * lens.z, ox = lens.mapX(curOx), oy = lens.mapY(curOy);
+        for (View v : new View[]{ov, tools, ph}) { v.setScaleX(k); v.setScaleY(k); v.setTranslationX(ox); v.setTranslationY(oy); }
         // видео масштабируется тем же коэффициентом, что и кадр
-        tv.setScaleX(sc); tv.setScaleY(sc); tv.setTranslationX(tx); tv.setTranslationY(ty);
+        tv.setScaleX(k); tv.setScaleY(k); tv.setTranslationX(lens.mapX(curTx)); tv.setTranslationY(lens.mapY(curTy));
+    }
+
+    /** Точек экрана в точке слоя инструментов: линии и ручки на нём не должны ни сжиматься, ни расти. */
+    float unit() { return Math.max(0.01f, curS * lens.z); }
+
+    /** Место картинки после анимации, без лупы: масштаб, слева, сверху. */
+    float[] rest() { return new float[]{cw / (float) Math.max(1, baseCw), cl, ct}; }
+
+    /** Картинка на экране сейчас. */
+    android.graphics.RectF picture() { return new android.graphics.RectF(lens.mapX(cl), lens.mapY(ct), lens.mapX(cl + cw), lens.mapY(ct + ch)); }
+
+    /** Экран разложен заново. */
+    Runnable settled;
+
+    // ---------------------------------------------------------------- режим фокуса
+    private boolean free, arrange, lensing;
+    private final android.graphics.Matrix back = new android.graphics.Matrix();
+
+    /** free — два пальца увеличивают вид, arrange — пальцы двигают слои, см. SubtitleOverlay.arrange. */
+    void hold(boolean free, boolean arrange) {
+        this.free = free;
+        this.arrange = arrange;
+        ov.arrange = arrange;
+        ov.invalidate();
+    }
+
+    @Override public boolean onInterceptTouchEvent(MotionEvent e) { return free || arrange; }
+
+    private void toLayer(MotionEvent e) {
+        MotionEvent m = MotionEvent.obtain(e);
+        back.setTranslate(-lens.mapX(curOx), -lens.mapY(curOy));
+        back.postScale(1 / unit(), 1 / unit());
+        m.transform(back);
+        ov.arrangeTouch(m);
+        m.recycle();
+    }
+
+    private boolean focusTouch(MotionEvent e) {
+        int act = e.getActionMasked();
+        if (act == MotionEvent.ACTION_DOWN) lensing = false;
+        if (act == MotionEvent.ACTION_POINTER_DOWN && e.getPointerCount() == 2 && !(arrange && ov.chosen())) {
+            lensing = true;
+            if (arrange) {
+                MotionEvent c = MotionEvent.obtain(e);
+                c.setAction(MotionEvent.ACTION_CANCEL);
+                toLayer(c);
+                c.recycle();
+            }
+            lens.start((e.getX(0) + e.getX(1)) / 2, (e.getY(0) + e.getY(1)) / 2, SubtitleOverlay.dist(e));
+            return true;
+        }
+        if (lensing) {
+            if (act == MotionEvent.ACTION_MOVE && e.getPointerCount() >= 2) lens.move((e.getX(0) + e.getX(1)) / 2, (e.getY(0) + e.getY(1)) / 2, SubtitleOverlay.dist(e), getWidth(), getHeight());
+            return true;
+        }
+        if (arrange) toLayer(e);
+        return true;
     }
 
     @Override
@@ -182,6 +256,7 @@ public class StageView extends ViewGroup {
         // положение всего кадра видео (с учётом обрезки) в масштабе ts
         final float ttx = vl - cropL * baseFullW * ts, tty = vt - cropT * baseFullH * ts;
         if (anim != null) anim.cancel();
+        if (!snap) apply(curS, curOx, curOy, curTx, curTy);   // размер слоёв мог вырасти: до анимации картинка там же
         if (snap || !isAttachedToWindow() || getWidth() == 0) {
             snap = false;
             apply(ts, tox, toy, ttx, tty);
@@ -189,7 +264,7 @@ public class StageView extends ViewGroup {
                 || Math.abs(ttx - curTx) > 0.5f || Math.abs(tty - curTy) > 0.5f) {
             final float s0 = curS, ox0 = curOx, oy0 = curOy, tx0 = curTx, ty0 = curTy;
             anim = android.animation.ValueAnimator.ofFloat(0f, 1f);
-            anim.setDuration(220);
+            anim.setDuration(MS);
             anim.setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f));
             anim.addUpdateListener(va -> {
                 float f = (float) va.getAnimatedValue();
@@ -199,10 +274,12 @@ public class StageView extends ViewGroup {
         }
         int bs = badge.getMeasuredWidth();
         badge.layout(cl + (cw - bs) / 2, ct + (ch - bs) / 2, cl + (cw + bs) / 2, ct + (ch + bs) / 2);
+        if (settled != null) post(settled);
     }
 
     @Override
     public boolean onTouchEvent(MotionEvent e) {
+        if (free || arrange) return focusTouch(e);
         // касания за пределами кадра тоже переключают воспроизведение
         if (e.getAction() == MotionEvent.ACTION_UP && ov.cb != null) ov.cb.onTap();
         return true;
@@ -223,7 +300,7 @@ public class StageView extends ViewGroup {
         private final Rect rect = new Rect();
         private final Paint framePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint guidePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final float slop, hitPad;
+        private final float slop, hitPad;   // в точках экрана, см. slop() и pad()
         // состояние жеста
         private float downX, downY, startCx, startCy;
         private boolean dragging, downOnText, pinching;
@@ -241,6 +318,11 @@ public class StageView extends ViewGroup {
             guidePaint.setColor(0xFF35D0BA);
             guidePaint.setStrokeWidth(Ui.dp(c, 1.5f));
         }
+
+        /** Слой растянут или сжат: расстояния для пальца от этого не меняются. */
+        private float slop() { return slop / Math.max(0.01f, getScaleX()); }
+
+        private float pad() { return hitPad / Math.max(0.01f, getScaleX()); }
 
         private int activeWord = -1;
         // стикеры, видимые в этот момент
@@ -280,6 +362,72 @@ public class StageView extends ViewGroup {
             return w * b.getHeight() / Math.max(1f, b.getWidth());
         }
 
+        // ---------------------------------------------------------------- «Расположение»
+        /** Слои двигают на крупном видео: рамка у выбранного, пустое место двигает его же. */
+        boolean arrange;
+        /** Выбран субтитр. */
+        boolean textSel;
+        private boolean onEmpty, textHeld;
+
+        private boolean stickerSel() { return selSticker != null && stickers.contains(selSticker); }
+
+        private boolean textShown() { return !rect.isEmpty(); }
+
+        /** Есть что двигать двумя пальцами: только выбранное, а не то, на что лёг первый палец. */
+        boolean chosen() { return stickerSel() || textSel && textShown(); }
+
+        private void take(Sticker st, boolean text, MotionEvent e) {
+            dragSticker = null;
+            textHeld = false;
+            if (st != null) hold(st, e);
+            else if (text) {
+                textHeld = true;
+                textTouch(e, true);
+            }
+        }
+
+        private void choose(Sticker st, boolean text) {
+            if (st == selSticker && text == textSel) return;
+            selSticker = st;
+            textSel = text;
+            invalidate();
+            if (cb != null) cb.onChosen(st, text);
+        }
+
+        void arrangeTouch(MotionEvent e) {
+            int act = e.getActionMasked();
+            if (act == MotionEvent.ACTION_DOWN) {
+                Sticker hit = stickerAt(e.getX(), e.getY());
+                boolean text = hit == null && onText(e);
+                sMoved = sStarted = dragging = pinching = false;
+                onEmpty = hit == null && !text;
+                take(onEmpty ? stickerSel() ? selSticker : null : hit, onEmpty ? !stickerSel() && textSel && textShown() : text, e);
+                return;
+            }
+            // второй палец всегда у выбранного, даже если первый лёг на другой слой
+            if (act == MotionEvent.ACTION_POINTER_DOWN && e.getPointerCount() == 2 && !sMoved && !dragging) {
+                if (stickerSel() && dragSticker != selSticker) take(selSticker, false, e);
+                else if (!stickerSel() && textSel && textShown() && !textHeld) take(null, true, e);
+            }
+            if (dragSticker != null) {
+                Sticker st = dragSticker;
+                boolean up = act == MotionEvent.ACTION_UP;
+                stickerTouch(e);
+                if (sStarted) choose(st, false);
+                else if (up && !sMoved) choose(onEmpty ? null : st, false);
+            } else if (textHeld) {
+                boolean was = dragging;
+                textTouch(e, false);
+                if (dragging) choose(null, true);
+                else if (act == MotionEvent.ACTION_UP && !was) choose(null, !onEmpty);
+                if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) textHeld = false;
+            }
+        }
+
+        private boolean onText(MotionEvent e) {
+            return textShown() && rect.left - pad() <= e.getX() && e.getX() <= rect.right + pad() && rect.top - pad() <= e.getY() && e.getY() <= rect.bottom + pad();
+        }
+
         private Sticker stickerAt(float x, float y) {
             for (int i = stickers.size() - 1; i >= 0; i--) {
                 Sticker st = stickers.get(i);
@@ -287,7 +435,7 @@ public class StageView extends ViewGroup {
                 float dx = x - st.cx * getWidth(), dy = y - st.cy * getHeight();
                 double a = Math.toRadians(-st.rot);
                 float lx = (float) (dx * Math.cos(a) - dy * Math.sin(a)), ly = (float) (dx * Math.sin(a) + dy * Math.cos(a));
-                float pad = hitPad / 3f;
+                float pad = pad() / 3f;
                 if (Math.abs(lx) <= w / 2 + pad && Math.abs(ly) <= hh / 2 + pad) return st;
             }
             return null;
@@ -408,28 +556,30 @@ public class StageView extends ViewGroup {
             cv.drawBitmap(bmp, bx, by, null);
             drawStickers(cv);
             rect.set(bx, by, bx + bmp.getWidth(), by + bmp.getHeight());
-            if (frame || dragging) {   // рамка видна только пока субтитр трогают
+            if (frame || dragging || arrange && textSel && !stickerSel()) {   // рамка видна только пока субтитр трогают
                 float pad = Ui.dp(getContext(), 3);
                 cv.drawRoundRect(new RectF(rect.left - pad, rect.top - pad, rect.right + pad, rect.bottom + pad), pad * 2, pad * 2, framePaint);
             }
+        }
+
+        private void hold(Sticker st, MotionEvent e) {
+            dragSticker = st;
+            sMoved = false;
+            sPinch = false;
+            sStarted = false;
+            if (st == null) return;
+            sDownX = e.getX();
+            sDownY = e.getY();
+            sStartCx = st.cx;
+            sStartCy = st.cy;
         }
 
         /** Жесты над стикером: двигать, щипок — размер и поворот. Возвращает true, если событие съедено. */
         private boolean stickerTouch(MotionEvent e) {
             int act = e.getActionMasked();
             if (act == MotionEvent.ACTION_DOWN) {
-                dragSticker = stickerAt(e.getX(), e.getY());
-                sMoved = false;
-                sPinch = false;
-                sStarted = false;
-                if (dragSticker != null) {
-                    sDownX = e.getX();
-                    sDownY = e.getY();
-                    sStartCx = dragSticker.cx;
-                    sStartCy = dragSticker.cy;
-                    return true;
-                }
-                return false;
+                hold(stickerAt(e.getX(), e.getY()), e);
+                return dragSticker != null;
             }
             if (dragSticker == null) return false;
             Sticker st = dragSticker;
@@ -455,7 +605,7 @@ public class StageView extends ViewGroup {
                         st.rot = rot;
                     } else if (!sPinch && e.getPointerCount() == 1) {
                         float dx = e.getX() - sDownX, dy = e.getY() - sDownY;
-                        if (sMoved || Math.hypot(dx, dy) > slop) {
+                        if (sMoved || Math.hypot(dx, dy) > slop()) {
                             sMoved = true;
                             if (!sStarted) { sStarted = true; if (cb != null) cb.onStickerStart(st); }
                             float cx = sStartCx + dx / Math.max(1, getWidth()), cy = sStartCy + dy / Math.max(1, getHeight());
@@ -484,7 +634,7 @@ public class StageView extends ViewGroup {
                     dragSticker = null;
                     if (cb != null) {
                         if (sMoved) cb.onStickerDragEnd(st);
-                        else cb.onStickerTap(st);
+                        else if (!arrange) cb.onStickerTap(st);
                     }
                     return true;
                 case MotionEvent.ACTION_CANCEL:
@@ -503,7 +653,7 @@ public class StageView extends ViewGroup {
             startCy = getHeight() * style.posPct / 100f;
         }
 
-        private static float dist(MotionEvent e) {
+        static float dist(MotionEvent e) {
             return (float) Math.hypot(e.getX(1) - e.getX(0), e.getY(1) - e.getY(0));
         }
 
@@ -536,14 +686,44 @@ public class StageView extends ViewGroup {
 
         @Override
         public boolean onTouchEvent(MotionEvent e) {
-            if (stickerTouch(e)) return true;
-            switch (e.getActionMasked()) {
+            if (compareTouch(e) || stickerTouch(e)) return true;
+            return textTouch(e, false);
+        }
+
+        // ---------------------------------------------------------------- сравнение: держат палец на видео
+        private boolean comparing;
+        private float hx, hy;
+        private final Runnable compare = () -> {
+            if (sMoved || dragging || cb == null || !cb.onCompare(true)) return;
+            comparing = true;
+            dragSticker = null;
+        };
+
+        private boolean compareTouch(MotionEvent e) {
+            int act = e.getActionMasked();
+            if (act == MotionEvent.ACTION_DOWN) {
+                hx = e.getX();
+                hy = e.getY();
+                removeCallbacks(compare);
+                postDelayed(compare, 350);
+            } else if (act == MotionEvent.ACTION_POINTER_DOWN || act == MotionEvent.ACTION_MOVE && Math.hypot(e.getX() - hx, e.getY() - hy) > slop()) removeCallbacks(compare);
+            else if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) removeCallbacks(compare);
+            if (!comparing) return false;
+            if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
+                comparing = false;
+                if (cb != null) cb.onCompare(false);
+            }
+            return true;
+        }
+
+        /** Жесты над субтитром. start — начать их с этого места, хотя палец лёг раньше. */
+        private boolean textTouch(MotionEvent e, boolean start) {
+            switch (start ? MotionEvent.ACTION_DOWN : e.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
                     dragging = false;
                     pinching = false;
                     styleStarted = false;
-                    downOnText = !rect.isEmpty() && rect.left - hitPad <= e.getX() && e.getX() <= rect.right + hitPad
-                            && rect.top - hitPad <= e.getY() && e.getY() <= rect.bottom + hitPad;
+                    downOnText = start || onText(e);
                     beginDrag(e.getX(), e.getY());
                     return true;
                 case MotionEvent.ACTION_POINTER_DOWN:
@@ -585,7 +765,7 @@ public class StageView extends ViewGroup {
                         invalidate();
                         if (cb != null) cb.onTransforming();
                     } else if (!pinching && downOnText && e.getPointerCount() == 1
-                            && (dragging || Math.hypot(e.getX() - downX, e.getY() - downY) > slop)) {
+                            && (dragging || Math.hypot(e.getX() - downX, e.getY() - downY) > slop())) {
                         dragging = true;
                         StyleSettings n = style.copy();
                         applyCenter(n, startCx + (e.getX() - downX), startCy + (e.getY() - downY));
@@ -612,6 +792,7 @@ public class StageView extends ViewGroup {
                         invalidate();
                         if (cb != null) cb.onDragEnd();
                     } else if (cb != null) {
+                        if (arrange) return true;
                         if (downOnText) cb.onSubtitleTap();
                         else cb.onTap();
                     }

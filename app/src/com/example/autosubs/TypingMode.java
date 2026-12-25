@@ -38,6 +38,22 @@ final class TypingMode {
     /** Корень экрана: помнит высоту, которую система дала в этот раз, — клавиатура её уже вычла. */
     static final class Screen extends LinearLayout {
         int room;
+        private View window;
+        private Runnable miss;
+        private boolean missed;
+
+        /** Пока открыто маленькое окно, касание мимо него закрывает его и больше ничего не делает. */
+        void outside(View window, Runnable miss) {
+            this.window = window;
+            this.miss = miss;
+        }
+
+        @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) {
+            if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) missed = window != null && e.getY() < window.getTop();
+            if (!missed) return super.dispatchTouchEvent(e);
+            if (e.getActionMasked() == android.view.MotionEvent.ACTION_UP && miss != null) miss.run();
+            return true;
+        }
 
         Screen(android.content.Context c) { super(c); }
 
@@ -83,8 +99,8 @@ final class TypingMode {
     }
 
     private void show() {
-        for (View v : aside) v.setVisibility(on ? View.GONE : View.VISIBLE);
-        if (tabs != null) tabs.setVisibility(on ? View.GONE : View.VISIBLE);
+        e.aside.hide(Aside.TYPING, on, aside);
+        e.aside.hide(Aside.TYPING, on, tabs);
         if (bar != null) bar.setVisibility(on ? View.VISIBLE : View.GONE);
         if (scroll != null) scroll.requestLayout();
     }

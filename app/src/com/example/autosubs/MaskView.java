@@ -25,22 +25,22 @@ final class MaskView extends View {
     Host host;
     private final MaskEdit edit = new MaskEdit();
     private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG), dark = new Paint(Paint.ANTI_ALIAS_FLAG), dot = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final float slop, dp;
+    private final float slop0, dp0;
+    /** dp и порог движения в точках слоя: он растянут вместе с видео. */
+    private float slop, dp;
     private final float[] a = new float[2];
     private float downX, downY;
     private boolean moved, pinch, live;
 
     MaskView(Context c) {
         super(c);
-        dp = c.getResources().getDisplayMetrics().density;
-        slop = ViewConfiguration.get(c).getScaledTouchSlop();
+        dp0 = c.getResources().getDisplayMetrics().density;
+        slop0 = ViewConfiguration.get(c).getScaledTouchSlop();
         dark.setStyle(Paint.Style.STROKE);
-        dark.setStrokeWidth(3.5f * dp);
         dark.setColor(0x99000000);
         line.setStyle(Paint.Style.STROKE);
-        line.setStrokeWidth(1.8f * dp);
         dot.setColor(0xFFFFFFFF);
-        setContentDescription("Маска. Двигайте пальцем, двумя пальцами меняются размер и поворот. Точные значения — на панели внизу.");
+        setContentDescription("Маска. Двигайте пальцем, двумя пальцами меняются размер и поворот. Точные значения — внизу.");
         setVisibility(GONE);
     }
 
@@ -52,7 +52,17 @@ final class MaskView extends View {
         invalidate();
     }
 
+    private void scale() {
+        float k = Math.max(0.01f, ((View) getParent()).getScaleX());
+        dp = dp0 / k;
+        slop = slop0 / k;
+        edit.least = 40 * dp;
+        dark.setStrokeWidth(3.5f * dp);
+        line.setStrokeWidth(1.8f * dp);
+    }
+
     @Override protected void onDraw(Canvas cv) {
+        scale();
         Mask m = host == null ? null : host.mask();
         if (m == null || !m.on() || !host.place(edit, getWidth(), getHeight())) return;
         line.setColor(Ui.ACCENT);
@@ -86,6 +96,14 @@ final class MaskView extends View {
         cv.drawCircle(cx, cy, 4 * dp, dot);
         if (m.kind != Mask.LINEAR) for (int k = MaskEdit.WIDTH; k <= MaskEdit.HEIGHT; k++) {
             edit.handle(m, k, a);
+            float half = k == MaskEdit.WIDTH ? edit.halfW(m) : edit.halfH(m);
+            if (half < edit.least) {   // ручка снаружи: видно, к какому краю она относится
+                float hx = a[0], hy = a[1];
+                edit.toScreen(m, k == MaskEdit.WIDTH ? half : 0, k == MaskEdit.HEIGHT ? half : 0, a);
+                cv.drawLine(a[0], a[1], hx, hy, line);
+                a[0] = hx;
+                a[1] = hy;
+            }
             dot.setColor(0xFFFFFFFF);
             cv.drawCircle(a[0], a[1], 8 * dp, dot);
             dot.setColor(Ui.ACCENT);
@@ -108,6 +126,7 @@ final class MaskView extends View {
         Mask m = host == null ? null : host.mask();
         int act = e.getActionMasked();
         if (act == MotionEvent.ACTION_DOWN) {
+            scale();
             moved = pinch = false;
             live = m != null && m.on() && host.place(edit, getWidth(), getHeight());
             downX = e.getX();

@@ -21,7 +21,8 @@ final class ZoomView extends View {
 
     private Host host;
     private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG), text = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final float dp, slop;
+    private final float dp0, slop0;
+    private float dp, slop;
     private float[] pic;
     private ZoomWindow from;
     private float x0, y0, dist;
@@ -29,11 +30,10 @@ final class ZoomView extends View {
 
     ZoomView(Context c) {
         super(c);
-        dp = c.getResources().getDisplayMetrics().density;
-        slop = ViewConfiguration.get(c).getScaledTouchSlop();
-        text.setTextSize(Kit.SMALL * dp);
+        dp0 = c.getResources().getDisplayMetrics().density;
+        slop0 = ViewConfiguration.get(c).getScaledTouchSlop();
         text.setFakeBoldText(true);
-        setContentDescription("Приближение. Щипком приближайте, пальцем двигайте картинку. Приближение задаёт и ползунок на панели внизу.");
+        setContentDescription("Приближение. Щипком приближайте, пальцем двигайте картинку. Приближение задаёт и ползунок внизу.");
         setVisibility(GONE);
     }
 
@@ -47,7 +47,15 @@ final class ZoomView extends View {
 
     static String label(double zoom) { return String.format(java.util.Locale.ROOT, "%.2f×", zoom).replace('.', ','); }
 
+    private void scale() {
+        float k = Math.max(0.01f, ((View) getParent()).getScaleX());
+        dp = dp0 / k;
+        slop = slop0 / k;
+    }
+
     @Override protected void onDraw(Canvas cv) {
+        scale();
+        text.setTextSize(Kit.SMALL * dp);
         float[] p = host == null ? null : host.picture(getWidth(), getHeight());
         if (p == null) return;
         line.setStyle(Paint.Style.STROKE);
@@ -85,6 +93,7 @@ final class ZoomView extends View {
     @Override public boolean onTouchEvent(MotionEvent e) {
         int act = e.getActionMasked();
         if (act == MotionEvent.ACTION_DOWN) {
+            scale();
             pic = host == null ? null : host.picture(getWidth(), getHeight());
             live = pic != null;
             moved = false;

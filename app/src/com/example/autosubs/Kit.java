@@ -467,8 +467,10 @@ final class Kit {
     static void size(TextView t, float px) { if (Math.abs(t.getTextSize() - px) > 0.5f) t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, px); }
 
     /** Видео: чёрный кадр со скруглёнными углами. */
-    static void video(View v) {
-        v.setBackground(Ui.round(v.getContext(), 0xFF000000, WINDOW));
+    static void video(View v) { video(v, WINDOW); }
+
+    static void video(View v, float radius) {
+        v.setBackground(Ui.round(v.getContext(), 0xFF000000, radius));
         v.setClipToOutline(true);
     }
 
@@ -491,6 +493,15 @@ final class Kit {
         t.setBackground(Ui.round(c, 0x99000000, 12));
         t.setPadding(Ui.dp(c, 10), Ui.dp(c, 5), Ui.dp(c, 10), Ui.dp(c, 5));
         return t;
+    }
+
+    /** Круглая кнопка на видео: область касания 48. */
+    static ImageView onVideo(Context c, int res, String label, View.OnClickListener l) {
+        ImageView v = icon(c, res, 0xFFFFFFFF, label, l);
+        int in = Ui.dp(c, 5), p = v.getPaddingLeft();
+        v.setBackground(new InsetDrawable(Ui.round(c, 0x99000000, TOUCH / 2f), in));
+        v.setPadding(p, p, p, p);
+        return v;
     }
 
     /** Чёрточка-ручка: за неё тянут. */
@@ -546,6 +557,17 @@ final class Kit {
         v.setBackground(g);
         v.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(c, 40), Ui.dp(c, 40)));
         return v;
+    }
+
+    /** Цвет, который можно выбрать: кружок 36 в области касания 48. */
+    static View colour(Context c, int color, boolean on, View.OnClickListener l) {
+        View v = new View(c);
+        GradientDrawable g = Ui.round(c, 0xFF000000 | color, 24);
+        g.setStroke(Ui.dp(c, on ? 3 : 1), on ? Ui.ACCENT : 0x66FFFFFF);
+        v.setBackground(new InsetDrawable(g, Ui.dp(c, 6)));
+        v.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(c, TOUCH), Ui.dp(c, TOUCH)));
+        v.setOnClickListener(l);
+        return states(v);
     }
 
     /** Кружок цвета. */

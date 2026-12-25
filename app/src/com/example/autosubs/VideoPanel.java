@@ -1,12 +1,9 @@
 package com.example.autosubs;
 
-import android.app.Dialog;
 import android.graphics.Bitmap;
 import android.net.Uri;
-import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
-import android.widget.TextView;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -17,12 +14,28 @@ import java.util.concurrent.CancellationException;
 import static com.example.autosubs.Actions.Act;
 
 /** Вкладка «Видео»: действия с частью под линией — видео или фото. */
-final class VideoPanel implements ActionBar.Host {
-    private final EditorActivity e;
-    /** Раскрытые разделы под панелью. */
-    private boolean volumeOpen, photoOpen = true;
+final class VideoPanel extends SectionPanel {
+    VideoPanel(EditorActivity e) { super(e, "video"); }
 
-    VideoPanel(EditorActivity e) { this.e = e; }
+    @Override boolean can(Act a) {
+        Clip c = e.clipAt(e.posUs);
+        return c != null && (a == Act.VOLUME ? c.hasAudio && !c.photo : a == Act.PHOTO && c.photo);
+    }
+
+    /** Скорость, стабилизация, слежение и коррекция — отдельные страницы. */
+    @Override public void adjust(Act a) {
+        if (a == Act.ADJUST) {
+            e.lookPanel.adjust(Act.ADJUST, name);
+            return;
+        }
+        String page = a == Act.SPEED ? "speed" : a == Act.STEADY ? "steady" : a == Act.FACES ? "faces" : null;
+        if (page == null) {
+            super.adjust(a);
+            return;
+        }
+        e.forceTop = true;
+        e.showPanel(page);
+    }
 
     View build() {
         LinearLayout col = new LinearLayout(e);
@@ -34,17 +47,21 @@ final class VideoPanel implements ActionBar.Host {
             return col;
         }
         final Clip c = Project.clips.get(idx);
+        if (section() == Act.PHOTO) {
+            photo(col, c);
+            return col;
+        }
+        if (section() == Act.VOLUME) {
+            col.addView(e.projectSlider("Громкость части " + (idx + 1), 0, 100, "%", () -> c.volPct, v -> {
+                c.volPct = v;
+                e.player.refreshVolume();
+            }));
+            return col;
+        }
         String info = (c.photo ? "Фото, часть " : "Часть ") + (idx + 1) + " из " + Project.clips.size() + " · " + (c.photo ? Ui.fmtHund(c.durationUs) : Ui.fmtClock(c.durationUs))
                 + " · " + c.effW() + "×" + c.effH() + (c.hasCrop() ? " (кадр обрезан)" : "") + (c.hasAudio && !c.photo ? "" : " · без звука");
         col.addView(Ui.text(e, info, Kit.SMALL, Ui.TEXT2, false));
         col.addView(ActionBar.build(e, c.photo ? Actions.Kind.PHOTO : Actions.Kind.VIDEO, this), Ui.lp(e, -1, -2, 0, 8, 0, 0));
-        if (c.photo && photoOpen) photo(col, c);
-        if (!c.photo && c.hasAudio && volumeOpen) {
-            col.addView(e.projectSlider("Громкость части " + (idx + 1), 0, 100, "%", () -> c.volPct, v -> {
-                c.volPct = v;
-                e.player.refreshVolume();
-            }), Ui.lp(e, -1, -2, 0, 8, 0, 0));
-        }
         col.addView(Kit.secondary(e, R.drawable.ic_add, "Добавить видео или фото", v -> e.pickVideo()), Ui.lp(e, -1, -2, 0, 10, 0, 0));
         e.hint("hintSplit", "Края части на таймлайне тянутся пальцем: так она обрезается");
         return col;
@@ -76,8 +93,6 @@ final class VideoPanel implements ActionBar.Host {
         Clip c = e.clipAt(e.posUs);
         if (c == null) return false;
         switch (a) {
-            case VOLUME: return volumeOpen;
-            case PHOTO: return photoOpen;
             case SPEED: return c.curve != null;
             case FRAME: return c.hasCrop();
             case FILTERS: return c.filter != 0;
@@ -97,16 +112,10 @@ final class VideoPanel implements ActionBar.Host {
         final Clip c = Project.clips.get(idx);
         switch (a) {
             case SPLIT: splitClip(); break;
-            case SPEED: e.forceTop = true; e.showPanel("speed"); break;
-            case VOLUME: volumeOpen = !volumeOpen; e.showPanel("video"); break;
-            case PHOTO: photoOpen = !photoOpen; e.showPanel("video"); break;
             case FRAME: showCrop(); break;
-            case FILTERS: e.lookPanel.open(false); break;
-            case ADJUST: e.lookPanel.open(true); break;
+            case FILTERS: e.switchTo("filters"); break;
             case MASK: e.maskPanel.open(null); break;
-            case STEADY: e.forceTop = true; e.showPanel("steady"); break;
-            case ZOOM: e.zoomPanel.open(); break;
-            case FACES: e.forceTop = true; e.showPanel("faces"); break;
+            case ZOOM: e.zoomPanel.start(); break;
             case COPY: duplicateClip(); break;
             case DELETE: deleteClipAtPos(); break;
             case PAUSES: e.speech.pauses(); break;
@@ -142,24 +151,26 @@ final class VideoPanel implements ActionBar.Host {
             }), Ui.lp(e, -1, -2, 0, 8, 0, 0));
     }
 
+    /** Переход и его длительность: видно сразу, окно остаётся открытым. */
     private void showTransitions(final Clip cl, final int idx) {
-        int[] ti = new int[Trans.NAMES.length];
-        java.util.Arrays.fill(ti, R.drawable.ic_video);
-        Ui.sheet(e, idx == 0 ? "Появление" : "Переход перед частью", ti, Trans.NAMES, null, null, cl.trans, k -> {
-            setTransition(k);
-            if (k > 0) {
-                int[] li = new int[Trans.LENGTHS.length];
-                java.util.Arrays.fill(li, R.drawable.ic_speed);
-                int cur = -1;
-                for (int q = 0; q < Trans.LENGTHS.length; q++) if (cl.transUs == Trans.LENGTHS[q]) cur = q;
-                Ui.sheet(e, "Длительность", li, Trans.LENGTH_NAMES, null, null, cur, q -> {
-                    Project.push();
-                    cl.transUs = Trans.LENGTHS[q];
-                    e.updateUndoUi();
-                    e.updateStageTrans();
-                    e.showPanel("video");
-                });
-            }
+        e.small.show(idx == 0 ? "Появление" : "Переход перед частью", col -> {
+            Kit.choice(col, null, Trans.NAMES, null, cl.trans, null, k -> {
+                if (k == cl.trans) return;
+                setTransition(k);
+                e.small.refresh();
+            });
+            if (cl.trans == 0) return;
+            int cur = -1;
+            for (int q = 0; q < Trans.LENGTHS.length; q++) if (cl.transUs == Trans.LENGTHS[q]) cur = q;
+            final int now = cur;
+            Kit.choice(col, "Длительность", Trans.LENGTH_NAMES, null, now, null, q -> {
+                if (q == now) return;
+                Project.push();
+                cl.transUs = Trans.LENGTHS[q];
+                e.updateUndoUi();
+                e.updateStageTrans();
+                e.small.refresh();
+            });
         });
     }
 
@@ -302,75 +313,15 @@ final class VideoPanel implements ActionBar.Host {
     private void showCrop() {
         final Clip c = e.clipAt(e.posUs);
         if (c == null) return;
-        e.player.pause();
-        e.updatePlayUi();
-        final long srcTime = FreezeFrame.sourceUs(c, e.posUs - e.offsetOf(c));
-        final Dialog dlg = Ui.fullDialog(e);
-        Ui.hookReopen(dlg);
-        LinearLayout root = new LinearLayout(e);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Ui.BG);
-        LinearLayout top = new LinearLayout(e);
-        top.setGravity(Gravity.CENTER_VERTICAL);
-        top.setPadding(Ui.dp(e, 4), Ui.dp(e, 4), Ui.dp(e, 14), Ui.dp(e, 4));
-        top.addView(Kit.icon(e, R.drawable.ic_close, Ui.TEXT, "Закрыть", v -> dlg.dismiss()));
-        top.addView(Ui.text(e, "Кадр", Kit.TITLE, Ui.TEXT, true), new LinearLayout.LayoutParams(0, -2, 1));
-        root.addView(top, new LinearLayout.LayoutParams(-1, Ui.dp(e, 56)));
-        final CropView cv = new CropView(e);
-        cv.setFrameAspect(c.dispW() / (float) c.dispH());
-        cv.setCrop(c.cropL, c.cropT, c.cropR, c.cropB);
-        if (c.thumb != null) cv.setFrame(c.thumb);
-        root.addView(cv, new LinearLayout.LayoutParams(-1, 0, 1));
-        e.pool.submit(() -> {   // кадр побольше для точной обрезки
-            Bitmap got = null;
-            if (c.photo) try { got = PhotoStore.decode(PhotoStore.file(c.uri), 1280, new int[2]); } catch (Exception ignored) { }
-            else got = FrameGrab.one(e, c.uri, srcTime, 1280);
-            final Bitmap bm = got;
-            if (bm != null) e.ui.post(() -> cv.setFrame(bm));
+        final long src = FreezeFrame.sourceUs(c, e.posUs - e.offsetOf(c));
+        boolean same = false;
+        for (Clip o : Project.clips) if (o != c && o.uri.equals(c.uri)) same = true;
+        final CropTool[] t = {null};
+        t[0] = new CropTool(e, new float[]{c.cropL, c.cropT, c.cropR, c.cropB}, c.dispW() / (float) c.dispH(), c.thumb,
+                () -> c.photo ? PhotoStore.decode(PhotoStore.file(c.uri), 1280, new int[2]) : FrameGrab.one(e, c.uri, src, 1280),
+                same ? c.photo ? "Для всех частей этого фото" : "Для всех частей этого видео" : null, (l, u, r, b) -> {
+            for (Clip o : Project.clips) if (o == c || t[0].all && o.uri.equals(c.uri)) o.setCrop(l, u, r, b);
         });
-        LinearLayout bottom = new LinearLayout(e);
-        bottom.setOrientation(LinearLayout.VERTICAL);
-        bottom.setPadding(Ui.dp(e, 14), Ui.dp(e, 10), Ui.dp(e, 14), Ui.dp(e, 14));
-        bottom.addView(Ui.text(e, "Тяните углы и стороны рамки, двигайте её целиком. Пропорции можно зафиксировать:", Kit.SMALL, Ui.TEXT2, false));
-        LinearLayout pr = new LinearLayout(e);
-        String[] names = {"Свободно", "Как есть", "9:16", "1:1", "4:5", "16:9", "Сброс"};
-        final float[] vals = {0f, c.dispW() / (float) c.dispH(), 9f / 16f, 1f, 4f / 5f, 16f / 9f, -1f};
-        for (int i = 0; i < names.length; i++) {
-            final int k = i;
-            pr.addView(Kit.chip(e, names[i], false, v -> {
-                if (vals[k] < 0) cv.reset();
-                else if (vals[k] == 0f) cv.setLock(0f);
-                else cv.setLock(vals[k]);
-            }), Ui.lp(e, -2, -2, 0, 0, 6, 0));
-        }
-        bottom.addView(Ui.hscroll(e, pr), Ui.lp(e, -1, -2, 0, 8, 0, 0));
-        int same = 0;
-        for (Clip o : Project.clips) if (o != c && o.uri.equals(c.uri)) same++;
-        final boolean[] all = {same > 0};
-        final LinearLayout slot = new LinearLayout(e);
-        final Runnable[] draw = {null};
-        draw[0] = () -> {
-            slot.removeAllViews();
-            slot.addView(Kit.chip(e, c.photo ? "Для всех частей этого фото" : "Для всех частей этого видео", all[0], v -> {
-                all[0] = !all[0];
-                draw[0].run();
-            }));
-        };
-        draw[0].run();
-        if (same > 0) bottom.addView(slot, Ui.lp(e, -2, -2, 0, 8, 0, 0));
-        TextView ok = Kit.primary(e, "Готово", v -> {
-            float[] q = cv.getCrop();
-            Project.push();
-            for (Clip o : Project.clips) {
-                if (o == c || (all[0] && o.uri.equals(c.uri))) o.setCrop(q[0], q[1], q[2], q[3]);
-            }
-            dlg.dismiss();
-            e.onClipsChanged();
-        });
-        bottom.addView(ok, Ui.lp(e, -1, -2, 0, 12, 0, 0));
-        root.addView(bottom, new LinearLayout.LayoutParams(-1, -2));
-        dlg.setContentView(root);
-        dlg.show();
+        e.focus.start(t[0]);
     }
-
 }

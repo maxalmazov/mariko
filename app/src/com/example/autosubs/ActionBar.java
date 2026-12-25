@@ -12,6 +12,8 @@ final class ActionBar {
 
     interface Host {
         void run(Act a);
+        /** Открывает действие в режиме настройки. */
+        void adjust(Act a);
         /** Подпись с нынешним значением («Скорость 2×»). */
         default String label(Act a) { return a.label; }
         default boolean enabled(Act a) { return true; }
@@ -21,9 +23,11 @@ final class ActionBar {
 
     static View build(EditorActivity e, Actions.Kind kind, Host h) {
         return rows(e, Actions.bar(kind), h, a -> {
-            if (a == Act.MORE) more(e, kind, h); else h.run(a);
+            if (a == Act.MORE) more(e, kind, h); else go(kind, h, a);
         });
     }
+
+    private static void go(Actions.Kind kind, Host h, Act a) { if (Actions.mode(kind, a) == Actions.Mode.ADJUST) h.adjust(a); else h.run(a); }
 
     private interface Pick { void on(Act a); }
 
@@ -50,7 +54,7 @@ final class ActionBar {
                 list.addView(Kit.section(e, g.title));
                 list.addView(rows(e, g.acts, h, a -> {
                     close.run();
-                    h.run(a);
+                    go(kind, h, a);
                 }), Ui.lp(e, -1, -2, 0, 4, 0, 6));
             }
         });

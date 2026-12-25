@@ -24,8 +24,13 @@ public class CropView extends View {
     private float lastX, lastY;
     private static final float MIN = 0.08f;
 
-    public CropView(Context c) {
+    private final ViewZoom lens;
+    private boolean pinch;
+
+    CropView(Context c, ViewZoom lens) {
         super(c);
+        this.lens = lens;
+        setContentDescription("Область кадра. Тяните углы и стороны рамки, двигайте её целиком, двумя пальцами приближайте.");
         dp = c.getResources().getDisplayMetrics().density;
     }
 
@@ -85,7 +90,7 @@ public class CropView extends View {
             h = H;
             w = H * frameAspect;
         }
-        img.set((getWidth() - w) / 2f, (getHeight() - h) / 2f, (getWidth() + w) / 2f, (getHeight() + h) / 2f);
+        img.set(lens.mapX((getWidth() - w) / 2f), lens.mapY((getHeight() - h) / 2f), lens.mapX((getWidth() + w) / 2f), lens.mapY((getHeight() + h) / 2f));
     }
 
     private RectF box() {
@@ -132,16 +137,30 @@ public class CropView extends View {
         cv.drawRoundRect(bx.right - th, my - a, bx.right + th, my + a, th, th, p);
     }
 
+    private static float dist(MotionEvent e) { return (float) Math.hypot(e.getX(0) - e.getX(1), e.getY(0) - e.getY(1)); }
+
     @Override
     public boolean onTouchEvent(MotionEvent e) {
         float x = e.getX(), y = e.getY();
         switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_POINTER_DOWN:
+                if (e.getPointerCount() == 2) {
+                    pinch = true;
+                    lens.start((e.getX(0) + e.getX(1)) / 2, (e.getY(0) + e.getY(1)) / 2, dist(e));
+                }
+                return true;
+            case MotionEvent.ACTION_POINTER_UP:
+                return true;
             case MotionEvent.ACTION_DOWN: {
                 getParent().requestDisallowInterceptTouchEvent(true);
+                pinch = false;
+                layoutImg();
                 RectF bx = box();
                 float near = 28 * dp;
-                boolean nl = Math.abs(x - bx.left) < near, nr = Math.abs(x - bx.right) < near;
-                boolean nt = Math.abs(y - bx.top) < near, nb = Math.abs(y - bx.bottom) < near;
+                // у маленькой рамки зоны касания лежат снаружи: середина всегда двигает её целиком
+                float inW = Math.min(near, bx.width() / 4), inH = Math.min(near, bx.height() / 4);
+                boolean nl = x > bx.left - near && x < bx.left + inW, nr = x < bx.right + near && x > bx.right - inW;
+                boolean nt = y > bx.top - near && y < bx.top + inH, nb = y < bx.bottom + near && y > bx.bottom - inH;
                 boolean inX = x > bx.left - near && x < bx.right + near, inY = y > bx.top - near && y < bx.bottom + near;
                 mode = 0;
                 if ((nl || nr) && (nt || nb)) {
@@ -164,6 +183,10 @@ public class CropView extends View {
                 return true;
             }
             case MotionEvent.ACTION_MOVE: {
+                if (pinch) {
+                    if (e.getPointerCount() >= 2) lens.move((e.getX(0) + e.getX(1)) / 2, (e.getY(0) + e.getY(1)) / 2, dist(e), getWidth(), getHeight());
+                    return true;
+                }
                 if (mode == 0) return true;
                 float dx = (x - lastX) / img.width(), dy = (y - lastY) / img.height();
                 lastX = x;
