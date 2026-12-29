@@ -1,0 +1,5 @@
+ok    the empty screen invites to pick a video
+ok    the tour goes to its end
+ok    all sections of the settings open
+ok    the guide tells about stabilization
+DONE t01_start: 4 ok, 0 bad

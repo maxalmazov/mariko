@@ -1,0 +1,44 @@
+ok    the keyboard is open
+ok    ordinary, a new subtitle: the whole field is above the keyboard: 839–971, visible 132 of 132, the keyboard from 1458
+ok    ordinary: TimelineView steps aside
+ok    ordinary: ControlsBar steps aside
+ok    ordinary: ToolTabs steps aside
+ok    ordinary: the preview stays, 151 dp
+ok    ordinary: there is «Готово»
+ok    adding is one step
+ok    typing replaces the sample: one
+ok    the cursor stays at the end while typing
+ok    the field has grown: 2 lines
+ok    ordinary, several lines: the whole field is above the keyboard: 839–1001, visible 162 of 162, the keyboard from 1458
+ok    typing is one step more: 2
+ok    the keyboard is closed
+ok    the lanes are back, the line is where it was
+ok    the panel and the selected subtitle are still there
+ok    the keyboard is open
+ok    ordinary, a tap on the field: the whole field is above the keyboard: 805–967, visible 162 of 162, the keyboard from 1458
+ok    the keyboard is closed
+ok    Back closes the keyboard only
+ok    and then the panel
+ok    the list of layers, nothing is selected
+ok    the keyboard is open
+ok    ordinary, a title: the whole field is above the keyboard: 1021–1153, visible 132 of 132, the keyboard from 1458
+ok    a rebuilt panel keeps the cursor: 3
+ok    without a step
+ok    ordinary, a rebuilt panel: the whole field is above the keyboard: 1021–1153, visible 132 of 132, the keyboard from 1458
+ok    the keyboard is closed
+ok    the keyboard is open
+ok    all the text: the whole field is above the keyboard: 345–1238, visible 893 of 893, the keyboard from 1458
+ok    all the text: «Сохранить» is above the keyboard
+ok    the keyboard is open
+ok    the name of a style: the whole field is above the keyboard: 668–800, visible 132 of 132, the keyboard from 1458
+ok    the name of a style: «Сохранить» is above the keyboard
+ok    the keyboard is open
+ok    the code of a colour: the whole field is above the keyboard: 702–834, visible 132 of 132, the keyboard from 1458
+ok    the code of a colour: «Применить» is above the keyboard
+ok    the keyboard is open
+ok    the name of a project: the whole field is above the keyboard: 668–800, visible 132 of 132, the keyboard from 1458
+ok    the name of a project: «Сохранить» is above the keyboard
+ok    the keyboard is open
+ok    the address in the settings: the whole field is above the keyboard: 671–803, visible 132 of 132, the keyboard from 2214
+ok    the address in the settings: «Сохранить» is above the keyboard
+DONE t22_keyboard: 43 ok, 0 bad

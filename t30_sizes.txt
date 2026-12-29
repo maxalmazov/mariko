@@ -1,0 +1,505 @@
+ok    360x640, font 1.0, gestural, empty: nothing is cut, broken or too small
+ok    360x640, font 1.0, gestural, empty: rows of tiles are full
+ok    360x640, font 1.0, gestural, window: nothing is cut, broken or too small
+ok    360x640, font 1.0, gestural, window: rows of tiles are full
+ok    360x640, font 1.0, gestural, window: the video is 183 dp high
+ok    360x640, font 1.0, gestural, title: nothing is cut, broken or too small
+ok    360x640, font 1.0, gestural, title: rows of tiles are full
+ok    360x640, font 1.0, gestural, title: the video is 183 dp high
+ok    360x640, font 1.0, gestural, sticker: nothing is cut, broken or too small
+ok    360x640, font 1.0, gestural, sticker: rows of tiles are full
+ok    360x640, font 1.0, gestural, sticker: the video is 183 dp high
+ok    360x640, font 1.0, gestural, library: nothing is cut, broken or too small
+ok    360x640, font 1.0, gestural, library: rows of tiles are full
+ok    360x640, font 1.0, gestural, library: the video is 183 dp high
+ok    360x640, font 1.0, gestural, layers: nothing is cut, broken or too small
+ok    360x640, font 1.0, gestural, layers: rows of tiles are full
+ok    360x640, font 1.0, gestural, layers: the video is 211 dp high
+ok    360x640, font 1.0, gestural, video: nothing is cut, broken or too small
+ok    360x640, font 1.0, gestural, video: rows of tiles are full
+ok    360x640, font 1.0, gestural, video: the video is 211 dp high
+ok    360x640, font 1.0, gestural, captions: nothing is cut, broken or too small
+ok    360x640, font 1.0, gestural, captions: rows of tiles are full
+ok    360x640, font 1.0, gestural, captions: the video is 177 dp high
+ok    360x640, font 1.0, gestural, style: nothing is cut, broken or too small
+ok    360x640, font 1.0, gestural, style: rows of tiles are full
+ok    360x640, font 1.0, gestural, style: the video is 179 dp high
+ok    360x640, font 1.0, gestural, sound: nothing is cut, broken or too small
+ok    360x640, font 1.0, gestural, sound: rows of tiles are full
+ok    360x640, font 1.0, gestural, sound: the video is 211 dp high
+ok    360x640, font 1.0, gestural, filters: nothing is cut, broken or too small
+ok    360x640, font 1.0, gestural, filters: rows of tiles are full
+ok    360x640, font 1.0, gestural, filters: the video is 211 dp high
+ok    360x640, font 1.0, gestural, speed: nothing is cut, broken or too small
+ok    360x640, font 1.0, gestural, speed: rows of tiles are full
+ok    360x640, font 1.0, gestural, speed: the video is 213 dp high
+ok    360x640, font 1.0, gestural, MASK: nothing is cut, broken or too small
+ok    360x640, font 1.0, gestural, MASK: rows of tiles are full
+ok    360x640, font 1.0, gestural, MASK: the picture has 64 % of the height
+ok    the check mark leads back to the editor
+ok    360x640, font 1.0, gestural, ZOOM: nothing is cut, broken or too small
+ok    360x640, font 1.0, gestural, ZOOM: rows of tiles are full
+ok    360x640, font 1.0, gestural, ZOOM: the picture has 61 % of the height
+ok    the check mark leads back to the editor
+ok    360x640, font 1.0, gestural, FRAME: nothing is cut, broken or too small
+ok    360x640, font 1.0, gestural, FRAME: rows of tiles are full
+ok    360x640, font 1.0, gestural, FRAME: the picture has 73 % of the height
+ok    the check mark leads back to the editor
+ok    360x640, font 1.0, gestural, arranging: nothing is cut, broken or too small
+ok    360x640, font 1.0, gestural, arranging: rows of tiles are full
+ok    the check mark leads back to the editor
+ok    360x640, font 1.0, gestural: the folding chosen by the user is the same
+ok    360x640, font 1.0, gestural, other actions: nothing is cut, broken or too small
+ok    360x640, font 1.0, gestural, other actions: rows of tiles are full
+ok    360x640, font 1.0, gestural, view of the timeline: nothing is cut, broken or too small
+ok    360x640, font 1.0, gestural, view of the timeline: rows of tiles are full
+ok    360x640, font 1.0, gestural, exportVideo: nothing is cut, broken or too small
+ok    360x640, font 1.0, gestural, exportVideo: rows of tiles are full
+ok    360x640, font 1.0, gestural, showProjects: nothing is cut, broken or too small
+ok    360x640, font 1.0, gestural, showProjects: rows of tiles are full
+ok    360x640, font 1.0, gestural, transcript: nothing is cut, broken or too small
+ok    360x640, font 1.0, gestural, transcript: rows of tiles are full
+ok    360x640, font 1.0, gestural, main: nothing is cut, broken or too small
+ok    360x640, font 1.0, gestural, main: rows of tiles are full
+ok    360x640, font 1.0, threebutton, empty: nothing is cut, broken or too small
+ok    360x640, font 1.0, threebutton, empty: rows of tiles are full
+ok    360x640, font 1.0, threebutton, window: nothing is cut, broken or too small
+ok    360x640, font 1.0, threebutton, window: rows of tiles are full
+ok    360x640, font 1.0, threebutton, window: the video is 159 dp high
+ok    360x640, font 1.0, threebutton, title: nothing is cut, broken or too small
+ok    360x640, font 1.0, threebutton, title: rows of tiles are full
+ok    360x640, font 1.0, threebutton, title: the video is 159 dp high
+ok    360x640, font 1.0, threebutton, sticker: nothing is cut, broken or too small
+ok    360x640, font 1.0, threebutton, sticker: rows of tiles are full
+ok    360x640, font 1.0, threebutton, sticker: the video is 159 dp high
+ok    360x640, font 1.0, threebutton, library: nothing is cut, broken or too small
+ok    360x640, font 1.0, threebutton, library: rows of tiles are full
+ok    360x640, font 1.0, threebutton, library: the video is 159 dp high
+ok    360x640, font 1.0, threebutton, layers: nothing is cut, broken or too small
+ok    360x640, font 1.0, threebutton, layers: rows of tiles are full
+ok    360x640, font 1.0, threebutton, layers: the video is 187 dp high
+ok    360x640, font 1.0, threebutton, video: nothing is cut, broken or too small
+ok    360x640, font 1.0, threebutton, video: rows of tiles are full
+ok    360x640, font 1.0, threebutton, video: the video is 187 dp high
+ok    360x640, font 1.0, threebutton, captions: nothing is cut, broken or too small
+ok    360x640, font 1.0, threebutton, captions: rows of tiles are full
+ok    360x640, font 1.0, threebutton, captions: the video is 153 dp high
+ok    360x640, font 1.0, threebutton, style: nothing is cut, broken or too small
+ok    360x640, font 1.0, threebutton, style: rows of tiles are full
+ok    360x640, font 1.0, threebutton, style: the video is 179 dp high
+ok    360x640, font 1.0, threebutton, sound: nothing is cut, broken or too small
+ok    360x640, font 1.0, threebutton, sound: rows of tiles are full
+ok    360x640, font 1.0, threebutton, sound: the video is 187 dp high
+ok    360x640, font 1.0, threebutton, filters: nothing is cut, broken or too small
+ok    360x640, font 1.0, threebutton, filters: rows of tiles are full
+ok    360x640, font 1.0, threebutton, filters: the video is 187 dp high
+ok    360x640, font 1.0, threebutton, speed: nothing is cut, broken or too small
+ok    360x640, font 1.0, threebutton, speed: rows of tiles are full
+ok    360x640, font 1.0, threebutton, speed: the video is 213 dp high
+ok    360x640, font 1.0, threebutton, MASK: nothing is cut, broken or too small
+ok    360x640, font 1.0, threebutton, MASK: rows of tiles are full
+ok    360x640, font 1.0, threebutton, MASK: the picture has 63 % of the height
+ok    the check mark leads back to the editor
+ok    360x640, font 1.0, threebutton, ZOOM: nothing is cut, broken or too small
+ok    360x640, font 1.0, threebutton, ZOOM: rows of tiles are full
+ok    360x640, font 1.0, threebutton, ZOOM: the picture has 60 % of the height
+ok    the check mark leads back to the editor
+ok    360x640, font 1.0, threebutton, FRAME: nothing is cut, broken or too small
+ok    360x640, font 1.0, threebutton, FRAME: rows of tiles are full
+ok    360x640, font 1.0, threebutton, FRAME: the picture has 71 % of the height
+ok    the check mark leads back to the editor
+ok    360x640, font 1.0, threebutton, arranging: nothing is cut, broken or too small
+ok    360x640, font 1.0, threebutton, arranging: rows of tiles are full
+ok    the check mark leads back to the editor
+ok    360x640, font 1.0, threebutton: the folding chosen by the user is the same
+ok    360x640, font 1.0, threebutton, other actions: nothing is cut, broken or too small
+ok    360x640, font 1.0, threebutton, other actions: rows of tiles are full
+ok    360x640, font 1.0, threebutton, view of the timeline: nothing is cut, broken or too small
+ok    360x640, font 1.0, threebutton, view of the timeline: rows of tiles are full
+ok    360x640, font 1.0, threebutton, exportVideo: nothing is cut, broken or too small
+ok    360x640, font 1.0, threebutton, exportVideo: rows of tiles are full
+ok    360x640, font 1.0, threebutton, showProjects: nothing is cut, broken or too small
+ok    360x640, font 1.0, threebutton, showProjects: rows of tiles are full
+ok    360x640, font 1.0, threebutton, transcript: nothing is cut, broken or too small
+ok    360x640, font 1.0, threebutton, transcript: rows of tiles are full
+ok    360x640, font 1.0, threebutton, main: nothing is cut, broken or too small
+ok    360x640, font 1.0, threebutton, main: rows of tiles are full
+ok    360x640, font 1.3, gestural, empty: nothing is cut, broken or too small
+ok    360x640, font 1.3, gestural, empty: rows of tiles are full
+ok    360x640, font 1.3, gestural, window: nothing is cut, broken or too small
+ok    360x640, font 1.3, gestural, window: rows of tiles are full
+ok    360x640, font 1.3, gestural, window: the video is 183 dp high
+ok    360x640, font 1.3, gestural, title: nothing is cut, broken or too small
+ok    360x640, font 1.3, gestural, title: rows of tiles are full
+ok    360x640, font 1.3, gestural, title: the video is 183 dp high
+ok    360x640, font 1.3, gestural, sticker: nothing is cut, broken or too small
+ok    360x640, font 1.3, gestural, sticker: rows of tiles are full
+ok    360x640, font 1.3, gestural, sticker: the video is 183 dp high
+ok    360x640, font 1.3, gestural, library: nothing is cut, broken or too small
+ok    360x640, font 1.3, gestural, library: rows of tiles are full
+ok    360x640, font 1.3, gestural, library: the video is 183 dp high
+ok    360x640, font 1.3, gestural, layers: nothing is cut, broken or too small
+ok    360x640, font 1.3, gestural, layers: rows of tiles are full
+ok    360x640, font 1.3, gestural, layers: the video is 211 dp high
+ok    360x640, font 1.3, gestural, video: nothing is cut, broken or too small
+ok    360x640, font 1.3, gestural, video: rows of tiles are full
+ok    360x640, font 1.3, gestural, video: the video is 211 dp high
+ok    360x640, font 1.3, gestural, captions: nothing is cut, broken or too small
+ok    360x640, font 1.3, gestural, captions: rows of tiles are full
+ok    360x640, font 1.3, gestural, captions: the video is 177 dp high
+ok    360x640, font 1.3, gestural, style: nothing is cut, broken or too small
+ok    360x640, font 1.3, gestural, style: rows of tiles are full
+ok    360x640, font 1.3, gestural, style: the video is 179 dp high
+ok    360x640, font 1.3, gestural, sound: nothing is cut, broken or too small
+ok    360x640, font 1.3, gestural, sound: rows of tiles are full
+ok    360x640, font 1.3, gestural, sound: the video is 211 dp high
+ok    360x640, font 1.3, gestural, filters: nothing is cut, broken or too small
+ok    360x640, font 1.3, gestural, filters: rows of tiles are full
+ok    360x640, font 1.3, gestural, filters: the video is 211 dp high
+ok    360x640, font 1.3, gestural, speed: nothing is cut, broken or too small
+ok    360x640, font 1.3, gestural, speed: rows of tiles are full
+ok    360x640, font 1.3, gestural, speed: the video is 213 dp high
+ok    360x640, font 1.3, gestural, MASK: nothing is cut, broken or too small
+ok    360x640, font 1.3, gestural, MASK: rows of tiles are full
+ok    360x640, font 1.3, gestural, MASK: the picture has 63 % of the height
+ok    the check mark leads back to the editor
+ok    360x640, font 1.3, gestural, ZOOM: nothing is cut, broken or too small
+ok    360x640, font 1.3, gestural, ZOOM: rows of tiles are full
+ok    360x640, font 1.3, gestural, ZOOM: the picture has 60 % of the height
+ok    the check mark leads back to the editor
+ok    360x640, font 1.3, gestural, FRAME: nothing is cut, broken or too small
+ok    360x640, font 1.3, gestural, FRAME: rows of tiles are full
+ok    360x640, font 1.3, gestural, FRAME: the picture has 67 % of the height
+ok    the check mark leads back to the editor
+ok    360x640, font 1.3, gestural, arranging: nothing is cut, broken or too small
+ok    360x640, font 1.3, gestural, arranging: rows of tiles are full
+ok    the check mark leads back to the editor
+ok    360x640, font 1.3, gestural: the folding chosen by the user is the same
+ok    360x640, font 1.3, gestural, other actions: nothing is cut, broken or too small
+ok    360x640, font 1.3, gestural, other actions: rows of tiles are full
+ok    360x640, font 1.3, gestural, view of the timeline: nothing is cut, broken or too small
+ok    360x640, font 1.3, gestural, view of the timeline: rows of tiles are full
+ok    360x640, font 1.3, gestural, exportVideo: nothing is cut, broken or too small
+ok    360x640, font 1.3, gestural, exportVideo: rows of tiles are full
+ok    360x640, font 1.3, gestural, showProjects: nothing is cut, broken or too small
+ok    360x640, font 1.3, gestural, showProjects: rows of tiles are full
+ok    360x640, font 1.3, gestural, transcript: nothing is cut, broken or too small
+ok    360x640, font 1.3, gestural, transcript: rows of tiles are full
+ok    360x640, font 1.3, gestural, main: nothing is cut, broken or too small
+ok    360x640, font 1.3, gestural, main: rows of tiles are full
+ok    360x640, font 1.3, threebutton, empty: nothing is cut, broken or too small
+ok    360x640, font 1.3, threebutton, empty: rows of tiles are full
+ok    360x640, font 1.3, threebutton, window: nothing is cut, broken or too small
+ok    360x640, font 1.3, threebutton, window: rows of tiles are full
+ok    360x640, font 1.3, threebutton, window: the video is 159 dp high
+ok    360x640, font 1.3, threebutton, title: nothing is cut, broken or too small
+ok    360x640, font 1.3, threebutton, title: rows of tiles are full
+ok    360x640, font 1.3, threebutton, title: the video is 159 dp high
+ok    360x640, font 1.3, threebutton, sticker: nothing is cut, broken or too small
+ok    360x640, font 1.3, threebutton, sticker: rows of tiles are full
+ok    360x640, font 1.3, threebutton, sticker: the video is 159 dp high
+ok    360x640, font 1.3, threebutton, library: nothing is cut, broken or too small
+ok    360x640, font 1.3, threebutton, library: rows of tiles are full
+ok    360x640, font 1.3, threebutton, library: the video is 159 dp high
+ok    360x640, font 1.3, threebutton, layers: nothing is cut, broken or too small
+ok    360x640, font 1.3, threebutton, layers: rows of tiles are full
+ok    360x640, font 1.3, threebutton, layers: the video is 187 dp high
+ok    360x640, font 1.3, threebutton, video: nothing is cut, broken or too small
+ok    360x640, font 1.3, threebutton, video: rows of tiles are full
+ok    360x640, font 1.3, threebutton, video: the video is 187 dp high
+ok    360x640, font 1.3, threebutton, captions: nothing is cut, broken or too small
+ok    360x640, font 1.3, threebutton, captions: rows of tiles are full
+ok    360x640, font 1.3, threebutton, captions: the video is 153 dp high
+ok    360x640, font 1.3, threebutton, style: nothing is cut, broken or too small
+ok    360x640, font 1.3, threebutton, style: rows of tiles are full
+ok    360x640, font 1.3, threebutton, style: the video is 179 dp high
+ok    360x640, font 1.3, threebutton, sound: nothing is cut, broken or too small
+ok    360x640, font 1.3, threebutton, sound: rows of tiles are full
+ok    360x640, font 1.3, threebutton, sound: the video is 187 dp high
+ok    360x640, font 1.3, threebutton, filters: nothing is cut, broken or too small
+ok    360x640, font 1.3, threebutton, filters: rows of tiles are full
+ok    360x640, font 1.3, threebutton, filters: the video is 187 dp high
+ok    360x640, font 1.3, threebutton, speed: nothing is cut, broken or too small
+ok    360x640, font 1.3, threebutton, speed: rows of tiles are full
+ok    360x640, font 1.3, threebutton, speed: the video is 213 dp high
+ok    360x640, font 1.3, threebutton, MASK: nothing is cut, broken or too small
+ok    360x640, font 1.3, threebutton, MASK: rows of tiles are full
+ok    360x640, font 1.3, threebutton, MASK: the picture has 63 % of the height
+ok    the check mark leads back to the editor
+ok    360x640, font 1.3, threebutton, ZOOM: nothing is cut, broken or too small
+ok    360x640, font 1.3, threebutton, ZOOM: rows of tiles are full
+ok    360x640, font 1.3, threebutton, ZOOM: the picture has 60 % of the height
+ok    the check mark leads back to the editor
+ok    360x640, font 1.3, threebutton, FRAME: nothing is cut, broken or too small
+ok    360x640, font 1.3, threebutton, FRAME: rows of tiles are full
+ok    360x640, font 1.3, threebutton, FRAME: the picture has 66 % of the height
+ok    the check mark leads back to the editor
+ok    360x640, font 1.3, threebutton, arranging: nothing is cut, broken or too small
+ok    360x640, font 1.3, threebutton, arranging: rows of tiles are full
+ok    the check mark leads back to the editor
+ok    360x640, font 1.3, threebutton: the folding chosen by the user is the same
+ok    360x640, font 1.3, threebutton, other actions: nothing is cut, broken or too small
+ok    360x640, font 1.3, threebutton, other actions: rows of tiles are full
+ok    360x640, font 1.3, threebutton, view of the timeline: nothing is cut, broken or too small
+ok    360x640, font 1.3, threebutton, view of the timeline: rows of tiles are full
+ok    360x640, font 1.3, threebutton, exportVideo: nothing is cut, broken or too small
+ok    360x640, font 1.3, threebutton, exportVideo: rows of tiles are full
+ok    360x640, font 1.3, threebutton, showProjects: nothing is cut, broken or too small
+ok    360x640, font 1.3, threebutton, showProjects: rows of tiles are full
+ok    360x640, font 1.3, threebutton, transcript: nothing is cut, broken or too small
+ok    360x640, font 1.3, threebutton, transcript: rows of tiles are full
+ok    360x640, font 1.3, threebutton, main: nothing is cut, broken or too small
+ok    360x640, font 1.3, threebutton, main: rows of tiles are full
+ok    412x915, font 1.0, gestural, empty: nothing is cut, broken or too small
+ok    412x915, font 1.0, gestural, empty: rows of tiles are full
+ok    412x915, font 1.0, gestural, window: nothing is cut, broken or too small
+ok    412x915, font 1.0, gestural, window: rows of tiles are full
+ok    412x915, font 1.0, gestural, window: the video is 209 dp high
+ok    412x915, font 1.0, gestural, title: nothing is cut, broken or too small
+ok    412x915, font 1.0, gestural, title: rows of tiles are full
+ok    412x915, font 1.0, gestural, title: the video is 227 dp high
+ok    412x915, font 1.0, gestural, sticker: nothing is cut, broken or too small
+ok    412x915, font 1.0, gestural, sticker: rows of tiles are full
+ok    412x915, font 1.0, gestural, sticker: the video is 227 dp high
+ok    412x915, font 1.0, gestural, library: nothing is cut, broken or too small
+ok    412x915, font 1.0, gestural, library: rows of tiles are full
+ok    412x915, font 1.0, gestural, library: the video is 227 dp high
+ok    412x915, font 1.0, gestural, layers: nothing is cut, broken or too small
+ok    412x915, font 1.0, gestural, layers: rows of tiles are full
+ok    412x915, font 1.0, gestural, layers: the video is 255 dp high
+ok    412x915, font 1.0, gestural, video: nothing is cut, broken or too small
+ok    412x915, font 1.0, gestural, video: rows of tiles are full
+ok    412x915, font 1.0, gestural, video: the video is 255 dp high
+ok    412x915, font 1.0, gestural, captions: nothing is cut, broken or too small
+ok    412x915, font 1.0, gestural, captions: rows of tiles are full
+ok    412x915, font 1.0, gestural, captions: the video is 221 dp high
+ok    412x915, font 1.0, gestural, style: nothing is cut, broken or too small
+ok    412x915, font 1.0, gestural, style: rows of tiles are full
+ok    412x915, font 1.0, gestural, style: the video is 278 dp high
+ok    412x915, font 1.0, gestural, sound: nothing is cut, broken or too small
+ok    412x915, font 1.0, gestural, sound: rows of tiles are full
+ok    412x915, font 1.0, gestural, sound: the video is 255 dp high
+ok    412x915, font 1.0, gestural, filters: nothing is cut, broken or too small
+ok    412x915, font 1.0, gestural, filters: rows of tiles are full
+ok    412x915, font 1.0, gestural, filters: the video is 255 dp high
+ok    412x915, font 1.0, gestural, speed: nothing is cut, broken or too small
+ok    412x915, font 1.0, gestural, speed: rows of tiles are full
+ok    412x915, font 1.0, gestural, speed: the video is 313 dp high
+ok    412x915, font 1.0, gestural, MASK: nothing is cut, broken or too small
+ok    412x915, font 1.0, gestural, MASK: rows of tiles are full
+ok    412x915, font 1.0, gestural, MASK: the picture has 75 % of the height
+ok    the check mark leads back to the editor
+ok    412x915, font 1.0, gestural, ZOOM: nothing is cut, broken or too small
+ok    412x915, font 1.0, gestural, ZOOM: rows of tiles are full
+ok    412x915, font 1.0, gestural, ZOOM: the picture has 67 % of the height
+ok    the check mark leads back to the editor
+ok    412x915, font 1.0, gestural, FRAME: nothing is cut, broken or too small
+ok    412x915, font 1.0, gestural, FRAME: rows of tiles are full
+ok    412x915, font 1.0, gestural, FRAME: the picture has 81 % of the height
+ok    the check mark leads back to the editor
+ok    412x915, font 1.0, gestural, arranging: nothing is cut, broken or too small
+ok    412x915, font 1.0, gestural, arranging: rows of tiles are full
+ok    the check mark leads back to the editor
+ok    412x915, font 1.0, gestural: the folding chosen by the user is the same
+ok    412x915, font 1.0, gestural, other actions: nothing is cut, broken or too small
+ok    412x915, font 1.0, gestural, other actions: rows of tiles are full
+ok    412x915, font 1.0, gestural, view of the timeline: nothing is cut, broken or too small
+ok    412x915, font 1.0, gestural, view of the timeline: rows of tiles are full
+ok    412x915, font 1.0, gestural, exportVideo: nothing is cut, broken or too small
+ok    412x915, font 1.0, gestural, exportVideo: rows of tiles are full
+ok    412x915, font 1.0, gestural, showProjects: nothing is cut, broken or too small
+ok    412x915, font 1.0, gestural, showProjects: rows of tiles are full
+ok    412x915, font 1.0, gestural, transcript: nothing is cut, broken or too small
+ok    412x915, font 1.0, gestural, transcript: rows of tiles are full
+ok    412x915, font 1.0, gestural, main: nothing is cut, broken or too small
+ok    412x915, font 1.0, gestural, main: rows of tiles are full
+ok    412x915, font 1.0, threebutton, empty: nothing is cut, broken or too small
+ok    412x915, font 1.0, threebutton, empty: rows of tiles are full
+ok    412x915, font 1.0, threebutton, window: nothing is cut, broken or too small
+ok    412x915, font 1.0, threebutton, window: rows of tiles are full
+ok    412x915, font 1.0, threebutton, window: the video is 194 dp high
+ok    412x915, font 1.0, threebutton, title: nothing is cut, broken or too small
+ok    412x915, font 1.0, threebutton, title: rows of tiles are full
+ok    412x915, font 1.0, threebutton, title: the video is 212 dp high
+ok    412x915, font 1.0, threebutton, sticker: nothing is cut, broken or too small
+ok    412x915, font 1.0, threebutton, sticker: rows of tiles are full
+ok    412x915, font 1.0, threebutton, sticker: the video is 212 dp high
+ok    412x915, font 1.0, threebutton, library: nothing is cut, broken or too small
+ok    412x915, font 1.0, threebutton, library: rows of tiles are full
+ok    412x915, font 1.0, threebutton, library: the video is 212 dp high
+ok    412x915, font 1.0, threebutton, layers: nothing is cut, broken or too small
+ok    412x915, font 1.0, threebutton, layers: rows of tiles are full
+ok    412x915, font 1.0, threebutton, layers: the video is 240 dp high
+ok    412x915, font 1.0, threebutton, video: nothing is cut, broken or too small
+ok    412x915, font 1.0, threebutton, video: rows of tiles are full
+ok    412x915, font 1.0, threebutton, video: the video is 240 dp high
+ok    412x915, font 1.0, threebutton, captions: nothing is cut, broken or too small
+ok    412x915, font 1.0, threebutton, captions: rows of tiles are full
+ok    412x915, font 1.0, threebutton, captions: the video is 206 dp high
+ok    412x915, font 1.0, threebutton, style: nothing is cut, broken or too small
+ok    412x915, font 1.0, threebutton, style: rows of tiles are full
+ok    412x915, font 1.0, threebutton, style: the video is 264 dp high
+ok    412x915, font 1.0, threebutton, sound: nothing is cut, broken or too small
+ok    412x915, font 1.0, threebutton, sound: rows of tiles are full
+ok    412x915, font 1.0, threebutton, sound: the video is 240 dp high
+ok    412x915, font 1.0, threebutton, filters: nothing is cut, broken or too small
+ok    412x915, font 1.0, threebutton, filters: rows of tiles are full
+ok    412x915, font 1.0, threebutton, filters: the video is 240 dp high
+ok    412x915, font 1.0, threebutton, speed: nothing is cut, broken or too small
+ok    412x915, font 1.0, threebutton, speed: rows of tiles are full
+ok    412x915, font 1.0, threebutton, speed: the video is 298 dp high
+ok    412x915, font 1.0, threebutton, MASK: nothing is cut, broken or too small
+ok    412x915, font 1.0, threebutton, MASK: rows of tiles are full
+ok    412x915, font 1.0, threebutton, MASK: the picture has 75 % of the height
+ok    the check mark leads back to the editor
+ok    412x915, font 1.0, threebutton, ZOOM: nothing is cut, broken or too small
+ok    412x915, font 1.0, threebutton, ZOOM: rows of tiles are full
+ok    412x915, font 1.0, threebutton, ZOOM: the picture has 66 % of the height
+ok    the check mark leads back to the editor
+ok    412x915, font 1.0, threebutton, FRAME: nothing is cut, broken or too small
+ok    412x915, font 1.0, threebutton, FRAME: rows of tiles are full
+ok    412x915, font 1.0, threebutton, FRAME: the picture has 80 % of the height
+ok    the check mark leads back to the editor
+ok    412x915, font 1.0, threebutton, arranging: nothing is cut, broken or too small
+ok    412x915, font 1.0, threebutton, arranging: rows of tiles are full
+ok    the check mark leads back to the editor
+ok    412x915, font 1.0, threebutton: the folding chosen by the user is the same
+ok    412x915, font 1.0, threebutton, other actions: nothing is cut, broken or too small
+ok    412x915, font 1.0, threebutton, other actions: rows of tiles are full
+ok    412x915, font 1.0, threebutton, view of the timeline: nothing is cut, broken or too small
+ok    412x915, font 1.0, threebutton, view of the timeline: rows of tiles are full
+ok    412x915, font 1.0, threebutton, exportVideo: nothing is cut, broken or too small
+ok    412x915, font 1.0, threebutton, exportVideo: rows of tiles are full
+ok    412x915, font 1.0, threebutton, showProjects: nothing is cut, broken or too small
+ok    412x915, font 1.0, threebutton, showProjects: rows of tiles are full
+ok    412x915, font 1.0, threebutton, transcript: nothing is cut, broken or too small
+ok    412x915, font 1.0, threebutton, transcript: rows of tiles are full
+ok    412x915, font 1.0, threebutton, main: nothing is cut, broken or too small
+ok    412x915, font 1.0, threebutton, main: rows of tiles are full
+ok    412x915, font 1.3, gestural, empty: nothing is cut, broken or too small
+ok    412x915, font 1.3, gestural, empty: rows of tiles are full
+ok    412x915, font 1.3, gestural, window: nothing is cut, broken or too small
+ok    412x915, font 1.3, gestural, window: rows of tiles are full
+ok    412x915, font 1.3, gestural, window: the video is 209 dp high
+ok    412x915, font 1.3, gestural, title: nothing is cut, broken or too small
+ok    412x915, font 1.3, gestural, title: rows of tiles are full
+ok    412x915, font 1.3, gestural, title: the video is 227 dp high
+ok    412x915, font 1.3, gestural, sticker: nothing is cut, broken or too small
+ok    412x915, font 1.3, gestural, sticker: rows of tiles are full
+ok    412x915, font 1.3, gestural, sticker: the video is 227 dp high
+ok    412x915, font 1.3, gestural, library: nothing is cut, broken or too small
+ok    412x915, font 1.3, gestural, library: rows of tiles are full
+ok    412x915, font 1.3, gestural, library: the video is 227 dp high
+ok    412x915, font 1.3, gestural, layers: nothing is cut, broken or too small
+ok    412x915, font 1.3, gestural, layers: rows of tiles are full
+ok    412x915, font 1.3, gestural, layers: the video is 255 dp high
+ok    412x915, font 1.3, gestural, video: nothing is cut, broken or too small
+ok    412x915, font 1.3, gestural, video: rows of tiles are full
+ok    412x915, font 1.3, gestural, video: the video is 255 dp high
+ok    412x915, font 1.3, gestural, captions: nothing is cut, broken or too small
+ok    412x915, font 1.3, gestural, captions: rows of tiles are full
+ok    412x915, font 1.3, gestural, captions: the video is 221 dp high
+ok    412x915, font 1.3, gestural, style: nothing is cut, broken or too small
+ok    412x915, font 1.3, gestural, style: rows of tiles are full
+ok    412x915, font 1.3, gestural, style: the video is 278 dp high
+ok    412x915, font 1.3, gestural, sound: nothing is cut, broken or too small
+ok    412x915, font 1.3, gestural, sound: rows of tiles are full
+ok    412x915, font 1.3, gestural, sound: the video is 255 dp high
+ok    412x915, font 1.3, gestural, filters: nothing is cut, broken or too small
+ok    412x915, font 1.3, gestural, filters: rows of tiles are full
+ok    412x915, font 1.3, gestural, filters: the video is 255 dp high
+ok    412x915, font 1.3, gestural, speed: nothing is cut, broken or too small
+ok    412x915, font 1.3, gestural, speed: rows of tiles are full
+ok    412x915, font 1.3, gestural, speed: the video is 313 dp high
+ok    412x915, font 1.3, gestural, MASK: nothing is cut, broken or too small
+ok    412x915, font 1.3, gestural, MASK: rows of tiles are full
+ok    412x915, font 1.3, gestural, MASK: the picture has 74 % of the height
+ok    the check mark leads back to the editor
+ok    412x915, font 1.3, gestural, ZOOM: nothing is cut, broken or too small
+ok    412x915, font 1.3, gestural, ZOOM: rows of tiles are full
+ok    412x915, font 1.3, gestural, ZOOM: the picture has 65 % of the height
+ok    the check mark leads back to the editor
+ok    412x915, font 1.3, gestural, FRAME: nothing is cut, broken or too small
+ok    412x915, font 1.3, gestural, FRAME: rows of tiles are full
+ok    412x915, font 1.3, gestural, FRAME: the picture has 80 % of the height
+ok    the check mark leads back to the editor
+ok    412x915, font 1.3, gestural, arranging: nothing is cut, broken or too small
+ok    412x915, font 1.3, gestural, arranging: rows of tiles are full
+ok    the check mark leads back to the editor
+ok    412x915, font 1.3, gestural: the folding chosen by the user is the same
+ok    412x915, font 1.3, gestural, other actions: nothing is cut, broken or too small
+ok    412x915, font 1.3, gestural, other actions: rows of tiles are full
+ok    412x915, font 1.3, gestural, view of the timeline: nothing is cut, broken or too small
+ok    412x915, font 1.3, gestural, view of the timeline: rows of tiles are full
+ok    412x915, font 1.3, gestural, exportVideo: nothing is cut, broken or too small
+ok    412x915, font 1.3, gestural, exportVideo: rows of tiles are full
+ok    412x915, font 1.3, gestural, showProjects: nothing is cut, broken or too small
+ok    412x915, font 1.3, gestural, showProjects: rows of tiles are full
+ok    412x915, font 1.3, gestural, transcript: nothing is cut, broken or too small
+ok    412x915, font 1.3, gestural, transcript: rows of tiles are full
+ok    412x915, font 1.3, gestural, main: nothing is cut, broken or too small
+ok    412x915, font 1.3, gestural, main: rows of tiles are full
+ok    412x915, font 1.3, threebutton, empty: nothing is cut, broken or too small
+ok    412x915, font 1.3, threebutton, empty: rows of tiles are full
+ok    412x915, font 1.3, threebutton, window: nothing is cut, broken or too small
+ok    412x915, font 1.3, threebutton, window: rows of tiles are full
+ok    412x915, font 1.3, threebutton, window: the video is 194 dp high
+ok    412x915, font 1.3, threebutton, title: nothing is cut, broken or too small
+ok    412x915, font 1.3, threebutton, title: rows of tiles are full
+ok    412x915, font 1.3, threebutton, title: the video is 212 dp high
+ok    412x915, font 1.3, threebutton, sticker: nothing is cut, broken or too small
+ok    412x915, font 1.3, threebutton, sticker: rows of tiles are full
+ok    412x915, font 1.3, threebutton, sticker: the video is 212 dp high
+ok    412x915, font 1.3, threebutton, library: nothing is cut, broken or too small
+ok    412x915, font 1.3, threebutton, library: rows of tiles are full
+ok    412x915, font 1.3, threebutton, library: the video is 212 dp high
+ok    412x915, font 1.3, threebutton, layers: nothing is cut, broken or too small
+ok    412x915, font 1.3, threebutton, layers: rows of tiles are full
+ok    412x915, font 1.3, threebutton, layers: the video is 240 dp high
+ok    412x915, font 1.3, threebutton, video: nothing is cut, broken or too small
+ok    412x915, font 1.3, threebutton, video: rows of tiles are full
+ok    412x915, font 1.3, threebutton, video: the video is 240 dp high
+ok    412x915, font 1.3, threebutton, captions: nothing is cut, broken or too small
+ok    412x915, font 1.3, threebutton, captions: rows of tiles are full
+ok    412x915, font 1.3, threebutton, captions: the video is 206 dp high
+ok    412x915, font 1.3, threebutton, style: nothing is cut, broken or too small
+ok    412x915, font 1.3, threebutton, style: rows of tiles are full
+ok    412x915, font 1.3, threebutton, style: the video is 264 dp high
+ok    412x915, font 1.3, threebutton, sound: nothing is cut, broken or too small
+ok    412x915, font 1.3, threebutton, sound: rows of tiles are full
+ok    412x915, font 1.3, threebutton, sound: the video is 240 dp high
+ok    412x915, font 1.3, threebutton, filters: nothing is cut, broken or too small
+ok    412x915, font 1.3, threebutton, filters: rows of tiles are full
+ok    412x915, font 1.3, threebutton, filters: the video is 240 dp high
+ok    412x915, font 1.3, threebutton, speed: nothing is cut, broken or too small
+ok    412x915, font 1.3, threebutton, speed: rows of tiles are full
+ok    412x915, font 1.3, threebutton, speed: the video is 298 dp high
+ok    412x915, font 1.3, threebutton, MASK: nothing is cut, broken or too small
+ok    412x915, font 1.3, threebutton, MASK: rows of tiles are full
+ok    412x915, font 1.3, threebutton, MASK: the picture has 73 % of the height
+ok    the check mark leads back to the editor
+ok    412x915, font 1.3, threebutton, ZOOM: nothing is cut, broken or too small
+ok    412x915, font 1.3, threebutton, ZOOM: rows of tiles are full
+ok    412x915, font 1.3, threebutton, ZOOM: the picture has 64 % of the height
+ok    the check mark leads back to the editor
+ok    412x915, font 1.3, threebutton, FRAME: nothing is cut, broken or too small
+ok    412x915, font 1.3, threebutton, FRAME: rows of tiles are full
+ok    412x915, font 1.3, threebutton, FRAME: the picture has 79 % of the height
+ok    the check mark leads back to the editor
+ok    412x915, font 1.3, threebutton, arranging: nothing is cut, broken or too small
+ok    412x915, font 1.3, threebutton, arranging: rows of tiles are full
+ok    the check mark leads back to the editor
+ok    412x915, font 1.3, threebutton: the folding chosen by the user is the same
+ok    412x915, font 1.3, threebutton, other actions: nothing is cut, broken or too small
+ok    412x915, font 1.3, threebutton, other actions: rows of tiles are full
+ok    412x915, font 1.3, threebutton, view of the timeline: nothing is cut, broken or too small
+ok    412x915, font 1.3, threebutton, view of the timeline: rows of tiles are full
+ok    412x915, font 1.3, threebutton, exportVideo: nothing is cut, broken or too small
+ok    412x915, font 1.3, threebutton, exportVideo: rows of tiles are full
+ok    412x915, font 1.3, threebutton, showProjects: nothing is cut, broken or too small
+ok    412x915, font 1.3, threebutton, showProjects: rows of tiles are full
+ok    412x915, font 1.3, threebutton, transcript: nothing is cut, broken or too small
+ok    412x915, font 1.3, threebutton, transcript: rows of tiles are full
+ok    412x915, font 1.3, threebutton, main: nothing is cut, broken or too small
+ok    412x915, font 1.3, threebutton, main: rows of tiles are full
+DONE t30_sizes: 504 ok, 0 bad
