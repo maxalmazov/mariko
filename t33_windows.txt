@@ -1,0 +1,117 @@
+ok    «Экспорт видео»: the cross is on the right
+ok    «Сохранить видео» is the lowest button, not Закрыть
+ok    «Сохранить видео» is the lowest button, not Социальные сети, 1080p, 30 к/с, H.264: откроется везде
+ok    «Сохранить видео» is the lowest button, not Высокое качество, 4K, 30 к/с, H.264: лучшая картинка
+ok    «Сохранить видео» is the lowest button, not Малый размер, 720p, 30 к/с, H.264: небольшой файл
+ok    «Сохранить видео» is the lowest button, not Качество: 720p, выбрано
+ok    «Сохранить видео» is the lowest button, not Кадров в секунду: 30, выбрано
+ok    «Сохранить видео» is the lowest button, not Формат кадра: Авто, выбрано
+ok    «Сохранить видео» is the lowest button, not Формат кадра: 9:16
+ok    «Сохранить видео» is the lowest button, not Формат кадра: 16:9
+ok    «Сохранить видео» is the lowest button, not Формат кадра: 1:1
+ok    «Сохранить видео» is the lowest button, not Формат кадра: 4:5
+ok    «Сохранить видео» is the lowest button, not 
+ok    «Сохранить видео» is seen without scrolling
+ok    the order of the export window: [Готовые наборы, Качество, Кадров в секунду, Формат кадра, Сжатие, Кодек, Субтитры, Итог: 1280×720, 30 к/с, H.264, 0:26, файл ≈ 12 МБ (примерно), Быстрая проверка в 480p, Сохранить видео]
+ok    one tap on the cross closes the window
+ok    «Проекты»: the cross is on the right
+ok    «Новый проект» is the lowest button, not Закрыть
+ok    «Новый проект» is the lowest button, not 
+ok    «Новый проект» is the lowest button, not Переименовать
+ok    «Новый проект» is the lowest button, not Удалить
+ok    «Новый проект» is the lowest button, not 
+ok    «Новый проект» is seen without scrolling
+ok    one tap on the cross closes the window
+ok    «Вид таймлайна»: the cross is on the right
+ok    one tap on the cross closes the window
+ok    «Найденные паузы»: the cross is on the right
+ok    «Вырезать» is the lowest button, not Закрыть
+ok    «Вырезать» is the lowest button, not 
+ok    «Вырезать» is the lowest button, not 
+ok    «Вырезать» is the lowest button, not 
+ok    «Вырезать» is the lowest button, not Вырезать кусок 1, 0,4 с, 100
+ok    «Вырезать» is the lowest button, not Послушать, как будет звучать без этого куска
+ok    «Вырезать» is the lowest button, not Вырезать кусок 2, 0,6 с, Ну вот,
+ok    «Вырезать» is the lowest button, not Послушать, как будет звучать без этого куска
+ok    «Вырезать» is the lowest button, not Вырезать кусок 3, 2,5 с
+ok    «Вырезать» is the lowest button, not Послушать, как будет звучать без этого куска
+ok    «Вырезать» is seen without scrolling
+ok    one tap on the cross closes the window
+ok    the cross changes nothing
+ok    «Слова-паразиты»: the cross is on the right
+ok    «Дальше» is the lowest button, not Закрыть
+ok    «Дальше» is the lowest button, not 
+ok    «Дальше» is the lowest button, not «ну вот» — 1 раз
+ok    «Дальше» is the lowest button, not 
+ok    «Дальше» is the lowest button, not «это» — 1 раз (часто по смыслу)
+ok    «Дальше» is seen without scrolling
+ok    «Слова-паразиты»: the cross is on the right
+ok    «Вырезать» is the lowest button, not Закрыть
+ok    «Вырезать» is the lowest button, not 
+ok    «Вырезать» is the lowest button, not 
+ok    «Вырезать» is the lowest button, not 
+ok    «Вырезать» is the lowest button, not Вырезать кусок 1, 0,5 с, Ну вот,
+ok    «Вырезать» is the lowest button, not Послушать, как будет звучать без этого куска
+ok    «Вырезать» is seen without scrolling
+ok    one tap on the cross closes the window
+ok    «Монтаж по тексту»: the cross is on the right
+ok    «Выделите слова» is the lowest button, not Закрыть
+ok    «Выделите слова» is the lowest button, not 
+ok    «Выделите слова» is the lowest button, not Мы
+ok    «Выделите слова» is the lowest button, not заработали
+ok    «Выделите слова» is the lowest button, not 100
+ok    «Выделите слова» is the lowest button, not тысяч
+ok    «Выделите слова» is the lowest button, not рублей
+ok    «Выделите слова» is the lowest button, not Пауза 1,0 с
+ok    «Выделите слова» is the lowest button, not Ну, слово-паразит
+ok    «Выделите слова» is the lowest button, not вот,, слово-паразит
+ok    «Выделите слова» is the lowest button, not это
+ok    «Выделите слова» is the lowest button, not праздник
+ok    «Выделите слова» is seen without scrolling
+ok    «Монтаж по тексту»: the cross is on the right
+ok    «Вырезать» is the lowest button, not Закрыть
+ok    «Вырезать» is the lowest button, not 
+ok    «Вырезать» is the lowest button, not Мы
+ok    «Вырезать» is the lowest button, not заработали, выделено
+ok    «Вырезать» is the lowest button, not 100
+ok    «Вырезать» is the lowest button, not тысяч
+ok    «Вырезать» is the lowest button, not рублей
+ok    «Вырезать» is the lowest button, not Пауза 1,0 с
+ok    «Вырезать» is the lowest button, not Ну, слово-паразит
+ok    «Вырезать» is the lowest button, not вот,, слово-паразит
+ok    «Вырезать» is the lowest button, not это
+ok    «Вырезать» is the lowest button, not праздник
+ok    «Вырезать» is the lowest button, not Снять выделение
+ok    «Вырезать» is the lowest button, not Прослушать выделенное
+ok    «Вырезать» is seen without scrolling
+ok    one tap on the cross closes the window
+ok    «Проверка звука»: the cross is on the right
+ok    one tap on the cross closes the window
+ok    «Другие действия»: the cross is on the right
+ok    the actions of a subtitle: nothing is cut, broken or too small
+ok    the actions of a subtitle: rows of tiles are full
+ok    one tap on the cross closes the window
+ok    «Все субтитры»: the cross is on the right
+ok    one tap on the cross closes the window
+ok    «Весь текст»: the cross is on the right
+ok    «Сохранить» is the lowest button, not Закрыть
+ok    «Сохранить» is the lowest button, not 
+ok    «Сохранить» is seen without scrolling
+ok    one tap on the cross closes the window
+ok    «Сдвиг подсветки»: the cross is on the right
+ok    «Применить» is the lowest button, not Закрыть
+ok    «Применить» is seen without scrolling
+ok    one tap on the cross closes the window
+ok    «Свой цвет»: the cross is on the right
+ok    «Применить» is the lowest button, not Закрыть
+ok    «Применить» is the lowest button, not 
+ok    «Применить» is seen without scrolling
+ok    one tap on the cross closes the window
+ok    the settings have «Распознавание речи»
+ok    the settings have «Экспорт видео»
+ok    the settings have «Оформление приложения»
+ok    the settings have «Стиль субтитров»
+ok    the settings have «Память и проект»
+ok    the settings have «О приложении»
+ok    six sections: [, , , , , ]
+DONE t33_windows: 116 ok, 0 bad
