@@ -47,7 +47,7 @@ is unified. Screenshots are from the emulator. The common design is described in
    - A bar of actions has four or eight tiles, the three dots last, and no empty places:
      - Photo: Разрезать, Фото, Кадр, Фильтры, Коррекция, Копия, Удалить.
      - Music and voice: Разрезать, Начать здесь, Копия, Громкость, Обработка, Точки громкости, Удалить.
-     - Video on top: Разрезать, Начать здесь, Копия, Вид, Хромакей, Движение, Удалить.
+     - Video on top: Разрезать, Начать здесь, Копия, Вид, Кадр, Движение, Удалить.
      - Sticker and photo on top: Копия, Вид, Удалить. Text: Текст, Копия, Удалить.
      - Subtitle: Добавить, Разрезать, Склеить, Все субтитры, Весь текст, Монтаж по тексту, Удалить.
      - What moved out of a bar is in the groups under the three dots; nothing is lost.

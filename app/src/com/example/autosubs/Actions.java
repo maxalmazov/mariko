@@ -103,7 +103,7 @@ final class Actions {
             case PHOTO: return new Act[]{Act.SPLIT, Act.PHOTO, Act.FRAME, Act.FILTERS, Act.ADJUST, Act.COPY, Act.DELETE, Act.MORE};
             case MUSIC:
             case VOICE: return new Act[]{Act.SPLIT, Act.START, Act.COPY, Act.VOLUME, Act.FX, Act.POINTS, Act.DELETE, Act.MORE};
-            case WINDOW: return new Act[]{Act.SPLIT, Act.START, Act.COPY, Act.LOOK, Act.CHROMA, Act.MOTION, Act.DELETE, Act.MORE};
+            case WINDOW: return new Act[]{Act.SPLIT, Act.START, Act.COPY, Act.LOOK, Act.FRAME, Act.MOTION, Act.DELETE, Act.MORE};
             case STICKER: return new Act[]{Act.COPY, Act.LOOK, Act.DELETE, Act.MORE};
             case SUBTITLE: return new Act[]{Act.ADD, Act.SPLIT, Act.MERGE, Act.LIST, Act.ALL, Act.TRANSCRIPT, Act.DELETE, Act.MORE};
             default: return new Act[]{Act.TEXT, Act.COPY, Act.DELETE, Act.MORE};
@@ -131,7 +131,7 @@ final class Actions {
                 g.add(new Group("Видео и речь", Act.PLAYBACK, Act.SUBS));
                 break;
             case WINDOW:
-                g.add(new Group("Картинка", Act.FILTERS, Act.ADJUST, Act.MASK, Act.FRAME));
+                g.add(new Group("Картинка", Act.FILTERS, Act.ADJUST, Act.MASK, Act.CHROMA));
                 g.add(new Group("Время", Act.SPEED, Act.TRIM));
                 g.add(new Group("Звук", Act.VOLUME));
                 break;
